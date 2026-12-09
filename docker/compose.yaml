@@ -48,7 +48,7 @@ services:
   # Search by meaning. chiro gets its embedding model into it by itself (0.6 GB).
   # No port: Ollama has no sign-in; chiro reaches it as http://ollama:11434.
   ollama:
-    image: ollama/ollama:0.40.19
+    image: ollama/ollama:0.40.21
     profiles: [ollama]
     restart: unless-stopped
     mem_limit: ${CHIRO_OLLAMA_MEMORY:-2g}
