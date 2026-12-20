@@ -9,7 +9,7 @@ import { Icon } from './icons.tsx'
 import { Markdown } from './markdown.tsx'
 import type { DocDetail, EncryptionView } from './types.ts'
 import { ErrorBox, Link, Loading, Notice } from './ui.tsx'
-import { encryptedFile, heldKey, isUnlocked, lock, plainName, useUnlocked } from './unlock.ts'
+import { encryptedFile, heldKey, isUnlocked, lock, plainName, UNLOCK_MINUTES, useUnlocked } from './unlock.ts'
 import { Unlock } from './unlockview.tsx'
 import { decrypt } from './vaultkey.ts'
 
@@ -58,6 +58,41 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
       live = false
     }
   }, [unlocked, recipient, id, shown])
+
+  // The tab locked, on its own after five quiet minutes or by "Lock" anywhere: what is decrypted
+  // here goes with the key, the download's copy too.
+  const wasUnlocked = useRef(false)
+  useEffect(() => {
+    if (wasUnlocked.current && !unlocked) setPlain(null)
+    wasUnlocked.current = unlocked
+  }, [unlocked])
+
+  // Reading is use: while a decrypted document is on screen, scrolling, typing and clicks keep
+  // it there, so it does not vanish under the reader. A quiet tab locks: the kept key by its own
+  // clock, and a document opened with a key that was not kept by the same five minutes here.
+  useEffect(() => {
+    if (!shown) return
+    let quiet: ReturnType<typeof setTimeout> | undefined
+    let last = 0
+    const wait = () => {
+      clearTimeout(quiet)
+      if (!isUnlocked(recipient)) quiet = setTimeout(() => setPlain(null), UNLOCK_MINUTES * 60_000)
+    }
+    const used = () => {
+      const now = Date.now()
+      if (now - last < 10_000) return
+      last = now
+      if (isUnlocked(recipient)) heldKey(recipient)
+      else wait()
+    }
+    wait()
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchmove', 'scroll'] as const
+    events.forEach((name) => window.addEventListener(name, used, { passive: true, capture: true }))
+    return () => {
+      clearTimeout(quiet)
+      events.forEach((name) => window.removeEventListener(name, used, { capture: true }))
+    }
+  }, [shown, unlocked, recipient])
 
   if (view.error) return <ErrorBox error={view.error} onRetry={view.reload} />
   if (!view.data) return <Loading />
@@ -148,7 +183,7 @@ function PlainImage({ bytes, name, alt }: { bytes: Uint8Array; name: string; alt
   const ref = useRef<HTMLImageElement>(null)
   const [broken, setBroken] = useState(false)
   const shown = !!type && !broken
-  useBlobLink(ref, bytes as Uint8Array<ArrayBuffer>, type ?? 'application/octet-stream')
+  useBlobLink(ref, bytes as Uint8Array<ArrayBuffer>, type ?? 'application/octet-stream', shown)
   if (!shown) return <Notice>The browser cannot show this image ({name}). Download it: the file you get is decrypted.</Notice>
   return (
     <div className="image-frame">

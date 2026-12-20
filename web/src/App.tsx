@@ -28,6 +28,7 @@ import Trash from './pages/Trash.tsx'
 import Vault from './pages/Vault.tsx'
 import type { Session } from './types.ts'
 import { Icon, Wordmark, type IconName } from './icons.tsx'
+import { lock } from './unlock.ts'
 import { PALETTE_KEY } from './format.ts'
 import { SearchPalette, type PageLink } from './palette.tsx'
 import { match, navigate, useLocation } from './router.ts'
@@ -130,8 +131,16 @@ export default function App() {
   }, [])
 
   useEffect(load, [load])
-  // A 401 anywhere: ask the server again, which also says how to sign in.
-  useEffect(() => onSignedOut(load), [load])
+  // A 401 anywhere: ask the server again, which also says how to sign in. The vault's key goes
+  // with the session: whoever signs in next in this tab unlocks for themselves.
+  useEffect(
+    () =>
+      onSignedOut(() => {
+        lock()
+        load()
+      }),
+    [load],
+  )
 
   if (error) return <ErrorBox error={error} onRetry={load} />
   if (!session) return <Loading what="Connecting" />
@@ -161,6 +170,7 @@ export default function App() {
     <Shell
       session={session}
       signOut={() => {
+        lock()
         setCsrf(null)
         load()
         navigate('/')

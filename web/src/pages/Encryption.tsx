@@ -52,8 +52,8 @@ export default function Encryption() {
     >
       {v.problem && (
         <Notice kind="error">
-          encryption.yaml cannot be read: {v.problem} Nothing more is encrypted meanwhile, and no passkey unlocks; the recovery key still opens every
-          file. See <Link to="/doctor">Doctor</Link>.
+          {v.problem} The recovery key still opens every encrypted file. A file that changed on its own was changed by something that can write
+          the vault folder: see <Link to="/doctor">Doctor</Link> for what to do.
         </Notice>
       )}
       {turnedOn && <Notice kind="ok">{turnedOn}</Notice>}
@@ -449,6 +449,9 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
       return `“${w.name}” can no longer unlock.`
     })
 
+  const inTrash = view.plainInTrash ?? 0
+  const filedPlain = view.plain - inTrash
+
   return (
     <>
       {notice && <Notice kind="ok">{notice}</Notice>}
@@ -459,9 +462,11 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
           Since {formatDate(view.created)}.{' '}
           {view.inTier === 0
             ? `No document is in ${tier} yet.`
-            : view.plain === 0
+            : filedPlain === 0
               ? `All ${count(view.inTier, 'document')} in ${tier} ${view.inTier === 1 ? 'is' : 'are'} encrypted.`
-              : `${view.plain} of ${count(view.inTier, 'document')} in ${tier} ${view.plain === 1 ? 'is' : 'are'} not encrypted yet.`}
+              : `${filedPlain} of ${count(view.inTier, 'document')} in ${tier} ${filedPlain === 1 ? 'is' : 'are'} not encrypted yet.`}
+          {inTrash > 0 &&
+            ` ${count(inTrash, 'document')} of ${tier} in the trash ${inTrash === 1 ? 'is' : 'are'} not encrypted: trashed from there, or the earlier file of a document there (the scan OCR replaced).`}
           {view.outside > 0 &&
             ` ${count(view.outside, 'encrypted document')} ${view.outside === 1 ? 'is' : 'are'} no longer in ${tier} by folder, rule or own tier, and ${view.outside === 1 ? 'stays' : 'stay'} there while encrypted.`}
         </p>
@@ -537,6 +542,10 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
                       onConfirm={() => stop(p)}
                     >
                       <p>It still signs you in. To unlock with it again, unlock with another passkey or the recovery key and add it here.</p>
+                      <p>
+                        This removes chiro’s copy of the key that was wrapped for it; the vault’s key stays the same. Whoever has this passkey and
+                        an older copy of the vault (a backup, a mirror’s folder) can still unwrap the key from that copy.
+                      </p>
                     </ConfirmButton>
                   ) : (
                     <button
@@ -570,8 +579,13 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
         </table>
         <p className="muted">
           A passkey that syncs (iCloud Keychain, Google Password Manager) unlocks on every device it syncs to. One removed on the{' '}
-          <Link to="/passkeys">Passkeys</Link> page can no longer unlock. A passkey belongs to chiro’s address: on a server with another host name,
-          unlock with the recovery key and let a passkey of that server unlock.
+          <Link to="/passkeys">Passkeys</Link> page can no longer unlock here. A passkey belongs to chiro’s address: on a server with another host
+          name, unlock with the recovery key and let a passkey of that server unlock.
+        </p>
+        <p className="muted">
+          Stopping or removing a passkey does not change the vault’s key. If a device or security key that could unlock is lost or stolen, stop it
+          here, and to be rid of what it could still open from an old backup, decrypt everything, turn encryption off and on again: that makes a
+          new key and a new recovery key.
         </p>
       </section>
 

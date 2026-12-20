@@ -86,12 +86,18 @@ export function useFlight(): [boolean, (fn: () => Promise<void>) => Promise<bool
 
 /**
  * Gives the element of [ref] an address for [content] held in memory (an <img>'s `src`, a link's
- * `href`), for as long as the element shows it: the address is given up when it goes.
+ * `href`), for as long as the element shows it and [shown] holds: the address is given up when
+ * it goes, or when the caller says it is no longer shown (an image that did not load).
  */
-export function useBlobLink(ref: RefObject<HTMLImageElement | HTMLAnchorElement | null>, content: BlobPart, type: string) {
+export function useBlobLink(
+  ref: RefObject<HTMLImageElement | HTMLAnchorElement | null>,
+  content: BlobPart,
+  type: string,
+  shown = true,
+) {
   useEffect(() => {
     const element = ref.current
-    if (!element) return
+    if (!element || !shown) return
     const url = URL.createObjectURL(new Blob([content], { type }))
     const attribute = element instanceof HTMLImageElement ? 'src' : 'href'
     element.setAttribute(attribute, url)
@@ -99,5 +105,5 @@ export function useBlobLink(ref: RefObject<HTMLImageElement | HTMLAnchorElement 
       element.removeAttribute(attribute)
       URL.revokeObjectURL(url)
     }
-  }, [ref, content, type])
+  }, [ref, content, type, shown])
 }

@@ -363,7 +363,9 @@ export type EncryptionView = {
   passkeys: UnlockPasskey[]
   tier: { id: string; name: string }
   inTier: number
+  /** Of the last tier and not encrypted: filed documents, and those in the trash ([plainInTrash]). */
   plain: number
+  plainInTrash?: number
   outside: number
   encrypted: number
 }

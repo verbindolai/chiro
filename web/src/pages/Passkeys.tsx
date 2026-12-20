@@ -5,6 +5,7 @@ import { DeviceLink } from '../devicelink.tsx'
 import { useFlight, useLoad } from '../hooks.ts'
 import type { Done, PasskeyInfo, SessionView } from '../types.ts'
 import { ConfirmButton, ErrorBox, FormPage, Loading, Notice, PageHeader } from '../ui.tsx'
+import { lock } from '../unlock.ts'
 import { confirmTouch, createPasskey, passkeyError } from '../webauthn.ts'
 
 type Options = { ceremony: string; publicKey: Record<string, unknown> }
@@ -54,6 +55,7 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
     setError(null)
     try {
       await api.del<Done>(`/api/sessions/${s.id}`)
+      if (s.current) lock()
       if (s.current) onSignedOut()
       else sessions.reload()
     } catch (e) {
@@ -62,6 +64,8 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
   }
 
   async function signOut() {
+    // The vault's key leaves this tab first, whatever the server answers.
+    lock()
     try {
       await api.post<Done>('/api/session/sign-out')
     } finally {
