@@ -87,6 +87,8 @@ class PlanEngine(
         val client = by.startsWith("client:") || by.startsWith("mirror:")
         val reasons = mutableListOf<String>()
         val risks = mutableListOf<String>()
+        // One risk per decrypted document, or one line for many of them.
+        val decrypting = mutableListOf<String>()
         val effects = mutableListOf<Effect>()
         val before = sortedMapOf<String, String>()
         val current = mutableMapOf<String, Document>()
@@ -998,7 +1000,7 @@ class PlanEngine(
                             val filed = doc.location.zone == Location.Zone.VAULT
                             val tierBefore = now?.takeIf { filed }?.resolve(doc)?.effective
                             val tierAfter = now?.takeIf { filed }?.resolve(after)?.effective
-                            risks +=
+                            decrypting +=
                                 "operation $n decrypts ${after.fileName}: the file is plain on the server again" +
                                 if (tierAfter != null && tierAfter != tierBefore) ", as $tierAfter" else ""
                             effects +=
@@ -1022,6 +1024,12 @@ class PlanEngine(
         val added = if (reasons.isEmpty()) sealing(prepared, by, current, resolverNow()) else emptyList()
         adding = true
         added.forEachIndexed { i, op -> check(prepared.size + i, op) }
+        risks +=
+            if (decrypting.size <= DECRYPTS_NAMED) {
+                decrypting
+            } else {
+                listOf("${decrypting.size} operations decrypt documents: the files are plain on the server again")
+            }
         if (prepared.size >= BULK) risks += "bulk change: ${prepared.size} operations"
         if (reasons.isNotEmpty()) throw PlanRejected(reasons)
         val all = prepared + added
@@ -2567,6 +2575,9 @@ class PlanEngine(
 
         const val ABSENT = "absent"
         const val BULK = 20
+
+        /** Up to this many decrypted documents are each a risk by name; more are one line. */
+        const val DECRYPTS_NAMED = 3
 
         /** What starts each of [PlanRejected.reasons]: the operation it is about, counted from 1. */
         val OPERATION = Regex("^operation \\d+: ")

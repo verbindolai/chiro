@@ -1,5 +1,7 @@
 package chiro.server.web
 
+import chiro.core.plan.Encrypt
+
 import chiro.core.approval.ApprovalRequest
 import chiro.core.clients.ClientRegistry
 import chiro.core.intake.Capture
@@ -264,8 +266,14 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
         }
         val view = planView(context, context.snapshot(), plan)
         context.vault.apply(plan.id)
+        // Filed into the last tier with encryption on: the file is an age file now, and the answer says so.
+        val encrypted = if (plan.ops.any { it is Encrypt }) " It is encrypted: chiro can no longer read it." else ""
         call.respond(
-            FileAnswer(view, applied = true, message = "Filed “${filing.title}” in ${folder.substringAfterLast('/')}."),
+            FileAnswer(
+                view,
+                applied = true,
+                message = "Filed “${filing.title}” in ${folder.substringAfterLast('/')}.$encrypted",
+            ),
         )
     }
 

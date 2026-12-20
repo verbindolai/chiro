@@ -15,12 +15,15 @@ export function Unlock({
   onKey,
   action = 'Unlock',
   disabled,
+  onCancel,
 }: {
   view: EncryptionView
   onKey: (identity: string) => void | Promise<void>
   /** What the buttons say: "Unlock", "Unlock and apply". */
   action?: string
   disabled?: boolean
+  /** In a dialog: its Cancel, on the left of the row. */
+  onCancel?: () => void
 }) {
   const [remember, setRemember] = useState(true)
   const [typing, setTyping] = useState(false)
@@ -30,6 +33,11 @@ export function Unlock({
   const id = useId()
   const withPasskey = wrapsHere(view).length > 0 && passkeysAvailable() === null
   const recovery = typing || !withPasskey
+  const cancel = onCancel && (
+    <button type="button" disabled={busy} onClick={onCancel}>
+      Cancel
+    </button>
+  )
 
   async function run(get: () => Promise<string>) {
     setBusy(true)
@@ -73,7 +81,18 @@ export function Unlock({
             spellCheck={false}
             required
           />
-          <ActionBar start={withPasskey ? <button type="button" disabled={busy} onClick={() => setTyping(false)}>Use a passkey instead</button> : undefined}>
+          <ActionBar
+            start={
+              <>
+                {cancel}
+                {withPasskey && (
+                  <button type="button" disabled={busy} onClick={() => setTyping(false)}>
+                    Use a passkey instead
+                  </button>
+                )}
+              </>
+            }
+          >
             <button type="submit" className="primary" disabled={busy || disabled || !text.trim()}>
               {action} with the recovery key
             </button>
@@ -83,9 +102,12 @@ export function Unlock({
       {!recovery && (
         <ActionBar
           start={
-            <button type="button" disabled={busy} onClick={() => setTyping(true)}>
-              Use the recovery key
-            </button>
+            <>
+              {cancel}
+              <button type="button" disabled={busy} onClick={() => setTyping(true)}>
+                Use the recovery key
+              </button>
+            </>
           }
         >
           <button type="button" className="primary" disabled={busy || disabled} onClick={() => void run(() => unlockWithPasskey(view))}>
@@ -185,14 +207,7 @@ export function UnlockDialog({
             </button>
           </ActionBar>
         ) : (
-          <>
-            <Unlock view={view} action={confirm} onKey={go} />
-            <ActionBar>
-              <button type="button" onClick={onClose}>
-                Cancel
-              </button>
-            </ActionBar>
-          </>
+          <Unlock view={view} action={confirm} onKey={go} onCancel={onClose} />
         )}
       </div>
     </dialog>

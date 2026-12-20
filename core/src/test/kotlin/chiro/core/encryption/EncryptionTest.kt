@@ -1,11 +1,14 @@
 package chiro.core.encryption
 
+import chiro.core.intake.Filing
+import chiro.core.intake.Inbox
 import chiro.core.journal.JournalEvent
 import chiro.core.knownsecrets.Age
 import chiro.core.plan.Decrypt
 import chiro.core.plan.Encrypt
 import chiro.core.plan.Move
 import chiro.core.plan.Ocr
+import chiro.core.plan.PlanEngine
 import chiro.core.plan.PlanRejected
 import chiro.core.plan.Rename
 import chiro.core.plan.SetMetadata
@@ -16,6 +19,7 @@ import chiro.core.service.Doctor
 import chiro.core.service.VaultService
 import chiro.core.vault.Document
 import chiro.core.vault.Frontmatter
+import chiro.core.vault.Location
 import chiro.core.vault.Problem
 import chiro.core.vault.VaultScanner
 import kotlinx.serialization.json.JsonPrimitive
@@ -290,6 +294,37 @@ class EncryptionTest {
         service.applyPlan(out.id)
         assertFalse(doc(id).encrypted)
         assertTrue(doc(id).path.startsWith(power))
+    }
+
+    @Test
+    fun `a document filed from the inbox into the last tier is encrypted with the filing`() {
+        turnOn()
+        val waiting = scan().documents.first { it.location.zone == Location.Zone.INBOX && it.path.endsWith("Rechnung_8817.pdf") }
+        val id = waiting.meta.id!!
+        val plan =
+            Inbox(service).file(id, Filing(folder = doctors, title = "Befund Belastungs-EKG", date = LocalDate.of(2031, 3, 4)))
+        assertEquals(Encrypt(id), plan.ops.last())
+        assertTrue(plan.risks.isEmpty(), "the filing form was the review: " + plan.risks)
+        service.applyPlan(plan.id)
+        val filed = doc(id)
+        assertTrue(filed.encrypted)
+        assertTrue(filed.path.startsWith(doctors) && filed.fileName.endsWith(".pdf.age"), filed.path)
+        assertFalse(vault.resolve(waiting.path).exists())
+    }
+
+    @Test
+    fun `many decrypted documents are one risk, a few are named`() {
+        turnOn()
+        val all = Sealed.of(scan(), Policies.of(scan())!!).plain.map { it.meta.id!! }
+        assertTrue(all.size > PlanEngine.DECRYPTS_NAMED)
+        apply(*all.map { Encrypt(it) }.toTypedArray())
+        val one = service.propose(listOf(Decrypt(all.first())), "user")
+        assertTrue(one.risks.single().startsWith("operation 1 decrypts "), one.risks.toString())
+        val many = service.propose(all.map { Decrypt(it) }, "user")
+        assertEquals(
+            listOf("${all.size} operations decrypt documents: the files are plain on the server again"),
+            many.risks,
+        )
     }
 
     @Test
