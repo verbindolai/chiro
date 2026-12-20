@@ -112,6 +112,12 @@ data class NotesMeta(
     val trashedAt: Instant? get() = (raw[TRASHED_AT] as? String)?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val trashedFrom: String? get() = raw[TRASHED_FROM]?.toString()
 
+    /** `encrypted: age`: chiro encrypted the document's file; the server cannot read it. */
+    val encrypted: Boolean get() = raw[ENCRYPTED] == ENCRYPTED_AGE
+
+    /** The SHA-256 of an encrypted document's bytes before chiro encrypted them (`plain_sha256`). */
+    val plainSha256: String? get() = raw[PLAIN_SHA256] as? String
+
     companion object {
         /** Prefix of the inbox suggestion's keys: `suggested_path`, `suggested_title`, … */
         const val SUGGESTED = "suggested_"
@@ -147,6 +153,15 @@ data class NotesMeta(
 
         /** Set when a document is trashed, removed when it is restored. */
         val TRASH_KEYS = listOf(TRASHED_AT, TRASHED_FROM, TRASHED_BY, TRASHED_PLAN, REPLACED_BY)
+
+        const val ENCRYPTED = "encrypted"
+
+        /** The one value of `encrypted`: an age file. */
+        const val ENCRYPTED_AGE = "age"
+        const val PLAIN_SHA256 = "plain_sha256"
+
+        /** Set when chiro encrypts a document's file, removed when it is decrypted. */
+        val ENCRYPTION_KEYS = listOf(ENCRYPTED, PLAIN_SHA256)
     }
 }
 
@@ -283,6 +298,23 @@ data class Document(
     enum class Kind { FILE, MARKDOWN }
 
     val fileName get() = path.substringAfterLast('/')
+
+    /**
+     * Whether chiro encrypted this document's file (`encrypted: age` in its notes file): the server
+     * holds no key for it, so nothing on the server reads its content.
+     */
+    val encrypted: Boolean get() = meta.encrypted
+
+    /** The file's name as it was before chiro encrypted it: [fileName] without `.age`. */
+    val plainName: String get() = if (encrypted) plainName(fileName) else fileName
+
+    companion object {
+        /** The extension of a file chiro encrypted. */
+        const val AGE = ".age"
+
+        /** [name] without the `.age` of an encrypted file. */
+        fun plainName(name: String): String = if (name.endsWith(AGE, ignoreCase = true)) name.dropLast(AGE.length) else name
+    }
 }
 
 /** Something `chiro doctor` reports. */
@@ -333,5 +365,17 @@ data class Problem(
 
         /** Free numbers below the highest in a category or an area. A notice. */
         NUMBER_GAP,
+
+        /** `encryption.yaml` that chiro cannot read, or encrypted documents without it. */
+        ENCRYPTION_KEY,
+
+        /** A document marked `encrypted: age` whose file is no age file, or that lacks `plain_sha256`. */
+        ENCRYPTED_FILE,
+
+        /** A document in the last tier that is not encrypted, though encryption is on. A notice. */
+        NOT_ENCRYPTED,
+
+        /** An encrypted document whose folders, rules and own `tier` no longer put it in the last tier. A notice. */
+        ENCRYPTED_OUTSIDE,
     }
 }

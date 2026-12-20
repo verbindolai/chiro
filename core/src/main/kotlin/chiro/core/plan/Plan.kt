@@ -311,6 +311,34 @@ data class NameFolderNote(
     override val target: String? get() = null
 }
 
+/**
+ * Encrypts a document of the last tier to the vault's public key: its file becomes
+ * `<name>.age`, which the server cannot read, and its notes file follows the name. What chiro's
+ * cache held of its content goes. chiro adds this to a plan that takes a plain document into the
+ * last tier while encryption is on.
+ */
+@Serializable
+@SerialName("encrypt")
+data class Encrypt(
+    val doc: String,
+) : Op {
+    override val target get() = doc
+}
+
+/**
+ * Makes an encrypted document plain again. The server holds no key: the owner's browser decrypts
+ * the file and hands it over, and the plan applies only when its SHA-256 is the `plain_sha256`
+ * the notes file kept. chiro adds this to the owner's plan that takes an encrypted document out
+ * of the last tier.
+ */
+@Serializable
+@SerialName("decrypt")
+data class Decrypt(
+    val doc: String,
+) : Op {
+    override val target get() = doc
+}
+
 /** What an operation will do, as chiro works it out; reviews show this, never the client's own words. */
 @Serializable
 data class Effect(

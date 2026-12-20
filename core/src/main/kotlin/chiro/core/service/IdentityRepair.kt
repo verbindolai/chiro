@@ -158,6 +158,8 @@ class IdentityRepair(
             val id = document.meta.id ?: return@mapNotNull null
             val hash = snapshot.hashes[document.path] ?: return@mapNotNull null
             if (document.kind != Document.Kind.FILE || document.notesPath == null) return@mapNotNull null
+            // An encrypted file that changed is damage or a swap: chiro cannot read it, so it accepts nothing.
+            if (document.encrypted) return@mapNotNull null
             if (document.location.zone !in PAIRED_ZONES || id in duplicated) return@mapNotNull null
             if (hash == document.meta.sha256 || document.path in snapshot.rot) return@mapNotNull null
             val pages = (document.meta.raw["pages"] as? Number)?.toInt()

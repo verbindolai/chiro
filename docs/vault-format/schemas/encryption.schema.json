@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/verbindolai/chiro/docs/vault-format/schemas/encryption.schema.json",
+  "title": "chiro encryption.yaml (v0)",
+  "description": "00-09 System/01 Chiro/encryption.yaml: the documents of the last tier are encrypted with age. The file being there turns encryption on. It holds the public key and, for each passkey that can unlock, the private key wrapped with a secret only that passkey gives; nothing in it is secret. See docs/vault-format.md.",
+  "type": "object",
+  "required": ["chiro", "recipient", "created", "prf_salt", "passkeys"],
+  "properties": {
+    "chiro": { "const": 0 },
+    "recipient": {
+      "type": "string",
+      "pattern": "^age1[02-9ac-hj-np-z]{58}$",
+      "description": "The age X25519 public key every document of the last tier is encrypted to."
+    },
+    "created": { "type": "string", "format": "date-time" },
+    "prf_salt": {
+      "$ref": "#/$defs/base64url",
+      "minLength": 43,
+      "maxLength": 43,
+      "description": "32 bytes: what a passkey is asked with (the WebAuthn PRF extension) to give the secret its wrap is encrypted with."
+    },
+    "passkeys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["credential", "name", "rp", "added", "nonce", "wrapped"],
+        "properties": {
+          "credential": { "$ref": "#/$defs/base64url", "description": "The passkey's credential id." },
+          "name": { "type": "string", "minLength": 1 },
+          "rp": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The host the passkey belongs to (its RP ID); it unlocks only when chiro is opened there."
+          },
+          "added": { "type": "string", "format": "date-time" },
+          "nonce": { "$ref": "#/$defs/base64url", "description": "The AES-256-GCM nonce, 12 bytes." },
+          "wrapped": {
+            "$ref": "#/$defs/base64url",
+            "description": "The private key (AGE-SECRET-KEY-1…) encrypted with AES-256-GCM. The key is HKDF-SHA-256 of the passkey's PRF output, with prf_salt as salt and 'chiro encryption wrap v1' as info; the additional data is 'chiro:wrap:v1:<recipient>:<credential>'."
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "base64url": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" }
+  }
+}

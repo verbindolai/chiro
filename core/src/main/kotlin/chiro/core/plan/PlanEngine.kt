@@ -1,5 +1,8 @@
 package chiro.core.plan
 
+import chiro.core.encryption.AgeFile
+import chiro.core.encryption.Encryption
+import chiro.core.encryption.Traces
 import chiro.core.journal.JournalEvent
 import chiro.core.ocr.OcrCheck
 import chiro.core.ocr.OcrText
@@ -55,6 +58,8 @@ class PlanEngine(
     private val clock: Clock = Clock.systemUTC(),
     /** Where "today" is, for holds and the dates written into notes files: the system's zone (`TZ`). */
     private val zone: ZoneId = ZoneId.systemDefault(),
+    /** The vault's `encryption.yaml`; null while the last tier is not encrypted. */
+    private val encryption: Encryption? = null,
 ) {
     private val resolver =
         policies?.let {
@@ -64,6 +69,9 @@ class PlanEngine(
 
     /** Folder notes the plan being proposed creates, so tiers below them count them. */
     private val createdNotes = mutableMapOf<String, FolderNote>()
+
+    /** What an applied plan still has to clear away once every operation went through. */
+    private val afterApply = mutableListOf<() -> Unit>()
 
     data class Applied(
         val events: List<JournalEvent>,
@@ -92,6 +100,30 @@ class PlanEngine(
         val created = mutableMapOf<String, Path>()
         val prepared = prepare(ops)
 
+        /** Folders an earlier operation of this plan renames, old path to new, in order. */
+        val renames = mutableListOf<Pair<String, String>>()
+
+        /** True while chiro checks the `encrypt` and `decrypt` it adds itself, whoever made the plan. */
+        var adding = false
+
+        /** The tiers as the plan's operations so far leave the folders: new folder notes, and renamed folders. */
+        fun resolverNow(): TierResolver? {
+            val p = policies ?: return null
+            if (createdNotes.isEmpty() && renames.isEmpty()) return resolver
+            var notes = snapshot.folderNotes + createdNotes
+            for ((from, to) in renames) {
+                notes =
+                    notes.entries.associate { (folder, note) ->
+                        if (folder == from || folder.startsWith("$from/")) {
+                            (to + folder.removePrefix(from)).let { it to note.copy(folder = it) }
+                        } else {
+                            folder to note
+                        }
+                    }
+            }
+            return TierResolver(p, notes, today())
+        }
+
         fun folderThere(path: String) =
             path in createdFolders || (path !in removedFolders && root.resolve(path).isDirectory())
 
@@ -119,7 +151,7 @@ class PlanEngine(
             }
         }
 
-        prepared.forEachIndexed { index, op ->
+        val check: (Int, Op) -> Unit = check@{ index, op ->
             val n = index + 1
 
             fun document(id: String): Document? {
@@ -130,7 +162,7 @@ class PlanEngine(
             }
             when (op) {
                 is Move -> {
-                    val doc = document(op.doc) ?: return@forEachIndexed
+                    val doc = document(op.doc) ?: return@check
                     val folder = op.to.trim('/')
                     val target = Location.of(folder)
                     when {
@@ -170,17 +202,19 @@ class PlanEngine(
                     }
                 }
                 is Rename -> {
-                    val doc = document(op.doc) ?: return@forEachIndexed
-                    val problem = nameProblem(op.name, doc.fileName)
+                    val doc = document(op.doc) ?: return@check
+                    // An encrypted file keeps its `.age`: the name asked for is the document's own.
+                    val name = nameFor(doc, op.name)
+                    val problem = nameProblem(if (doc.encrypted) Document.plainName(name) else name, doc.plainName)
                     if (problem != null) {
                         reasons += "operation $n: $problem"
                     } else {
-                        effects += Effect(index, op.doc, "rename", doc.fileName, op.name)
-                        current[op.doc] = relocate(doc, doc.location.folder, op.name)
+                        effects += Effect(index, op.doc, "rename", doc.fileName, name)
+                        current[op.doc] = relocate(doc, doc.location.folder, name)
                     }
                 }
                 is SetMetadata -> {
-                    val doc = document(op.doc) ?: return@forEachIndexed
+                    val doc = document(op.doc) ?: return@check
                     val forbidden =
                         (op.set.keys + op.unset).filter { it in IDENTITY_KEYS || (client && isInboxKey(it)) }
                     if (forbidden.isNotEmpty()) {
@@ -254,9 +288,12 @@ class PlanEngine(
                             tierBefore = before1,
                             tierAfter = after1,
                         )
+                    // What it sets counts for what follows: a tier that takes the document into the last one.
+                    val raw = doc.meta.raw + op.set.mapValues { it.value.toYamlValue() } - op.unset.toSet()
+                    current[op.doc] = doc.copy(meta = NotesMeta(raw))
                 }
                 is Trash -> {
-                    val doc = document(op.doc) ?: return@forEachIndexed
+                    val doc = document(op.doc) ?: return@check
                     if (doc.location.zone == Location.Zone.TRASH) {
                         reasons += "operation $n: ${doc.fileName} is already in the trash"
                     } else {
@@ -273,7 +310,7 @@ class PlanEngine(
                     }
                 }
                 is Restore -> {
-                    val doc = document(op.doc) ?: return@forEachIndexed
+                    val doc = document(op.doc) ?: return@check
                     val from = doc.meta.trashedFrom?.trim('/')
                     val target = (op.to ?: from)?.trim('/')
                     val place = target?.let { Location.of(it) }
@@ -316,9 +353,14 @@ class PlanEngine(
                     }
                     if (op.title.isBlank()) reasons += "operation $n: a note needs a title"
                     effects += Effect(index, op.id, "create note \"${op.title}\"", to = op.folder)
+                    if (op.id != null && target.zone == Location.Zone.VAULT && target.id != null) {
+                        val path = "${op.folder.trim('/')}/${sanitize("${today()} ${op.title}")}.md"
+                        val meta = NotesMeta(mapOf("id" to op.id, "title" to op.title))
+                        current[op.id] = Document(path, path, target, meta, Document.Kind.MARKDOWN)
+                    }
                 }
                 is EditNote -> {
-                    val doc = document(op.doc) ?: return@forEachIndexed
+                    val doc = document(op.doc) ?: return@check
                     // A client edits only notes it can read in full; the gateway checks that.
                     effects += Effect(index, op.doc, "edit the notes of ${doc.fileName}")
                 }
@@ -402,13 +444,16 @@ class PlanEngine(
                     }
                 }
                 is Ocr -> {
-                    val doc = document(op.doc) ?: return@forEachIndexed
+                    val doc = document(op.doc) ?: return@check
                     val file = created[op.doc] ?: root.resolve(doc.path)
                     val base = root.toAbsolutePath().normalize()
                     val staged = op.pdf?.let { base.resolve(it).normalize() }
                     val off = OcrCheck.offBy(doc.location.folder, snapshot.folderNotes)
                     when {
                         client -> reasons += "operation $n: only chiro and you run OCR"
+                        doc.encrypted ->
+                            reasons +=
+                                "operation $n: ${doc.fileName} is encrypted; chiro cannot read it"
                         doc.kind != Document.Kind.FILE ->
                             reasons +=
                                 "operation $n: ${doc.fileName} is a Markdown document"
@@ -484,7 +529,7 @@ class PlanEngine(
                     }
                 }
                 is Unocr -> {
-                    val doc = document(op.doc) ?: return@forEachIndexed
+                    val doc = document(op.doc) ?: return@check
                     val entry = op.from?.let { current[it] ?: byId[it] }
                     op.from?.let { id ->
                         byId[id]?.let { e -> filesOf(e).forEach { before.getOrPut(it) { hashOrAbsent(it) } } }
@@ -517,8 +562,9 @@ class PlanEngine(
                     }
                 }
                 is Unadopt -> {
-                    val doc = document(op.doc) ?: return@forEachIndexed
+                    val doc = document(op.doc) ?: return@check
                     if (client) reasons += "operation $n: only chiro and you remove notes files"
+                    if (doc.encrypted) reasons += "operation $n: ${doc.fileName} is encrypted; decrypt it first"
                     if (doc.kind !=
                         Document.Kind.FILE
                     ) {
@@ -596,9 +642,13 @@ class PlanEngine(
                     }
                 }
                 is AcceptEdit -> {
-                    val doc = document(op.doc) ?: return@forEachIndexed
+                    val doc = document(op.doc) ?: return@check
                     when {
                         client -> reasons += "operation $n: only chiro and you accept an outside edit"
+                        doc.encrypted ->
+                            reasons +=
+                                "operation $n: ${doc.fileName} is encrypted, so chiro cannot tell what changed in " +
+                                "it; bring the file back from a backup"
                         doc.kind != Document.Kind.FILE || doc.notesPath == null ->
                             reasons +=
                                 "operation $n: ${doc.fileName} has no notes file that keeps its hash"
@@ -907,14 +957,143 @@ class PlanEngine(
                     if (reasons.isEmpty()) {
                         createdFolders += renamed
                         removedFolders += path
+                        renames += path to renamed
+                    }
+                }
+                is Encrypt -> {
+                    val doc = document(op.doc) ?: return@check
+                    val wanted = resolverNow()?.resolve(doc)?.wanted
+                    when {
+                        client && !adding -> reasons += "operation $n: only chiro and you encrypt documents"
+                        encryption == null || policies == null ->
+                            reasons += "operation $n: encryption is off"
+                        doc.encrypted -> reasons += "operation $n: ${doc.fileName} is encrypted already"
+                        doc.location.zone != Location.Zone.VAULT ->
+                            reasons +=
+                                "operation $n: ${doc.fileName} is not filed; only documents of the last tier " +
+                                "are encrypted"
+                        wanted != policies.serverOnly ->
+                            reasons +=
+                                "operation $n: ${doc.fileName} is $wanted, not ${policies.serverOnly}; only " +
+                                "documents of the last tier are encrypted"
+                        else -> {
+                            val after = encryptedForm(doc)
+                            effects +=
+                                Effect(
+                                    index,
+                                    op.doc,
+                                    "encrypt ${doc.fileName}: chiro can no longer read it",
+                                    doc.fileName,
+                                    after.fileName,
+                                )
+                            current[op.doc] = after
+                        }
+                    }
+                }
+                is Decrypt -> {
+                    val doc = document(op.doc) ?: return@check
+                    when {
+                        // The server holds no key: only the owner's browser can hand over the plain file.
+                        by != "user" ->
+                            reasons += "operation $n: only you decrypt a document, in the browser that holds your key"
+                        !doc.encrypted -> reasons += "operation $n: ${doc.fileName} is not encrypted"
+                        doc.meta.plainSha256 == null || !doc.fileName.endsWith(Document.AGE, ignoreCase = true) ->
+                            reasons += "operation $n: ${doc.fileName} is not a file chiro encrypted"
+                        else -> {
+                            val after = plainForm(doc)
+                            val now = resolverNow()
+                            val filed = doc.location.zone == Location.Zone.VAULT
+                            val tierBefore = now?.takeIf { filed }?.resolve(doc)?.effective
+                            val tierAfter = now?.takeIf { filed }?.resolve(after)?.effective
+                            risks +=
+                                "operation $n decrypts ${after.fileName}: the file is plain on the server again" +
+                                if (tierAfter != null && tierAfter != tierBefore) ", as $tierAfter" else ""
+                            effects +=
+                                Effect(
+                                    index,
+                                    op.doc,
+                                    "decrypt ${doc.fileName}: the file is plain on the server again",
+                                    doc.fileName,
+                                    after.fileName,
+                                    tierBefore,
+                                    tierAfter,
+                                )
+                            current[op.doc] = after
+                        }
                     }
                 }
             }
         }
+        prepared.forEachIndexed(check)
+        // Encryption follows the tier: chiro adds what the plan's own operations call for.
+        val added = if (reasons.isEmpty()) sealing(prepared, by, current, resolverNow()) else emptyList()
+        adding = true
+        added.forEachIndexed { i, op -> check(prepared.size + i, op) }
         if (prepared.size >= BULK) risks += "bulk change: ${prepared.size} operations"
         if (reasons.isNotEmpty()) throw PlanRejected(reasons)
-        return Plan(Ulid.next(clock.instant()), by, clock.instant().toString(), prepared, before, effects, risks)
+        val all = prepared + added
+        return Plan(Ulid.next(clock.instant()), by, clock.instant().toString(), all, before, effects, risks)
     }
+
+    /**
+     * The `encrypt` and `decrypt` chiro adds to a plan whose operations leave the documents as
+     * [current]. A plain document the plan takes into the last tier is encrypted with it, while
+     * encryption is on; an encrypted one the owner's plan takes out of it is decrypted with it.
+     * Only what the plan itself changes: a document that was in the last tier and plain before
+     * stays for the owner's own plan, and one the plan names in an `encrypt` or `decrypt` is left
+     * to that.
+     */
+    private fun sealing(
+        ops: List<Op>,
+        by: String,
+        current: Map<String, Document>,
+        now: TierResolver?,
+    ): List<Op> {
+        val last = policies?.serverOnly ?: return emptyList()
+        if (now == null || resolver == null) return emptyList()
+        val named = ops.mapNotNull { (it as? Encrypt)?.doc ?: (it as? Decrypt)?.doc }.toSet()
+        val added = mutableListOf<Op>()
+        for ((id, end) in current) {
+            if (id in named || end.location.zone != Location.Zone.VAULT) continue
+            val start = byId[id]?.takeIf { it.location.zone == Location.Zone.VAULT }
+            val wanted = now.resolve(end).wanted
+            if (!end.encrypted) {
+                val was = start != null && !start.encrypted && resolver.resolve(start).wanted == last
+                if (encryption != null && wanted == last && !was) added += Encrypt(id)
+            } else if (wanted != last && by == "user") {
+                val was = start != null && start.encrypted && resolver.resolve(start).wanted != last
+                if (!was) added += Decrypt(id)
+            }
+        }
+        return added
+    }
+
+    /** [doc] as `encrypt` leaves it: `<name>.age` with a notes file beside it, a Markdown document too. */
+    private fun encryptedForm(doc: Document): Document {
+        val path = doc.path + Document.AGE
+        val raw =
+            doc.meta.raw + mapOf("file" to path.substringAfterLast('/'), NotesMeta.ENCRYPTED to NotesMeta.ENCRYPTED_AGE)
+        return doc.copy(path = path, notesPath = "$path.md", meta = NotesMeta(raw), kind = Document.Kind.FILE)
+    }
+
+    /** [doc] as `decrypt` leaves it: under its own name again, a Markdown document without a notes file. */
+    private fun plainForm(doc: Document): Document {
+        val path = doc.path.dropLast(doc.fileName.length) + doc.plainName
+        val markdown = path.endsWith(".md", ignoreCase = true)
+        val raw = doc.meta.raw - NotesMeta.ENCRYPTION_KEYS.toSet()
+        return doc.copy(
+            path = path,
+            notesPath = if (markdown) path else "$path.md",
+            meta = NotesMeta(if (markdown) raw - setOf("file", "sha256") else raw + ("file" to doc.plainName)),
+            kind = if (markdown) Document.Kind.MARKDOWN else Document.Kind.FILE,
+        )
+    }
+
+    /** The file name a rename to [wanted] gives [doc]: an encrypted file keeps its `.age`. */
+    private fun nameFor(
+        doc: Document,
+        wanted: String,
+    ) = if (doc.encrypted && !wanted.endsWith(Document.AGE, ignoreCase = true)) wanted + Document.AGE else wanted
 
     // ------------------------------------------------------------------ apply
 
@@ -929,6 +1108,7 @@ class PlanEngine(
         val rollback = ArrayDeque<() -> Unit>()
         val events = mutableListOf<JournalEvent>()
         val inverse = mutableListOf<Op>()
+        afterApply.clear()
         try {
             for (op in plan.ops) {
                 val undoThis = execute(op, plan, docs, rollback, events)
@@ -936,15 +1116,24 @@ class PlanEngine(
             }
         } catch (e: Exception) {
             while (rollback.isNotEmpty()) runCatching { rollback.removeLast().invoke() }
+            afterApply.clear()
             throw e
         }
+        // Nothing is rolled back from here on: what an operation only set aside goes for good.
+        afterApply.forEach { runCatching(it) }
+        afterApply.clear()
         val record =
             UndoRecord(
                 ts = clock.instant().toString(),
                 plan = plan.id,
                 by = plan.by,
                 ops = plan.ops,
-                inverse = inverse,
+                // Undoing "came in and was encrypted" is "goes to the trash", where an encrypted file
+                // stays encrypted: that needs no key.
+                inverse =
+                    inverse.filterIndexed { i, op ->
+                        !(op is Decrypt && (inverse.getOrNull(i + 1) as? Trash)?.doc == op.doc)
+                    },
                 before = plan.before,
             )
         return Applied(events, record)
@@ -975,7 +1164,9 @@ class PlanEngine(
             is Trash -> trashed
             is Restore -> !trashed
             is Move -> !trashed && doc.location.folder == op.to.trim('/')
-            is Rename -> doc.fileName == op.name
+            is Rename -> doc.fileName == nameFor(doc, op.name)
+            is Encrypt -> doc.encrypted
+            is Decrypt -> !doc.encrypted
             is SetMetadata ->
                 op.set.all { (key, value) -> key in doc.meta.raw && doc.meta.raw[key].toJsonElement() == value } &&
                     op.unset.none { it in doc.meta.raw }
@@ -1025,7 +1216,7 @@ class PlanEngine(
             }
             is Rename -> {
                 val doc = docs.getValue(op.doc)
-                val renamed = moveFiles(doc, doc.location.folder, op.name, rollback)
+                val renamed = moveFiles(doc, doc.location.folder, nameFor(doc, op.name), rollback)
                 docs[op.doc] = renamed
                 event(JournalEvent.DOCUMENT_MOVED, op.doc, from = doc.path, to = renamed.path)
                 listOf(Rename(op.doc, doc.fileName))
@@ -1506,7 +1697,161 @@ class PlanEngine(
                 }
                 listOf(RenameFolder(renamed, old, op.renumber))
             }
+            is Encrypt -> {
+                val doc = docs.getValue(op.doc)
+                val encrypted = encryptFiles(doc, plan, rollback)
+                docs[op.doc] = encrypted
+                events +=
+                    JournalEvent(
+                        type = JournalEvent.DOCUMENT_ENCRYPTED,
+                        by = plan.by,
+                        doc = op.doc,
+                        from = doc.path,
+                        to = encrypted.path,
+                        sha256 = encrypted.meta.sha256,
+                        plan = plan.id,
+                    )
+                listOf(Decrypt(op.doc))
+            }
+            is Decrypt -> {
+                val doc = docs.getValue(op.doc)
+                val plain = decryptFiles(doc, plan, rollback)
+                docs[op.doc] = plain
+                events +=
+                    JournalEvent(
+                        type = JournalEvent.DOCUMENT_DECRYPTED,
+                        by = plan.by,
+                        doc = op.doc,
+                        from = doc.path,
+                        to = plain.path,
+                        sha256 = plain.meta.sha256,
+                        plan = plan.id,
+                    )
+                listOf(Encrypt(op.doc))
+            }
         }
+    }
+
+    /**
+     * Encrypts [doc]'s file to the vault's public key and gives it the notes file of an encrypted
+     * document: `file` and the embed name `<name>.age`, `sha256` is the encrypted file's,
+     * `plain_sha256` the hash it had, and the text chiro read from it (`## Extracted text`, `ocr`)
+     * goes. A Markdown document gets a notes file with its frontmatter. The plain file waits in
+     * `.chiro/` until every operation of the plan went through, then it is deleted, with what the
+     * cache held of its content.
+     */
+    private fun encryptFiles(
+        doc: Document,
+        plan: Plan,
+        rollback: ArrayDeque<() -> Unit>,
+    ): Document {
+        val settings = encryption ?: throw PlanRejected(listOf("encryption is off; ${doc.fileName} stays as it is"))
+        if (doc.encrypted) throw PlanRejected(listOf("${doc.fileName} is encrypted already"))
+        val id = doc.meta.id ?: error("${doc.path} has no id")
+        val after = encryptedForm(doc)
+        val source = root.resolve(doc.path)
+        val target = root.resolve(after.path)
+        val notes = root.resolve(after.notesPath!!)
+        if (target.exists() || notes.exists()) throw PlanRejected(listOf("${after.fileName} exists already; plan again"))
+        val plain = VaultScanner.sha256(source)
+        // Found while the file can still be read: some of it is kept by the hash of its text.
+        val traces = Traces.of(root, doc, plain)
+        rollback.addLast { target.deleteIfExists() }
+        AgeFile.encrypt(source, target, settings.recipient)
+
+        val name = after.fileName
+        val oldNotes = if (doc.kind == Document.Kind.FILE) root.resolve(doc.notesPath ?: error("${doc.path} has no notes file")) else null
+        val oldText = oldNotes?.readText()
+        val data = LinkedHashMap(Frontmatter.parse(oldText ?: source.readText())?.data ?: emptyMap())
+        data["file"] = name
+        data["sha256"] = VaultScanner.sha256(target)
+        data[NotesMeta.ENCRYPTED] = NotesMeta.ENCRYPTED_AGE
+        data[NotesMeta.PLAIN_SHA256] = plain
+        data.remove("ocr")
+        val text =
+            if (oldText == null) {
+                FrontmatterWriter.write("", data) + "![[$name]]\n\n## Notes\n"
+            } else {
+                FrontmatterWriter.write(OcrText.remove(oldText), data).replace("![[${doc.fileName}]]", "![[$name]]")
+            }
+        writeText(notes, text, rollback)
+        if (oldNotes != null && oldText != null) {
+            Files.delete(oldNotes)
+            rollback.addLast { oldNotes.writeText(oldText) }
+        }
+        val held = root.resolve(ENCRYPT_STAGING).resolve(plan.id).resolve(id)
+        held.parent.createDirectories()
+        source.moveTo(held)
+        rollback.addLast { held.moveTo(source) }
+        afterApply += {
+            held.deleteIfExists()
+            if (held.parent.listDirectoryEntries().isEmpty()) Files.delete(held.parent)
+            traces.remove()
+        }
+        return after.copy(meta = NotesMeta(data))
+    }
+
+    /**
+     * Puts the plain file of [doc] back in place of the encrypted one. The server cannot decrypt:
+     * the owner's browser did, and left the file in `.chiro/decrypt/<plan>/<document>`. It is
+     * taken only when its SHA-256 is the `plain_sha256` the notes file kept, so nothing but the
+     * document's own bytes comes back under its name. A Markdown document gets its frontmatter
+     * back as the notes file has it now, and what was written under `## Notes` meanwhile.
+     */
+    private fun decryptFiles(
+        doc: Document,
+        plan: Plan,
+        rollback: ArrayDeque<() -> Unit>,
+    ): Document {
+        val id = doc.meta.id ?: error("${doc.path} has no id")
+        val expected = doc.meta.plainSha256
+        val staged = root.resolve(DECRYPT_STAGING).resolve(plan.id).resolve(id)
+        if (!doc.encrypted || expected == null) throw PlanRejected(listOf("${doc.fileName} is not a file chiro encrypted"))
+        if (!staged.isRegularFile() || VaultScanner.sha256(staged) != expected) {
+            throw PlanRejected(
+                listOf(
+                    "${doc.fileName} is encrypted and the server has no key for it: apply this plan in the web " +
+                        "app, where your passkey or recovery key decrypts it",
+                ),
+            )
+        }
+        val after = plainForm(doc)
+        val target = root.resolve(after.path)
+        val oldNotes = root.resolve(doc.notesPath ?: error("${doc.path} has no notes file"))
+        val notes = root.resolve(after.notesPath!!)
+        if (target.exists() || notes.exists()) throw PlanRejected(listOf("${after.fileName} exists already; plan again"))
+        val oldText = oldNotes.readText()
+        val fm = Frontmatter.parse(oldText)
+        val data = LinkedHashMap(fm?.data ?: emptyMap())
+        NotesMeta.ENCRYPTION_KEYS.forEach { data.remove(it) }
+        if (after.kind == Document.Kind.MARKDOWN) {
+            data.remove("file")
+            data.remove("sha256")
+            val plain = staged.readText()
+            val body = Frontmatter.parse(plain)?.body ?: plain
+            val own = notesSection(fm?.body ?: "").trim()
+            val added = if (own.isEmpty()) "" else (if (body.endsWith("\n")) "" else "\n") + "\n## Notes\n$own\n"
+            writeText(target, FrontmatterWriter.write("", data) + body + added, rollback)
+        } else {
+            staged.moveTo(target)
+            rollback.addLast { target.moveTo(staged) }
+            data["file"] = after.fileName
+            data["sha256"] = expected
+            val text = FrontmatterWriter.write(oldText, data).replace("![[${doc.fileName}]]", "![[${after.fileName}]]")
+            writeText(notes, text, rollback)
+        }
+        Files.delete(oldNotes)
+        rollback.addLast { oldNotes.writeText(oldText) }
+        // The encrypted file waits beside the staged one until the plan is through.
+        val cipher = root.resolve(doc.path)
+        val gone = staged.resolveSibling("$id${Document.AGE}")
+        cipher.moveTo(gone)
+        rollback.addLast { gone.moveTo(cipher) }
+        afterApply += {
+            gone.deleteIfExists()
+            staged.deleteIfExists()
+        }
+        return after.copy(meta = NotesMeta(data))
     }
 
     /**
@@ -2225,7 +2570,16 @@ class PlanEngine(
         private val OCR_KEYS = listOf("ocr", "pages", "flags")
 
         /** Keys a plan never writes: chiro keeps them in step itself (identity, pairing, lifecycle). */
-        val IDENTITY_KEYS = setOf("chiro", "id", "file", "sha256") + NotesMeta.TRASH_KEYS
+        val IDENTITY_KEYS = setOf("chiro", "id", "file", "sha256") + NotesMeta.TRASH_KEYS + NotesMeta.ENCRYPTION_KEYS
+
+        /** Where a plain file waits while the plan that encrypts it runs; deleted when it is through. */
+        const val ENCRYPT_STAGING = ".chiro/encrypting"
+
+        /**
+         * Where the owner's browser leaves the files it decrypted for a plan:
+         * `.chiro/decrypt/<plan>/<document id>`.
+         */
+        const val DECRYPT_STAGING = ".chiro/decrypt"
 
         /** The inbox's review state: you and chiro clear it when filing; clients never touch it. */
         fun isInboxKey(key: String) = key == "status" || key.startsWith(NotesMeta.SUGGESTED)

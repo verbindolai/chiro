@@ -2,6 +2,7 @@ package chiro.core.service
 
 import chiro.core.plan.NameFolderNote
 import chiro.core.plan.Op
+import chiro.core.encryption.Sealed
 import chiro.core.policy.Policies
 import chiro.core.policy.TierResolver
 import chiro.core.text.PdfFlags
@@ -74,6 +75,7 @@ class Doctor(
         found += SchemaCheck().problems(snapshot)
         found += listOfNotNull(CacheDir.problem(root))
         found += policies?.let { TierResolver(it, snapshot.folderNotes).problems(snapshot.documents) }.orEmpty()
+        found += Sealed.problems(snapshot, policies)
         stop()
         progress(Progress(STEP_NUMBERS))
         found += NumberGaps.problems(root, snapshot)
@@ -152,7 +154,8 @@ class Doctor(
         /**
          * Valid by the vault format, so they do not fail the check: Markdown notes of your own,
          * PDFs filed before chiro checked them for hidden text, ID folders pinned at the
-         * default tier below a more open one, and gaps in the numbers.
+         * default tier below a more open one, gaps in the numbers, and documents whose encryption
+         * and tier do not agree (safe either way).
          */
         val NOTICES =
             setOf(
@@ -160,6 +163,8 @@ class Doctor(
                 Problem.Code.FLAGS_MISSING,
                 Problem.Code.TIER_PINNED,
                 Problem.Code.NUMBER_GAP,
+                Problem.Code.NOT_ENCRYPTED,
+                Problem.Code.ENCRYPTED_OUTSIDE,
             )
 
         fun label(code: Problem.Code): String =
@@ -317,6 +322,35 @@ class Doctor(
                         "the starter structure keeps for other answers, and those below an area's x9, are left out.",
                     "Nothing. A new ID or category can take a free number: type it into New ID… or New category…. " +
                         "Close number gaps… in a category's More menu renumbers its IDs as a plan.",
+                ),
+                Kind(
+                    Problem.Code.ENCRYPTION_KEY,
+                    "`encryption.yaml`, which holds the public key the last tier is encrypted to and the passkeys " +
+                        "that can unlock, is unreadable, or missing while documents are encrypted. Nothing more is " +
+                        "encrypted meanwhile, and no passkey unlocks; the recovery key still opens every file.",
+                    "Bring `encryption.yaml` back from a backup. Without one, decrypt the documents with the " +
+                        "recovery key and the age tool, or unlock with the recovery key once the file is back.",
+                ),
+                Kind(
+                    Problem.Code.ENCRYPTED_FILE,
+                    "A notes file says its document is encrypted (`encrypted: age`), but the file beside it is no " +
+                        "age file, or the notes file lacks the `plain_sha256` chiro keeps to check a decrypted file.",
+                    "Bring the document and its notes file back from a backup. chiro treats the document as " +
+                        "encrypted meanwhile: no client and no mirror gets it.",
+                ),
+                Kind(
+                    Problem.Code.NOT_ENCRYPTED,
+                    "Encryption is on, and this document of the last tier is not encrypted: it was there before " +
+                        "encryption was turned on, or a folder's or its own tier put it there since.",
+                    "Encryption → Encrypt them… makes one plan that encrypts every such document. Until then it " +
+                        "is as it was before: plain on the server, and given to no client and no mirror.",
+                ),
+                Kind(
+                    Problem.Code.ENCRYPTED_OUTSIDE,
+                    "This document is encrypted, though its folders, the rules and its own `tier` no longer put it " +
+                        "in the last tier. It stays in the last tier as long as it is encrypted.",
+                    "Encryption → Settle… makes a plan that decrypts it, which needs your passkey or recovery key " +
+                        "in the browser. Or leave it: nothing is released.",
                 ),
             ).associateBy { it.code }
     }

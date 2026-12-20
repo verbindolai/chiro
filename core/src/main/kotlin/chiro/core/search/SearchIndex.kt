@@ -217,6 +217,23 @@ class SearchIndex(
         return lookup.missing.size
     }
 
+    /**
+     * What forgets the vectors made of [documents]' text, to run once they are encrypted: asked
+     * while their text can still be read, since a vector is kept by the text it was made of.
+     * Without an embedder chiro cannot tell which vectors are theirs, so all of them go; embedding
+     * them again only costs time.
+     */
+    fun vectorsOf(
+        documents: List<Document>,
+        folderNotes: Map<String, FolderNote>,
+    ): () -> Unit {
+        val filed = documents.filter { it.location.zone == Location.Zone.VAULT }.sortedBy { it.path }
+        if (filed.isEmpty()) return {}
+        val e = embedder ?: return { cache.clear() }
+        val keys = lookup(e, entries(filed, folderNotes)).keys.flatten()
+        return { keys.forEach(cache::delete) }
+    }
+
     private fun filed(snapshot: VaultSnapshot): List<Document> =
         snapshot.documents.filter { it.location.zone == Location.Zone.VAULT }.sortedBy { it.path }
 
@@ -227,7 +244,7 @@ class SearchIndex(
         val extractor = TextExtractor(vault, texts)
         return filed.map { document ->
             val meta = document.meta
-            val title = meta.title ?: document.fileName.substringBeforeLast('.')
+            val title = meta.title ?: document.plainName.substringBeforeLast('.')
             val folders =
                 document.location.chain.joinToString(
                     " ",
@@ -241,7 +258,9 @@ class SearchIndex(
                     meta.tags.joinToString(" "),
                 ).joinToString("\n")
             // Below `search: metadata` the text is never read: a book's would only add noise and chunks.
-            val metadataOnly = metadataOnlyBy(document.location.folder, folderNotes) != null
+            // An encrypted document has no text the server can read: it is found by its metadata.
+            val metadataOnly =
+                document.encrypted || metadataOnlyBy(document.location.folder, folderNotes) != null
             val text = if (metadataOnly) "" else extractor.extract(document)
             Entry(meta.id ?: "path:${document.path}", document.path, title, described, text, metadataOnly)
         }

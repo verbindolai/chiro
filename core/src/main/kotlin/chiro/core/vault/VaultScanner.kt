@@ -41,6 +41,20 @@ data class VaultSnapshot(
     fun document(id: String): Document? = documents.firstOrNull { it.meta.id == id }
 
     /**
+     * The document that holds the content with [sha256]: the file with those bytes, or the
+     * encrypted document that had them before chiro encrypted it (`plain_sha256`). A file that
+     * comes in again is recognised either way.
+     */
+    fun holding(sha256: String): Document? =
+        hashes.entries.firstOrNull { it.value == sha256 }?.let { (path, _) -> documents.firstOrNull { it.path == path } }
+            ?: documents.firstOrNull { it.encrypted && it.meta.plainSha256 == sha256 }
+
+    /** The SHA-256 of every content the vault holds: [hashes], and what encrypted documents were before. */
+    val contentHashes: Set<String> by lazy {
+        hashes.values.toSet() + documents.filter { it.encrypted }.mapNotNull { it.meta.plainSha256 }
+    }
+
+    /**
      * [folderNotes], and for each folder that is gone the note it left in the trash, the latest when
      * it left several: documents trashed from there keep their days in the trash and
      * their hold by it.
@@ -437,7 +451,8 @@ class VaultScanner(
         }
         if (location.zone != Location.Zone.VAULT) return
         val name = document.fileName
-        val stem = name.substringBeforeLast('.')
+        // An encrypted file's `.age` does not count: the name is as long as it was before.
+        val stem = document.plainName.substringBeforeLast('.')
         if (Normalizer.normalize(name, Normalizer.Form.NFC) != name) {
             problems += Problem(Problem.Code.NAME_NOT_NFC, document.path, "file name is not Unicode NFC")
         }
@@ -573,7 +588,7 @@ class VaultScanner(
         val segments = path.split('/')
         if (segments.size < 3 || !segments[1].startsWith("01 ")) return false
         val inChiro = segments.drop(2).joinToString("/")
-        return inChiro in setOf("policies.yaml", "mirrors.yaml", "clients.yaml", "backup.ignore") ||
+        return inChiro in setOf("policies.yaml", "mirrors.yaml", "clients.yaml", "encryption.yaml", "backup.ignore") ||
             Regex("""^(journal|undo|audit)/\d{4}-\d{2}\.jsonl$""").matches(inChiro) ||
             Regex("""^audit/released/[0-9A-HJKMNP-TV-Z]{26}\.txt$""").matches(inChiro)
     }
