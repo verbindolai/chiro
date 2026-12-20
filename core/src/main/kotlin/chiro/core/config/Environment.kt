@@ -23,7 +23,7 @@ class Environment private constructor(
     private val files: Map<String, Path>,
     /** The variables a companion gave their value, with the companion's name. */
     private val fromCompanion: Map<String, String>,
-    /** The secrets by pattern that are named in this environment (`CHIRO_AI_<ID>_KEY`, `CHIRO_MAIL_<ID>_PASSWORD`). */
+    /** The AI providers' key variables that are named in this environment (`CHIRO_AI_<ID>_KEY`). */
     val providerKeys: List<String> = emptyList(),
     /** The secrets the web app gave their value, with when each last changed: those the environment does not set. */
     private val fromApp: Map<String, Instant> = emptyMap(),
@@ -131,19 +131,10 @@ class Environment private constructor(
          */
         val PROVIDER_KEY = Regex("CHIRO_AI_[A-Z0-9]+(?:_[A-Z0-9]+)*_KEY")
 
-        /**
-         * A mail account's password: `CHIRO_MAIL_<ID>_PASSWORD`, the account's id in capitals with
-         * `_` for `-`. A secret like the fixed ones, so also read as `_FILE`.
-         */
-        val MAIL_PASSWORD = Regex("CHIRO_MAIL_[A-Z0-9]+(?:_[A-Z0-9]+)*_PASSWORD")
-
-        /** Whether [name] is a secret by its pattern: an AI provider's key, a mail account's password. */
-        private fun patterned(name: String): Boolean = PROVIDER_KEY.matches(name) || MAIL_PASSWORD.matches(name)
-
-        /** Whether [name] holds a secret: a fixed one, one by pattern, or either's `_FILE`. */
+        /** Whether [name] holds a secret: a fixed one, an AI provider's key, or either's `_FILE`. */
         fun isSecret(name: String): Boolean {
             val base = name.removeSuffix("_FILE")
-            return base in SECRETS || patterned(base)
+            return base in SECRETS || PROVIDER_KEY.matches(base)
         }
 
         /** A companion's variable and its address in the reference compose file's network. */
@@ -167,7 +158,7 @@ class Environment private constructor(
             val providerKeys =
                 raw.keys
                     .map { it.removeSuffix("_FILE") }
-                    .filter { patterned(it) }
+                    .filter { PROVIDER_KEY.matches(it) }
                     .distinct()
                     .sorted()
             for (name in SECRETS + providerKeys) {

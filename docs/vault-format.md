@@ -66,10 +66,10 @@ Your own notes. chiro never edits this section.
 
 - `id` is the document's identity for life: it survives renames and moves, and the `sha256`
   lets chiro find a document again after a move outside chiro.
-- chiro owns the keys it defines and the `## Extracted text` section (OCR text of images, and
-  the text of a mail kept as it came). You own `## Notes`, every other section and every other
-  key; chiro keeps unknown keys and their order.
-- What chiro writes there of a scan, a file's name or a mail is a stranger's words, and a note
+- chiro owns the keys it defines and the `## Extracted text` section (OCR text of images). You
+  own `## Notes`, every other section and every other key; chiro keeps unknown keys and their
+  order.
+- What chiro writes there of a scan or a file's name is a stranger's words, and a note
   program acts on what a note holds. So the text under `## Extracted text` is written so that no
   part of it is Markdown: a backslash stands before what would start a link, a picture, a tag, a
   heading, code, a formula or a comment (`\[`, `\<`, `\#`), and the program shows the characters
@@ -77,8 +77,8 @@ Your own notes. chiro never edits this section.
   beside a file holds `<%`, whether chiro made it (a title made of the file's name, a sender
   read from a letterhead, the `suggested_*` keys, `imported_from`), a client proposed it or you
   typed it: chiro writes a blank between the two characters, so that a template plugin finds no
-  command there. A file that comes in through chiro (an upload, a client, a mail) gets such a
-  name too. `file` names the file as it is on disk, so a file you put into the vault yourself
+  command there. A file that comes in through chiro (an upload, a client) gets such a name
+  too. `file` names the file as it is on disk, so a file you put into the vault yourself
   keeps the name you gave it, there and in the embed. A Markdown document's own head and text
   are its author's, and are written as given, except what an AI client writes: a document it
   added to the inbox, and a note it creates or edits with a plan (you approve the text, but the
@@ -102,23 +102,10 @@ Your own notes. chiro never edits this section.
   `_tags` (the tags it added), whether chiro took it or not; where it took the rules' place, the
   rules' value is in `suggested_rules_type`, `_title` or `_correspondent`. Filing clears them all.
 - `source` says how a document came in: `upload`, `import`, `scanner`, `cli`, `external` (put
-  into the vault outside chiro), `mirror:<name>` from a mirror's inbox, `mail:<id>` from a mail
-  account, or `client:<id>` from an AI client, for a document it added to the inbox or a note it
-  proposed.
-- A document from a mail account also has `mail_from`, the one address the mail said it was from,
-  and `mail_subject`, its subject. Both are what the mail claimed, not what chiro verified, and
-  they are for your review: no AI client is shown them. Like the other values chiro makes when
-  a file comes in, neither holds `<%`.
-- A mail account's folder can be set to keep the mail itself beside its attachments. The mail is
-  then a document of its own, titled by its subject and dated by the day it was sent, in one of
-  two forms. As it came: the file is the mail (`.eml`), and `## Extracted text` holds who it was
-  from and to, when, its subject and the text a reader of it sees, written so that no word of it
-  is Markdown (`\[`, `\<`, `\#`): nothing in it is a link, a picture, a tag or code to the
-  program that shows the note. Or printed: the file is a PDF of that text, with the mail attached
-  to it. Either way the text is what the mail shows its reader: what its HTML hides, and pictures
-  and other content it would load from the web, are only in the original.
+  into the vault outside chiro), `mirror:<name>` from a mirror's inbox, or `client:<id>` from an
+  AI client, for a document it added to the inbox or a note it proposed.
 - `flags` (`hidden_text`, `javascript`, `injection_suspect`) are set by chiro's checks of what a
-  PDF hides from a reader, and of a mail's text, also the text it hides; only you take one out.
+  PDF hides from a reader; only you take one out.
 
 ## Folder notes and tiers
 

@@ -73,6 +73,19 @@ class SchemaCheckTest {
         assertContains(found.getValue("$system/policies.yaml"), "/tiers/0/cloud")
     }
 
+    /**
+     * A notes file a development build wrote may say a `source` the format does not have, and keys
+     * of its own beside it. The value is reported; the keys are anyone's, as every unknown key is.
+     */
+    @Test
+    fun `a source the format does not have is reported, keys it does not know pass`() {
+        edit(bill) { it.replace("source: upload\n", "source: fax:office\nfax_number: \"+49 000 000000\"\n") }
+        val found = violations()
+        assertEquals(setOf(bill), found.keys)
+        assertContains(found.getValue(bill), "/source")
+        assertTrue("fax_number" !in found.getValue(bill), found.getValue(bill))
+    }
+
     @Test
     fun `a cache without its tag is reported, and chiro writes it again`() {
         assertNull(CacheDir.problem(vault)) // no .chiro at all: nothing to tag
