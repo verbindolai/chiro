@@ -5,6 +5,7 @@ import chiro.core.owner.Passkey
 import chiro.core.owner.Passkeys
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.DefaultRequest
+import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -21,8 +22,10 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.nio.file.Path
 import java.time.Instant
 import java.util.UUID
@@ -98,6 +101,62 @@ internal suspend fun ApplicationTestBuilder.signedIn(
     val session = Json.parseToJsonElement(client.get("/api/session").bodyAsText()).jsonObject
     assertEquals("true", session["signedIn"]!!.jsonPrimitive.content, session.toString())
     return OwnerBrowser(client, session["csrf"]!!.jsonPrimitive.content)
+}
+
+/**
+ * A browser signed in with a passkey of [authenticator], enrolled through a link from the
+ * server's shell: for what a session alone may not do, [touch] gives the passkey's answer.
+ */
+internal suspend fun ApplicationTestBuilder.signedInWith(
+    authenticator: SoftAuthenticator,
+    vault: Path,
+    name: String = "Laptop",
+    data: Path? = DataDir.locate(),
+): OwnerBrowser {
+    val code = Passkeys.of(vault, data = data).enrollCode(name)
+    val client =
+        createClient {
+            install(HttpCookies)
+            followRedirects = false
+        }
+
+    suspend fun send(
+        path: String,
+        body: JsonObject,
+    ): JsonObject {
+        val response =
+            client.post(path) {
+                contentType(ContentType.Application.Json)
+                setBody(body.toString())
+            }
+        return OwnerBrowser.parsed(response).jsonObject
+    }
+    val options = send("/api/passkeys/enroll/options", buildJsonObject { put("code", code) })
+    send(
+        "/api/passkeys/enroll",
+        buildJsonObject {
+            put("ceremony", options["ceremony"]!!)
+            put("code", code)
+            put("credential", authenticator.create(options["publicKey"]!!.jsonObject))
+        },
+    )
+    val session = Json.parseToJsonElement(client.get("/api/session").bodyAsText()).jsonObject
+    return OwnerBrowser(client, session["csrf"]!!.jsonPrimitive.content)
+}
+
+/**
+ * The touch chiro asks for before [purpose] (`add`, `link`), answered by [authenticator]: what
+ * the browser sends as `confirm`.
+ */
+internal suspend fun OwnerBrowser.touch(
+    authenticator: SoftAuthenticator,
+    purpose: String,
+): JsonObject {
+    val asked = postJson("/api/passkeys/confirm/options", """{"purpose":"$purpose"}""").jsonObject
+    return buildJsonObject {
+        put("ceremony", asked["ceremony"]!!)
+        put("credential", authenticator.get(asked["publicKey"]!!.jsonObject))
+    }
 }
 
 internal val JsonElement.obj: JsonObject get() = jsonObject

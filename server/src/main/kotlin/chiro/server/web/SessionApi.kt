@@ -56,9 +56,28 @@ data class CeremonyAnswer(
     val name: String? = null,
 )
 
+/** A passkey's answer to the challenge of `/api/passkeys/confirm/options`. */
+@Serializable
+data class Confirmation(
+    val ceremony: String,
+    val credential: JsonObject,
+)
+
+@Serializable
+data class PasskeyConfirmRequest(
+    /** `add`: one more passkey for this browser. `link`: a one-time link for another device. */
+    val purpose: String,
+)
+
+@Serializable
+data class RegisterOptionsRequest(
+    val confirm: Confirmation? = null,
+)
+
 @Serializable
 data class LinkRequest(
     val name: String = "",
+    val confirm: Confirmation? = null,
 )
 
 /** A one-time link that enrolls a passkey on another device. */
@@ -141,8 +160,10 @@ internal fun Route.passkeyOpenRoutes(context: OwnerContext) {
 
         fun register(name: String) =
             context.webAuthn.register(rp, answer.ceremony, WebAuthn.Kind.ENROLL, code, answer.credential, name)
+        // Asked before the code is claimed: a claimed code is none any more.
+        val first = context.setup.isCode(code)
         val passkey =
-            if (context.setup.isCode(code)) {
+            if (first) {
                 val name =
                     answer.name
                         ?.trim()
@@ -158,6 +179,7 @@ internal fun Route.passkeyOpenRoutes(context: OwnerContext) {
                     log.info("Enrolled passkey \"{}\" through a link from the server", it.name)
                 }
             }
+        newPasskey(context, passkey, if (first) "with the setup code" else "through a one-time link")
         signIn(call, context, rp, passkey)
         call.respond(Done(message = "Passkey “${passkey.name}” enrolled; you are signed in."))
     }
@@ -177,6 +199,48 @@ private fun enrollment(
         )
     }
 
+/**
+ * The touch of one of the owner's passkeys for [purpose], checked; without one, a 428 that says
+ * so. Only a chiro without any passkey lets a session go on without: there is none to touch.
+ */
+private fun confirmed(
+    context: OwnerContext,
+    call: ApplicationCall,
+    rp: RelyingParty.Ready,
+    confirm: Confirmation?,
+    purpose: WebAuthn.Purpose,
+) {
+    if (context.passkeys.all().isEmpty()) return
+    if (confirm == null) {
+        throw ApiException(
+            HttpStatusCode.PreconditionRequired,
+            "Touch one of your passkeys first: a signed-in browser alone adds none.",
+        )
+    }
+    val passkey = context.webAuthn.confirm(rp, confirm.ceremony, confirm.credential, call.owner.device, purpose)
+    log.info(
+        "Session {} ({}) confirmed \"{}\" with passkey \"{}\"",
+        call.owner.device,
+        call.owner.name,
+        purpose.wire,
+        passkey.name,
+    )
+}
+
+/** Every new passkey is one more way in: the owner's phone hears of it, whoever made it. */
+private fun newPasskey(
+    context: OwnerContext,
+    passkey: Passkey,
+    how: String,
+) {
+    context.notifier?.notice(
+        "chiro: new passkey “${passkey.name}”",
+        "A passkey “${passkey.name}” was added $how. If you did not do this, remove it on the Passkeys page " +
+            "and sign out the browsers you do not know.",
+        urgent = true,
+    )
+}
+
 /** What a signed-in owner does with passkeys and sessions. */
 internal fun Route.sessionRoutes(context: OwnerContext) {
     get("/passkeys") {
@@ -191,8 +255,20 @@ internal fun Route.sessionRoutes(context: OwnerContext) {
             },
         )
     }
+    // A session alone makes no passkey: whoever holds a stolen cookie would make one of their own
+    // and be the owner for good. The touch of a passkey that exists is asked first, for this one
+    // step.
+    post("/passkeys/confirm/options") {
+        val rp = ready(context, call)
+        val purpose =
+            WebAuthn.Purpose.ofPasskeys(call.receive<PasskeyConfirmRequest>().purpose)
+                ?: throw ApiException(HttpStatusCode.BadRequest, "There is no such step to confirm.")
+        val (ceremony, options) = context.webAuthn.confirmOptions(rp, call.owner.device, purpose)
+        call.respond(CeremonyOptions(ceremony, options))
+    }
     post("/passkeys/register/options") {
         val rp = ready(context, call)
+        confirmed(context, call, rp, call.receive<RegisterOptionsRequest>().confirm, WebAuthn.Purpose.PASSKEY_ADD)
         val (ceremony, options) = context.webAuthn.creationOptions(rp, WebAuthn.Kind.REGISTER, call.owner.device)
         call.respond(CeremonyOptions(ceremony, options))
     }
@@ -209,15 +285,17 @@ internal fun Route.sessionRoutes(context: OwnerContext) {
                 answer.name.orEmpty(),
             )
         log.info("Session {} ({}) added passkey \"{}\"", call.owner.device, call.owner.name, passkey.name)
+        newPasskey(context, passkey, "in a signed-in browser")
         call.respond(Done(message = "Passkey “${passkey.name}” added."))
     }
     // A one-time link for another device, as `chiro passkeys enroll` makes one: the setup
     // shows it as a QR code for the phone. It enrolls one passkey, once, within ten minutes.
     post("/passkeys/link") {
         val rp = ready(context, call)
+        val request = call.receive<LinkRequest>()
+        confirmed(context, call, rp, request.confirm, WebAuthn.Purpose.PASSKEY_LINK)
         val name =
-            call
-                .receive<LinkRequest>()
+            request
                 .name
                 .trim()
                 .replace(Regex("\\s+"), " ")

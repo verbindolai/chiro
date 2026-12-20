@@ -185,6 +185,33 @@ class WebAuthn(
     /** [CONFIRM]: a signed-in owner's touch for one step that a session alone may not take. */
     enum class Kind { ENROLL, REGISTER, LOGIN, CONFIRM }
 
+    /**
+     * The step a confirming touch is for. A challenge is made for one of them and for one
+     * session, and its answer takes that step only: a touch asked for to add a passkey does not
+     * turn encryption on.
+     */
+    enum class Purpose(
+        val wire: String,
+    ) {
+        /** One more passkey for this browser. */
+        PASSKEY_ADD("add"),
+
+        /** A one-time link that makes a passkey on another device. */
+        PASSKEY_LINK("link"),
+
+        /** Turning encryption of the last tier on. */
+        ENCRYPTION_ON("encryption.on"),
+
+        /** Letting the passkey that answers unlock the vault's key. */
+        ENCRYPTION_PASSKEY("encryption.passkey"),
+        ;
+
+        companion object {
+            /** The purposes the Passkeys page asks a touch for, by their name in the API. */
+            fun ofPasskeys(wire: String): Purpose? = listOf(PASSKEY_ADD, PASSKEY_LINK).firstOrNull { it.wire == wire }
+        }
+    }
+
     private class Pending(
         val challenge: ByteArray,
         val kind: Kind,
@@ -281,6 +308,31 @@ class WebAuthn(
         return id to options
     }
 
+    /** Options for the touch that confirms [purpose] in [session]. */
+    fun confirmOptions(
+        rp: RelyingParty.Ready,
+        session: String,
+        purpose: Purpose,
+    ): Pair<String, JsonObject> = requestOptions(rp, Kind.CONFIRM, bound(session, purpose))
+
+    /**
+     * The passkey that confirmed [purpose] in [session] with [credential], its answer to the
+     * challenge of [ceremony]. Anything else is refused: another session's challenge, one made for
+     * another purpose, one that was answered before.
+     */
+    fun confirm(
+        rp: RelyingParty.Ready,
+        ceremony: String,
+        credential: JsonObject,
+        session: String,
+        purpose: Purpose,
+    ): Passkey = authenticate(rp, ceremony, credential, Kind.CONFIRM, bound(session, purpose))
+
+    private fun bound(
+        session: String,
+        purpose: Purpose,
+    ) = "$session ${purpose.wire}"
+
     /** Checks a new credential from `create()` and stores it as a passkey named [name]. */
     fun register(
         rp: RelyingParty.Ready,
@@ -291,6 +343,7 @@ class WebAuthn(
         name: String,
     ): Passkey {
         val p = take(ceremony, kind, bound)
+        keepsItsSecret(credential)
         val data =
             try {
                 manager.verifyRegistrationResponseJSON(
@@ -350,6 +403,7 @@ class WebAuthn(
         bound: String = "",
     ): Passkey {
         val p = take(ceremony, kind, bound)
+        keepsItsSecret(credential)
         val id =
             runCatching { credential["id"]!!.jsonPrimitive.content }.getOrNull()
                 ?: throw ApiException(HttpStatusCode.BadRequest, NOT_A_PASSKEY)
@@ -407,6 +461,22 @@ class WebAuthn(
             }
         passkeys.used(passkey.id, data.authenticatorData?.signCount ?: passkey.counter)
         return passkey
+    }
+
+    /**
+     * What a passkey's PRF extension gives unlocks the vault's key and belongs in the browser
+     * alone. chiro's web app takes it out of what it sends; an answer that carries one is refused,
+     * so that a client that forgets to is noticed at once, and nothing here ever holds one.
+     */
+    private fun keepsItsSecret(credential: JsonObject) {
+        val prf = runCatching { credential["clientExtensionResults"]?.jsonObject?.get("prf")?.jsonObject }.getOrNull()
+        if (prf != null && "results" in prf) {
+            throw ApiException(
+                HttpStatusCode.BadRequest,
+                "The passkey's answer carries its secret (the PRF result), which must stay in the browser. " +
+                    "Nothing was done.",
+            )
+        }
     }
 
     private fun remember(

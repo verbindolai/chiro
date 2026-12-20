@@ -148,7 +148,7 @@ class EncryptionApiTest {
             put("prfSalt", salt)
             if (wrap) {
                 putJsonObject("wrap") {
-                    put("nonce", "bm9uY2Vub25jZQ")
+                    put("nonce", "bm9uY2Vub25jZW5v")
                     put("wrapped", "d3JhcHBlZC1rZXktYnl0ZXM")
                 }
             }
@@ -358,6 +358,116 @@ class EncryptionApiTest {
         }
 
     @Test
+    fun `a stolen session gets no passkey of its own, and a touch counts for its own step only`() =
+        testApplication {
+            start()
+            val laptop = SoftAuthenticator(origin)
+            val thief = SoftAuthenticator(origin)
+            val browser = browser(laptop)
+
+            // The way to an own key would be an own passkey: the session alone makes none, here or by a link.
+            assertEquals(
+                HttpStatusCode.PreconditionRequired,
+                browser.post("/api/passkeys/register/options", buildJsonObject {}).status,
+            )
+            assertEquals(
+                HttpStatusCode.PreconditionRequired,
+                browser.post("/api/passkeys/link", buildJsonObject { put("name", "Mine now") }).status,
+            )
+            val asked =
+                browser.post("/api/passkeys/confirm/options", buildJsonObject { put("purpose", "add") }).json()
+            val forged =
+                buildJsonObject {
+                    putJsonObject("confirm") {
+                        put("ceremony", asked.text("ceremony"))
+                        put(
+                            "credential",
+                            thief.get(
+                                buildJsonObject { put("challenge", asked["publicKey"]!!.jsonObject.text("challenge")) },
+                            ),
+                        )
+                    }
+                }
+            assertEquals(
+                HttpStatusCode.Unauthorized,
+                browser.post("/api/passkeys/register/options", forged).status,
+            )
+            assertEquals(1, store.all().size)
+
+            // A touch asked for one step takes no other: adding a passkey is not turning encryption on,
+            // and neither is letting a passkey unlock.
+            suspend fun touched(purpose: String): JsonObject {
+                val o =
+                    browser
+                        .post(
+                            "/api/passkeys/confirm/options",
+                            buildJsonObject { put("purpose", purpose) },
+                        ).json()
+                return buildJsonObject {
+                    put("ceremony", o.text("ceremony"))
+                    put("credential", laptop.get(o["publicKey"]!!.jsonObject))
+                }
+            }
+            browser.turnOn(laptop)
+            val stop =
+                browser.client.delete("/api/encryption/passkeys/${store.all().single().id}") {
+                    header("X-Chiro-CSRF", browser.csrf)
+                }
+            assertEquals(HttpStatusCode.OK, stop.status, stop.bodyAsText())
+            val forAdding = touched("add")
+            val wrongStep =
+                browser.post(
+                    "/api/encryption/passkeys",
+                    buildJsonObject {
+                        put("ceremony", forAdding.text("ceremony"))
+                        put("credential", forAdding["credential"]!!)
+                        put("nonce", "bm9uY2Vub25jZW5v")
+                        put("wrapped", "d3JhcHBlZC1rZXktYnl0ZXM")
+                    },
+                )
+            assertEquals(HttpStatusCode.Conflict, wrongStep.status, wrongStep.bodyAsText())
+            val forUnlocking = browser.post("/api/encryption/passkeys/options", buildJsonObject {}).json()
+            val otherStep =
+                browser.post(
+                    "/api/passkeys/register/options",
+                    buildJsonObject {
+                        putJsonObject("confirm") {
+                            put("ceremony", forUnlocking.text("ceremony"))
+                            put("credential", laptop.get(forUnlocking["publicKey"]!!.jsonObject))
+                        }
+                    },
+                )
+            assertEquals(HttpStatusCode.Conflict, otherStep.status, otherStep.bodyAsText())
+            assertTrue(Encryption.parse(settings.readText()).passkeys.isEmpty())
+
+            // What a passkey's PRF extension gives never belongs in a request: an answer that carries it is refused.
+            val o = browser.post("/api/encryption/passkeys/options", buildJsonObject {}).json()
+            val answer = laptop.get(o["publicKey"]!!.jsonObject)
+            val leaking =
+                JsonObject(
+                    answer +
+                        (
+                            "clientExtensionResults" to
+                                buildJsonObject {
+                                    putJsonObject("prf") { putJsonObject("results") { put("first", "c2VjcmV0") } }
+                                }
+                        ),
+                )
+            val refused =
+                browser.post(
+                    "/api/encryption/passkeys",
+                    buildJsonObject {
+                        put("ceremony", o.text("ceremony"))
+                        put("credential", leaking)
+                        put("nonce", "bm9uY2Vub25jZW5v")
+                        put("wrapped", "d3JhcHBlZC1rZXktYnl0ZXM")
+                    },
+                )
+            assertEquals(HttpStatusCode.BadRequest, refused.status, refused.bodyAsText())
+            assertContains(refused.bodyAsText(), "must stay in the browser")
+        }
+
+    @Test
     fun `a passkey is let in once, and one that is removed can no longer unlock`() =
         testApplication {
             start()
@@ -399,7 +509,7 @@ class EncryptionApiTest {
                     buildJsonObject {
                         put("ceremony", o.text("ceremony"))
                         put("credential", with.get(asked))
-                        put("nonce", "cGhvbmUtbm9uY2U")
+                        put("nonce", "cGhvbmUtbm9uY2Vz")
                         put("wrapped", "cGhvbmUtd3JhcHBlZC1rZXk")
                     },
                 )
@@ -411,7 +521,7 @@ class EncryptionApiTest {
                     "/api/encryption/passkeys",
                     buildJsonObject {
                         put("credential", second.text("credential"))
-                        put("nonce", "cGhvbmUtbm9uY2U")
+                        put("nonce", "cGhvbmUtbm9uY2Vz")
                         put("wrapped", "cGhvbmUtd3JhcHBlZC1rZXk")
                     },
                 )

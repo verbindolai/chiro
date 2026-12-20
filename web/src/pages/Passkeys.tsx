@@ -5,7 +5,7 @@ import { DeviceLink } from '../devicelink.tsx'
 import { useFlight, useLoad } from '../hooks.ts'
 import type { Done, PasskeyInfo, SessionView } from '../types.ts'
 import { ConfirmButton, ErrorBox, FormPage, Loading, Notice, PageHeader } from '../ui.tsx'
-import { createPasskey, passkeyError } from '../webauthn.ts'
+import { confirmTouch, createPasskey, passkeyError } from '../webauthn.ts'
 
 type Options = { ceremony: string; publicKey: Record<string, unknown> }
 
@@ -24,7 +24,9 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
     setNotice(null)
     await run(async () => {
       try {
-        const options = await api.post<Options>('/api/passkeys/register/options')
+        // First a passkey that exists, then the new one: a signed-in browser alone adds none.
+        const confirm = await confirmTouch('add')
+        const options = await api.post<Options>('/api/passkeys/register/options', { confirm })
         const credential = await createPasskey(options.publicKey)
         const done = await api.post<Done>('/api/passkeys/register', { ceremony: options.ceremony, credential, name })
         setNotice(done.message ?? 'Added.')
@@ -115,6 +117,10 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
             </tbody>
           </table>
         )}
+        <p className="muted">
+          A new passkey, here or by a link, takes a touch of one you have: a signed-in browser alone adds none. chiro tells your phone of
+          every new one.
+        </p>
         <form
           className="inline-form"
           onSubmit={(e) => {

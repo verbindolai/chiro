@@ -210,7 +210,7 @@ internal fun Route.encryptionRoutes(context: OwnerContext) {
         }
         val snapshot = context.snapshot()
         if (Encryption.path(snapshot) != null) throw ApiException(HttpStatusCode.Conflict, ON_ALREADY)
-        val (ceremony, options) = context.webAuthn.requestOptions(rp, WebAuthn.Kind.CONFIRM, call.owner.device)
+        val (ceremony, options) = context.webAuthn.confirmOptions(rp, call.owner.device, WebAuthn.Purpose.ENCRYPTION_ON)
         val probe = ByteArray(32).also { RANDOM.nextBytes(it) }
         val id = context.encryptionSetups.start(recipient, probe, ceremony, call.owner.device)
         call.respond(SetupOptions(id, options, B64E.encodeToString(Age.encrypt(probe, recipient))))
@@ -225,12 +225,12 @@ internal fun Route.encryptionRoutes(context: OwnerContext) {
             context.encryptionSetups.take(call.parameters["id"].orEmpty(), call.owner.device)
                 ?: throw ApiException(HttpStatusCode.Conflict, "This step is old or was used. Start again.")
         val passkey =
-            context.webAuthn.authenticate(
+            context.webAuthn.confirm(
                 rp,
                 pending.ceremony,
                 answer.credential,
-                WebAuthn.Kind.CONFIRM,
                 call.owner.device,
+                WebAuthn.Purpose.ENCRYPTION_ON,
             )
         val opened = runCatching { B64.decode(answer.probe) }.getOrNull()
         if (opened == null || !MessageDigest.isEqual(opened, pending.probe)) {
@@ -254,19 +254,20 @@ internal fun Route.encryptionRoutes(context: OwnerContext) {
     post("/encryption/passkeys/options") {
         val rp = readyParty(context, call)
         if (Encryption.path(context.snapshot()) == null) throw ApiException(HttpStatusCode.Conflict, OFF)
-        val (ceremony, options) = context.webAuthn.requestOptions(rp, WebAuthn.Kind.CONFIRM, call.owner.device)
+        val (ceremony, options) =
+            context.webAuthn.confirmOptions(rp, call.owner.device, WebAuthn.Purpose.ENCRYPTION_PASSKEY)
         call.respond(WrapOptions(ceremony, options))
     }
     post("/encryption/passkeys") {
         val rp = readyParty(context, call)
         val request = call.receive<WrapFinish>()
         val passkey =
-            context.webAuthn.authenticate(
+            context.webAuthn.confirm(
                 rp,
                 request.ceremony,
                 request.credential,
-                WebAuthn.Kind.CONFIRM,
                 call.owner.device,
+                WebAuthn.Purpose.ENCRYPTION_PASSKEY,
             )
         val wrap = wrapOf(WrapRequest(request.nonce, request.wrapped), passkey, rp, now())
         change(context, call, "passkey added ${passkey.name}", urgent = false) { text, _ ->
@@ -446,7 +447,10 @@ private fun wrapOf(
     rp: RelyingParty.Ready,
     now: String,
 ): PasskeyWrap {
-    if (!BYTES.matches(request.nonce) || !BYTES.matches(request.wrapped) || request.wrapped.length > MAX_WRAP) {
+    if (!Encryption.NONCE.matches(request.nonce) ||
+        !BYTES.matches(request.wrapped) ||
+        request.wrapped.length > MAX_WRAP
+    ) {
         throw ApiException(HttpStatusCode.BadRequest, "That is not a wrapped key.")
     }
     return PasskeyWrap(passkey.id, passkey.name, rp.id, now, request.nonce, request.wrapped)

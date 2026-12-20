@@ -106,7 +106,7 @@ class EncryptionTest {
                 "Laptop \"work\"",
                 "chiro.example.test",
                 "2031-04-05T06:07:08Z",
-                "bm9uY2U",
+                "bm9uY2Vub25jZW5v",
                 "d3JhcHBlZA",
             )
         val settings = Encryption(recipient, "2031-04-05T06:07:08Z", "A".repeat(43), listOf(wrap))
@@ -118,6 +118,21 @@ class EncryptionTest {
         assertFailsWith<IllegalArgumentException> { Encryption.parse("chiro: 0\nrecipient: age1nothing\n") }
         assertFailsWith<IllegalArgumentException> { Encryption.parse(settings.yaml().replace("chiro: 0", "chiro: 7")) }
         assertFailsWith<IllegalArgumentException> { Encryption.parse(settings.yaml().replace("A".repeat(43), "short")) }
+        // As the schema says: a nonce is 12 bytes, and the file says when it was made.
+        assertFailsWith<IllegalArgumentException> {
+            Encryption.parse(
+                settings.yaml().replace("bm9uY2Vub25jZW5v", "bm9uY2U"),
+            )
+        }
+        assertFailsWith<IllegalArgumentException> {
+            Encryption.parse(
+                settings
+                    .yaml()
+                    .lines()
+                    .filterNot { it.startsWith("created:") }
+                    .joinToString("\n"),
+            )
+        }
         assertTrue(AgeFile.isRecipient(recipient))
         assertFalse(AgeFile.isRecipient(identity))
         assertFalse(AgeFile.isRecipient("age1" + "q".repeat(58)), "a string of the right shape that is no key")

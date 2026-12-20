@@ -3,6 +3,7 @@ import { api, message } from './api.ts'
 import { qrCode, qrPath } from './qr.ts'
 import type { EnrollLink } from './types.ts'
 import { Copy, ErrorBox } from './ui.tsx'
+import { confirmTouch, passkeyError } from './webauthn.ts'
 
 /**
  * A one-time link that makes a passkey on another device, as a QR code and as text: for a phone or
@@ -19,9 +20,11 @@ export function DeviceLink({ initialName = 'Phone', label = 'Make a link' }: { i
     setBusy(true)
     setError(null)
     try {
-      setLink(await api.post<EnrollLink>('/api/passkeys/link', { name }))
+      // A link is a passkey for whoever opens it: chiro asks for one of yours before it makes one.
+      const confirm = await confirmTouch('link')
+      setLink(await api.post<EnrollLink>('/api/passkeys/link', { name, confirm }))
     } catch (e) {
-      setError(message(e))
+      setError(e instanceof DOMException ? passkeyError(e) : message(e))
     } finally {
       setBusy(false)
     }

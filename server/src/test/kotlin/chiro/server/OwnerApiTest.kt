@@ -117,10 +117,10 @@ class OwnerApiTest {
             // A change without the token, with a wrong one, or from another origin is refused.
             suspend fun change(vararg headers: Pair<String, String>) =
                 browser
-                    .post("/api/passkeys/register/options") {
+                    .post("/api/passkeys/confirm/options") {
                         contentType(ContentType.Application.Json)
                         headers.forEach { (k, v) -> header(k, v) }
-                        setBody("{}")
+                        setBody("""{"purpose":"add"}""")
                     }.status
             assertEquals(HttpStatusCode.Forbidden, change())
             assertEquals(HttpStatusCode.Forbidden, change("X-Chiro-CSRF" to "0".repeat(64)))

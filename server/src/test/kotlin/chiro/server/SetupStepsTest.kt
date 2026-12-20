@@ -157,8 +157,20 @@ class SetupStepsTest {
     fun `a signed-in browser makes a one-time link that enrolls a passkey on the phone`() =
         testApplication {
             start()
-            val owner = signedIn(vault)
-            val link = owner.postJson("/api/passkeys/link", """{"name":"  Pixel   phone "}""").obj
+            val laptop = SoftAuthenticator("http://localhost")
+            val owner = signedInWith(laptop, vault)
+            // A session alone makes no link: it would be a passkey for whoever holds the cookie.
+            assertEquals(
+                HttpStatusCode.PreconditionRequired,
+                owner.post("/api/passkeys/link", """{"name":"Pixel phone"}""").status,
+            )
+            val touch = owner.touch(laptop, "link")
+            val link = owner.postJson("/api/passkeys/link", """{"name":"  Pixel   phone ","confirm":$touch}""").obj
+            // One touch makes one link.
+            assertEquals(
+                HttpStatusCode.Conflict,
+                owner.post("/api/passkeys/link", """{"name":"Tablet","confirm":$touch}""").status,
+            )
             assertEquals("Pixel phone", link.str("name"))
             assertEquals("10", link["minutes"]!!.jsonPrimitive.content)
             val url = link.str("link")!!

@@ -3,6 +3,8 @@
 // in the shape of PublicKeyCredential.toJSON(). Written out by hand, since toJSON() and
 // parseCreationOptionsFromJSON() are not in every browser yet.
 
+import { api } from './api.ts'
+
 type Json = Record<string, unknown>
 
 function fromB64url(value: string): ArrayBuffer {
@@ -107,6 +109,16 @@ export async function getPasskey(options: Json): Promise<Json> {
   const credential = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null
   if (!credential) throw new Error('No passkey was used.')
   return assertion(credential)
+}
+
+/**
+ * The touch chiro asks for before a step that a signed-in browser alone may not take: one more
+ * passkey here (`add`), or a link that makes one on another device (`link`). Whoever holds a
+ * stolen session has no passkey to touch. The answer goes back as the request's `confirm`.
+ */
+export async function confirmTouch(purpose: 'add' | 'link'): Promise<Json> {
+  const asked = await api.post<{ ceremony: string; publicKey: Json }>('/api/passkeys/confirm/options', { purpose })
+  return { ceremony: asked.ceremony, credential: await getPasskey(asked.publicKey) }
 }
 
 /**

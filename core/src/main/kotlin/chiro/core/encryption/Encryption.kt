@@ -68,6 +68,9 @@ data class Encryption(
         private val SALT = Regex("[A-Za-z0-9_-]{43}")
         private val BASE64URL = Regex("[A-Za-z0-9_-]+")
 
+        /** The 12 bytes of an AES-GCM nonce as base64url without padding. */
+        val NONCE = Regex("[A-Za-z0-9_-]{16}")
+
         private fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
         /** Throws [IllegalArgumentException], saying what is wrong, for a file chiro did not write so. */
@@ -82,6 +85,9 @@ data class Encryption(
             require(RECIPIENT.matches(recipient)) { "$FILE: recipient is not an age public key (age1…)" }
             val salt = root["prf_salt"] as? String ?: throw IllegalArgumentException("$FILE has no prf_salt")
             require(SALT.matches(salt)) { "$FILE: prf_salt is not 32 bytes in base64url" }
+            val created =
+                root["created"]?.toString()?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalArgumentException("$FILE has no created")
             val passkeys =
                 (root["passkeys"] as? List<*> ?: emptyList<Any?>()).map { entry ->
                     val map =
@@ -98,11 +104,14 @@ data class Encryption(
                         name = text("name"),
                         rp = text("rp"),
                         added = text("added"),
-                        nonce = bytes("nonce"),
+                        nonce =
+                            bytes("nonce").also {
+                                require(NONCE.matches(it)) { "$FILE: a passkey's nonce is not 12 bytes in base64url" }
+                            },
                         wrapped = bytes("wrapped"),
                     )
                 }
-            return Encryption(recipient, root["created"]?.toString().orEmpty(), salt, passkeys)
+            return Encryption(recipient, created, salt, passkeys)
         }
 
         /** Vault-relative path of the vault's `encryption.yaml`; null when it has none. */
