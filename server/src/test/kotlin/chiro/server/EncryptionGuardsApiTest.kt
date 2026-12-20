@@ -4,10 +4,12 @@ import chiro.core.approval.ApprovalRequest
 import chiro.core.approval.Notifier
 import chiro.core.encryption.Encryption
 import chiro.core.encryption.KeyPin
+import chiro.core.encryption.Sealed
 import chiro.core.knownsecrets.Age
 import chiro.core.knownsecrets.KnownSecretsSource
 import chiro.core.owner.Passkeys
 import chiro.core.plan.Encrypt
+import chiro.core.policy.Policies
 import chiro.core.service.VaultService
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
@@ -148,6 +150,12 @@ class EncryptionGuardsApiTest {
                     .mapNotNull { it.meta.id }
             assertTrue(inFolder.isNotEmpty())
             assertTrue(service.pendingPlans().none { plan -> plan.ops.any { it is Encrypt } })
+            val plainBefore =
+                service.snapshot!!
+                    .let { Sealed.of(it, Policies.of(it)!!) }
+                    .plain
+                    .mapNotNull { it.meta.id }
+                    .toSet()
 
             val body =
                 buildJsonObject {
@@ -156,14 +164,37 @@ class EncryptionGuardsApiTest {
                 }
             val saved = browser.put("/api/folders/settings", body.toString())
             assertEquals(HttpStatusCode.OK, saved.status, saved.bodyAsText())
-            assertContains(saved.bodyAsText(), "not encrypted: a plan that encrypts them waits for you under Plans")
-            val plan = service.pendingPlans().single { plan -> plan.ops.any { it is Encrypt } }
+            assertContains(saved.bodyAsText(), "in Sealed now and not encrypted: a plan that encrypts them waits")
+
+            fun encrypting() = service.pendingPlans().filter { plan -> plan.ops.any { it is Encrypt } }
+            val plan = encrypting().single()
             assertEquals("user", plan.by)
-            assertTrue(plan.ops.all { it is Encrypt })
+            // What the change took into the last tier (the folder's documents, and one trashed from
+            // it), not what was plain there before it.
+            val planned = plan.ops.map { (it as Encrypt).doc }.toSet()
+            assertTrue(planned.containsAll(inFolder), "the folder's documents are not in the plan")
             assertTrue(
-                plan.ops.map { (it as Encrypt).doc }.containsAll(inFolder),
-                "the folder's documents are not in the plan",
+                plainBefore.isNotEmpty() && planned.none { it in plainBefore },
+                "it encrypts what was there before",
             )
+
+            // A save that changes no tier proposes no second plan.
+            val other =
+                buildJsonObject {
+                    put("folder", power)
+                    put("tier", "sealed")
+                    put("ocrOff", true)
+                }
+            val again = browser.put("/api/folders/settings", other.toString())
+            assertEquals(HttpStatusCode.OK, again.status, again.bodyAsText())
+            assertTrue(!again.bodyAsText().contains("not encrypted"), again.bodyAsText())
+            assertEquals(listOf(plan.id), encrypting().map { it.id })
+
+            // Nor does one after the owner rejected the plan: those documents were plain there before the save.
+            service.reject(plan.id)
+            val third = browser.put("/api/folders/settings", body.toString())
+            assertEquals(HttpStatusCode.OK, third.status, third.bodyAsText())
+            assertEquals(emptyList(), encrypting())
         }
 
     @Test

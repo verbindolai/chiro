@@ -132,6 +132,17 @@ class Sealed(
             val folder = snapshot.systemFiles.firstOrNull { it.endsWith("/policies.yaml") }?.substringBeforeLast('/')
             val wouldBe = file ?: listOfNotNull(folder, Encryption.FILE).joinToString("/")
             state.refused?.let { found += Problem(Problem.Code.ENCRYPTION_KEY, wouldBe, it) }
+            // On, and no key noted where one could not be: nothing would tell a swapped file from the owner's.
+            if (pin != null && state.active != null && pin.read() == null && !pin.writable()) {
+                found +=
+                    Problem(
+                        Problem.Code.ENCRYPTION_KEY,
+                        wouldBe,
+                        "encryption is on, but chiro cannot note its public key in ${pin.folder}: the folder " +
+                            "cannot be written. Until it can, another key put into ${Encryption.FILE} would go " +
+                            "unnoticed",
+                    )
+            }
             val encrypted = snapshot.documents.filter { it.encrypted }
             if (file == null && state.refused == null && encrypted.isNotEmpty()) {
                 found +=

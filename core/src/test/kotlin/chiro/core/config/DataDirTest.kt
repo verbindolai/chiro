@@ -4,6 +4,7 @@ import chiro.core.backup.BackupSettings
 import chiro.core.backup.BackupSettingsStore
 import chiro.core.backup.BackupTarget
 import chiro.core.backup.TargetKind
+import chiro.core.encryption.KeyPin
 import chiro.core.owner.Passkey
 import chiro.core.owner.Passkeys
 import chiro.core.vault.CacheDir
@@ -120,6 +121,22 @@ class DataDirTest {
         // Deleting the cache now signs nobody out.
         cache.toFile().deleteRecursively()
         assertNotNull(Passkeys.of(vault, data = data).session(token))
+    }
+
+    @Test
+    fun `the noted encryption key moves with the rest, and the data folder's own stays`() {
+        older()
+        val noted = "age1" + "q".repeat(58)
+        KeyPin(cache.resolve(DataDir.ENCRYPTION_KEY)).write(noted)
+        assertTrue(DataDir.ENCRYPTION_KEY in DataDir.migrate(vault, data).moved)
+        assertEquals(noted, KeyPin(data.resolve(DataDir.ENCRYPTION_KEY)).read())
+        assertFalse(cache.resolve(DataDir.ENCRYPTION_KEY).exists())
+
+        // A run without the data folder in between noted another: the data folder's is the one that counts.
+        KeyPin(cache.resolve(DataDir.ENCRYPTION_KEY)).write("age1" + "p".repeat(58))
+        DataDir.migrate(vault, data)
+        assertEquals(noted, KeyPin(data.resolve(DataDir.ENCRYPTION_KEY)).read())
+        assertFalse(cache.resolve(DataDir.ENCRYPTION_KEY).exists())
     }
 
     @Test

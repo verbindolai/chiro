@@ -99,6 +99,10 @@ class PlanEngine(
     data class Applied(
         val events: List<JournalEvent>,
         val undo: UndoRecord,
+        /** The documents the plan left encrypted: no log keeps their text ([UndoLog.redact]). */
+        val sealed: Set<String> = emptySet(),
+        /** Those of [sealed] that are files, whose notes stay readable: not Markdown documents. */
+        val notesOnly: Set<String> = emptySet(),
     )
 
     // ------------------------------------------------------------------ propose
@@ -1200,27 +1204,11 @@ class PlanEngine(
         afterApply.forEach { runCatching(it) }
         afterApply.clear()
         // The undo log is a plain file in the vault: of a document this plan left encrypted it keeps
-        // no text. What the plan did stays readable; the step that would put earlier text back goes.
-        val sealedNow = docs.filter { (id, doc) -> doc.encrypted && byId[id]?.encrypted != true }.keys
-
-        fun ownText(op: Op): Boolean =
-            when (op) {
-                is CreateNote -> op.id in sealedNow && op.body.isNotEmpty()
-                // A Markdown document's body; a file's `## Notes` stay readable in its notes file anyway.
-                is EditNote -> op.doc in sealedNow && byId[op.doc]?.kind != Document.Kind.FILE
-                is Ocr -> op.doc in sealedNow && !op.text.isNullOrEmpty()
-                is Unocr -> op.doc in sealedNow && !op.text.isNullOrEmpty()
-                else -> false
-            }
-
-        fun withoutText(op: Op): Op =
-            when (op) {
-                is CreateNote -> op.copy(body = "")
-                is EditNote -> op.copy(body = "")
-                is Ocr -> op.copy(text = "")
-                is Unocr -> op.copy(text = "")
-                else -> op
-            }
+        // no text, in this plan's record or an earlier one. What a plan did stays readable; the step
+        // that would put earlier text back goes.
+        val sealedNow = docs.filter { (id, doc) -> doc.encrypted && byId[id]?.encrypted != true }
+        // A file's `## Notes` stay readable in its notes file anyway; a Markdown document's body does not.
+        val notesOnly = sealedNow.filterValues { !it.plainName.endsWith(".md", ignoreCase = true) }.keys
         // Undoing "came in and was encrypted" is "goes to the trash", where an encrypted file
         // stays encrypted: that needs no key.
         val undoing =
@@ -1230,12 +1218,11 @@ class PlanEngine(
                 ts = clock.instant().toString(),
                 plan = plan.id,
                 by = plan.by,
-                ops = plan.ops.map { if (ownText(it)) withoutText(it) else it },
-                inverse = undoing.filterNot(::ownText),
+                ops = plan.ops,
+                inverse = undoing,
                 before = plan.before,
-                redacted = undoing.any(::ownText),
-            )
-        return Applied(events, record)
+            ).withoutTextOf(sealedNow.keys, notesOnly)
+        return Applied(events, record, sealedNow.keys, notesOnly)
     }
 
     /** The first file [plan] was made against that has changed since; null when none has. */

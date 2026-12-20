@@ -342,6 +342,7 @@ internal fun Route.policyRoutes(context: OwnerContext) {
         if (impact.looser > 0 && !r.confirm) throw ApiException(HttpStatusCode.Conflict, looser(impact.looser))
         val change = describeChange(before?.raw.orEmpty(), data)
         if (change.isEmpty()) throw ApiException(HttpStatusCode.BadRequest, "There is nothing to change.")
+        val plainBefore = plainOfLastTier(context)
         context.vault.changeFolderNote(folder) { text, _ ->
             val name = folder.substringAfterLast('/')
             val written = FrontmatterWriter.write(text ?: "# $name\n", data)
@@ -349,7 +350,7 @@ internal fun Route.policyRoutes(context: OwnerContext) {
                 listOf(JournalEvent(type = JournalEvent.FOLDER_NOTE, by = "user", path = folder, change = change))
         }
         // A tier set here files nothing by a plan: what it took into the last tier gets its plan now.
-        val toEncrypt = encryptAfterTierChange(context)
+        val toEncrypt = encryptAfterTierChange(context, plainBefore)
         call.respond(Done(message = listOfNotNull("Saved: $change.", toEncrypt).joinToString(" ")))
     }
 }
@@ -506,6 +507,7 @@ private fun savePolicies(
         )
     }
     var unchanged = false
+    val plainBefore = plainOfLastTier(context)
     context.vault.changeSystemFile("policies.yaml") { current, s ->
         if (current == null || !Tokens.sameHash(Tokens.sha256(current), expected)) {
             throw ApiException(HttpStatusCode.Conflict, CHANGED_MEANWHILE)
@@ -521,7 +523,9 @@ private fun savePolicies(
     }
     if (unchanged) return Done(message = "Nothing changed.")
     // New rules or another default tier file nothing by a plan: what they took into the last tier gets its plan now.
-    return Done(message = listOfNotNull("Saved policies.yaml.", encryptAfterTierChange(context)).joinToString(" "))
+    return Done(
+        message = listOfNotNull("Saved policies.yaml.", encryptAfterTierChange(context, plainBefore)).joinToString(" "),
+    )
 }
 
 /** The folder note's frontmatter with the settings of [r]: every other key kept, `chiro: 0` for a new one. */

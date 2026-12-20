@@ -9,6 +9,7 @@ import chiro.core.init.NotAVault
 import chiro.core.init.VaultInitializer
 import chiro.core.intake.ExampleStore
 import chiro.core.journal.AuditLog
+import chiro.core.journal.AuditRecord
 import chiro.core.journal.ChangeDetector
 import chiro.core.journal.Journal
 import chiro.core.journal.JournalEvent
@@ -30,6 +31,7 @@ import chiro.core.search.EmbeddingException
 import chiro.core.search.SearchIndex
 import chiro.core.text.TextExtractor
 import chiro.core.text.Thumbnails
+import chiro.core.util.Ulid
 import chiro.core.vault.CacheDir
 import chiro.core.vault.Document
 import chiro.core.vault.FingerprintCache
@@ -233,6 +235,8 @@ class VaultService(
         // After the index on the same thread: the texts of newly filed PDFs are in its cache by then.
         examples.refreshLater(snapshot!!)
         if (full) {
+            // No log in the vault keeps text of a document that is encrypted.
+            forgetEncrypted(snapshot!!)
             // Text read from PDFs that are gone, or by an older version of the check.
             val pruned = TextExtractor.prune(cacheDir.resolve("text"), scanned.hashes.values.toSet())
             if (pruned > 0) logger.log(System.Logger.Level.INFO, "removed $pruned cached text(s) no document needs")
@@ -327,6 +331,7 @@ class VaultService(
                 return emptyList()
             }
         val written = journal(current)?.append(applied.events) ?: applied.events
+        forgetText(current, applied.sealed, applied.notesOnly, plan)
         undoLog(current)?.append(applied.undo)
         rebaseline()
         logger.log(System.Logger.Level.INFO, "repaired: ${plan.effects.joinToString("; ") { it.summary }}")
@@ -588,6 +593,7 @@ class VaultService(
     /** The reason chiro last told of, so that one state is told once. */
     @Volatile
     private var toldRefused: String? = null
+    private var toldUnnoted = false
 
     /**
      * Calls [listener] with a sentence for the owner when `encryption.yaml` no longer is what
@@ -597,6 +603,80 @@ class VaultService(
     fun onEncryptionAlert(listener: (String) -> Unit): AutoCloseable {
         encryptionAlerts += listener
         return AutoCloseable { encryptionAlerts -= listener }
+    }
+
+    /**
+     * The vault's own logs keep no text of the documents [sealed], which are encrypted: the undo
+     * log's earlier records lose it ([UndoLog.redact]; [notesOnly] as there), and the texts chiro
+     * once gave clients about them go from `audit/released/` ([AuditLog.forget]). Both logs lie
+     * in the vault and in every backup of it. The audit log's records stay, and one more notes
+     * for each document that its texts went, with [plan] when a plan encrypted it. A failure is
+     * logged: the next full sync does it again.
+     */
+    private fun forgetText(
+        current: VaultSnapshot,
+        sealed: Set<String>,
+        notesOnly: Set<String>,
+        plan: Plan? = null,
+    ) {
+        if (sealed.isEmpty()) return
+        runCatching { undoLog(current)?.redact(sealed, notesOnly) }
+            .onSuccess {
+                if (it != null &&
+                    it > 0
+                ) {
+                    logger.log(
+                        System.Logger.Level.INFO,
+                        "undo log: took the text of encrypted documents out of $it record(s)",
+                    )
+                }
+            }.onFailure {
+                logger.log(
+                    System.Logger.Level.WARNING,
+                    "undo log: the text of encrypted documents is still in it",
+                    it,
+                )
+            }
+        runCatching {
+            val audit = audit(current) ?: return@runCatching
+            for ((document, texts) in audit.forget(sealed)) {
+                audit.append(
+                    AuditRecord(
+                        by = plan?.by ?: CHIRO,
+                        request = Ulid.next(clock.instant()),
+                        tool = AuditLog.ENCRYPTION,
+                        decision = AuditLog.TEXT_REMOVED,
+                        doc = document,
+                        results = texts,
+                        plan = plan?.id,
+                        reasons = listOf("document encrypted"),
+                    ),
+                )
+            }
+        }.onFailure {
+            logger.log(
+                System.Logger.Level.WARNING,
+                "audit log: texts released of encrypted documents are still kept",
+                it,
+            )
+        }
+    }
+
+    /** [forgetText] for every encrypted document: what a broken-off write, or a log put back from elsewhere, left. */
+    private fun forgetEncrypted(current: VaultSnapshot) {
+        val encrypted = current.documents.filter { it.encrypted && it.meta.id != null }
+        if (encrypted.isEmpty()) return
+        forgetText(
+            current,
+            encrypted.mapTo(mutableSetOf()) { it.meta.id!! },
+            encrypted
+                .filterNot {
+                    it.plainName.endsWith(
+                        ".md",
+                        ignoreCase = true,
+                    )
+                }.mapTo(mutableSetOf()) { it.meta.id!! },
+        )
     }
 
     private fun watchEncryption(current: VaultSnapshot) {
@@ -613,7 +693,17 @@ class VaultService(
                         "This vault's encryption was not turned on here: chiro noted its public key, " +
                         "${EncryptionState.short(settings.recipient)}, and encrypts to it from now on. If you did " +
                         "not just move or restore the vault, check that your recovery key still unlocks."
-                }.onFailure { logger.log(System.Logger.Level.WARNING, "could not note the encryption key", it) }
+                }.onFailure {
+                    logger.log(System.Logger.Level.WARNING, "could not note the encryption key", it)
+                    // Once: the doctor keeps saying it while the folder cannot be written.
+                    if (!toldUnnoted) {
+                        toldUnnoted = true
+                        told +=
+                            "Encryption is on, but chiro could not note its public key in ${pin.folder} " +
+                            "(${it.message ?: it.javaClass.simpleName}). Until it can, another key put into " +
+                            "${Encryption.FILE} would go unnoticed: let chiro write that folder."
+                    }
+                }
         }
         if (state.refused != toldRefused) {
             toldRefused = state.refused
@@ -643,7 +733,15 @@ class VaultService(
                     keyPin?.let { pin ->
                         when {
                             next == null -> pin.clear()
-                            text == null -> pin.write(Encryption.parse(next).recipient)
+                            text == null ->
+                                runCatching { pin.write(Encryption.parse(next).recipient) }.getOrElse {
+                                    throw KeyPin.NotNoted(
+                                        "chiro cannot note the encryption key in ${pin.folder} " +
+                                            "(${it.message ?: it.javaClass.simpleName}), so encryption is not " +
+                                            "turned on: chiro must be able to write that folder",
+                                        it,
+                                    )
+                                }
                         }
                     }
                     next to events
@@ -733,6 +831,7 @@ class VaultService(
         forgetVectors?.invoke()
         phases.mark("plan")
         val written = journal(current)?.append(applied.events) ?: applied.events
+        forgetText(current, applied.sealed, applied.notesOnly, plan)
         undoLog(current)?.append(applied.undo)
         plans.delete(planId)
         phases.mark("logs")
@@ -845,12 +944,21 @@ class VaultService(
             val current = snapshot ?: run { syncLocked(false) }.let { snapshot!! }
             val record = undoLog(current)?.find(planId) ?: throw IllegalArgumentException("no applied plan $planId")
             // chiro's repairs leave nothing to undo: the next sync would only make them again.
-            if (record.inverse.isEmpty()) throw IllegalArgumentException("plan $planId has nothing to undo")
+            if (record.inverse.isEmpty()) {
+                throw IllegalArgumentException(
+                    if (record.redacted) {
+                        "plan $planId cannot be undone: the text it replaced left the undo log when its document " +
+                            "was encrypted"
+                    } else {
+                        "plan $planId has nothing to undo"
+                    },
+                )
+            }
             val plan = engine(current).propose(record.inverse, by)
             // Said in the plan: what it cannot bring back, because chiro kept no copy of it.
             val lost =
-                "the plan being undone left a document encrypted: the text it replaced there does not come " +
-                    "back, chiro kept no plain copy of it"
+                "a document of the plan being undone is encrypted, or was: the text the plan replaced there does " +
+                    "not come back, chiro kept no plain copy of it"
             store(if (record.redacted) plan.copy(risks = plan.risks + lost) else plan).plan
         }
 
@@ -1161,10 +1269,10 @@ class VaultService(
     fun appliedPlans(): List<UndoRecord> = snapshot?.let { undoLog(it) }?.all().orEmpty()
 
     /** The audit log in `00-09 System/01 …/audit/`; null for a vault without policies.yaml. */
-    fun audit(): AuditLog? =
-        snapshot?.let { s ->
-            chiroFolder(s)?.let { AuditLog(it.resolve("audit"), clock, sent = cacheDir.resolve(AuditLog.SENT)) }
-        }
+    fun audit(): AuditLog? = snapshot?.let { audit(it) }
+
+    private fun audit(snapshot: VaultSnapshot): AuditLog? =
+        chiroFolder(snapshot)?.let { AuditLog(it.resolve("audit"), clock, sent = cacheDir.resolve(AuditLog.SENT)) }
 
     val filedDocuments: Int get() = snapshot?.documents?.count { it.location.zone == Location.Zone.VAULT } ?: 0
     val inboxDocuments: Int get() = snapshot?.documents?.count { it.location.zone == Location.Zone.INBOX } ?: 0

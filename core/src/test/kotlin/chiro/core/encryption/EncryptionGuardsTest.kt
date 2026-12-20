@@ -310,6 +310,140 @@ class EncryptionGuardsTest {
     }
 
     @Test
+    fun `what earlier plans wrote of a document leaves the undo log when it is encrypted`() {
+        turnOn()
+        val undoLog = vault.resolve("00-09 System/01 Chiro/undo")
+
+        fun logged(): String = undoLog.listDirectoryEntries("*.jsonl").joinToString("\n") { it.readText() }
+
+        // A photo in the inbox: OCR is a plan of its own, long before the photo is filed.
+        val photo = sample("inbox-pharmacy-photo")
+        val id = photo.meta.id!!
+        val read = "APOTHEKE AM MARKT\nEisen 100mg 50 Tbl. 9,99"
+        val ocr =
+            service
+                .propose(
+                    listOf(Ocr(id, hash(photo.path), text = read)),
+                    "chiro",
+                ).id
+                .also { service.applyPlan(it) }
+        // A note written and rewritten outside the last tier, and one that stays there.
+        val written = service.propose(listOf(CreateNote(power, "Zaehlerstand", "Zaehler 4711: 20311 kWh")), "user")
+        service.applyPlan(written.id)
+        val note = (written.ops.first() as CreateNote).id!!
+        val rewritten = apply(EditNote(note, "Zaehler 4711: 20544 kWh, abgelesen im Keller"))
+        val stays = service.propose(listOf(CreateNote(power, "Abschlag", "Abschlag 84 EUR ab April")), "user")
+        service.applyPlan(stays.id)
+        // On a file, edit_note writes the `## Notes` of its notes file, which stay readable.
+        val pdf = sample(bill).meta.id!!
+        apply(EditNote(pdf, "Rueckfrage beim Versorger offen"))
+        assertContains(logged(), "Eisen 100mg")
+        assertContains(logged(), "20311 kWh")
+        assertContains(logged(), "20544 kWh")
+
+        // Filed into the last tier, by later plans: what the earlier ones wrote goes from the log.
+        apply(Move(id, doctors), Move(note, doctors), Move(pdf, doctors))
+        assertTrue(doc(id).encrypted && doc(note).encrypted && doc(pdf).encrypted)
+        val log = logged()
+        assertFalse(log.contains("Eisen 100mg"), "the photo's recognised text is in the undo log")
+        assertFalse(log.contains("20311 kWh"), "the note's first text is in the undo log")
+        assertFalse(log.contains("20544 kWh"), "the note's later text is in the undo log")
+        assertContains(log, "Abschlag 84 EUR", message = "another document's text is gone too")
+        assertContains(log, "Rueckfrage beim Versorger", message = "a file's notes are plain in its notes file anyway")
+        assertContains(log, "Zaehlerstand")
+        assertEquals(
+            undoLog.listDirectoryEntries().size,
+            undoLog.listDirectoryEntries("*.jsonl").size,
+            "a temporary file is left",
+        )
+
+        // The records are there, without the words; the one whose undo would write text back says so.
+        val records = service.appliedPlans().associateBy { it.plan }
+        assertEquals("", (records.getValue(ocr).ops.single() as Ocr).text)
+        assertEquals("", (records.getValue(written.id).ops.first() as CreateNote).body)
+        assertFalse(records.getValue(written.id).redacted, "creating is undone by the trash: nothing is lost")
+        assertTrue(records.getValue(rewritten).redacted)
+        assertTrue(records.getValue(rewritten).inverse.isEmpty())
+        assertFalse(records.getValue(stays.id).redacted)
+        assertContains(
+            assertFailsWith<IllegalArgumentException> { service.undo(rewritten) }.message!!,
+            "left the undo log",
+        )
+
+        // A record that comes back with its text (a log put back from elsewhere) loses it at the next full sync.
+        val month = undoLog.listDirectoryEntries("*.jsonl").single()
+        month.writeText(
+            month.readText() +
+                month
+                    .readText()
+                    .lines()
+                    .first {
+                        it.contains(
+                            ocr,
+                        )
+                    }.replace("\"text\":\"\"", "\"text\":\"Eisen 100mg\"") +
+                "\n",
+        )
+        assertContains(logged(), "Eisen 100mg")
+        service.sync(full = true)
+        assertFalse(logged().contains("Eisen 100mg"))
+    }
+
+    @Test
+    fun `the texts chiro gave clients about a document go when it is encrypted, and the audit log says so`() {
+        turnOn()
+        val id = sample(letter).meta.id!!
+        val other = sample(bill).meta.id!!
+        val audit = service.audit()!!
+        val released = vault.resolve("00-09 System/01 Chiro/audit/released")
+        val client = "client:${Ulid.next()}"
+
+        fun answer(
+            text: String,
+            doc: String? = null,
+            docs: List<String>? = null,
+        ): AuditRecord {
+            val request = Ulid.next()
+            audit.release(request, text)
+            Thread.sleep(2)
+            return audit.append(
+                AuditRecord(
+                    by = client,
+                    request = request,
+                    tool = if (doc != null) "get_document" else "search",
+                    decision = "redacted",
+                    doc = doc,
+                    docs = docs,
+                    releasedSha256 = VaultScanner.sha256(released.resolve("$request.txt")),
+                ),
+            )
+        }
+        val read = answer("Ferritin 14 µg/l, [NAME] geb. [DATE]", doc = id)
+        val listed = answer("1. Arztbrief Blutbild … Ferritin\n2. Jahresabrechnung", docs = listOf(id, other))
+        val about = answer("Jahresabrechnung Strom, [IBAN]", doc = other)
+        assertEquals(true, audit.isKept(read))
+
+        val plan = apply(Encrypt(id))
+        assertFalse(released.resolve("${read.request}.txt").exists(), "what a client was given of the document is kept")
+        assertFalse(released.resolve("${listed.request}.txt").exists(), "a list with a line of the document is kept")
+        assertTrue(released.resolve("${about.request}.txt").exists(), "another document's text is gone")
+        // The records stay, the client's activity says the text is no longer kept, and one record notes why.
+        val records = audit.read()
+        assertTrue(records.any { it.request == read.request && it.releasedSha256 == read.releasedSha256 })
+        assertEquals(false, audit.isKept(read))
+        assertEquals(true, audit.isKept(about))
+        val note = records.single { it.tool == "encryption" && it.decision == "text removed" }
+        assertEquals(id, note.doc)
+        assertEquals(2, note.results)
+        assertEquals(plan, note.plan)
+        assertEquals("user", note.by)
+
+        // Nothing more to remove: no second note, at the next plan or the next full sync.
+        service.sync(full = true)
+        assertEquals(1, audit.read().count { it.decision == "text removed" })
+    }
+
+    @Test
     fun `the texts a model was sent about a document go when it is encrypted`() {
         turnOn()
         val id = sample(letter).meta.id!!
@@ -433,6 +567,35 @@ class EncryptionGuardsTest {
         assertContains(alerts.single(), "noted its public key")
         service.sync()
         assertEquals(1, alerts.size)
+    }
+
+    @Test
+    fun `a key that cannot be noted is not turned on, and one that arrives so is told and listed`() {
+        // Where the key would be noted is no folder chiro can write.
+        val blocked = temp.resolve("not-a-folder").also { it.writeText("in the way") }
+        val nowhere = KeyPin(blocked.resolve("encryption-key"))
+        val other = VaultService(vault, embedder = null, keyPin = nowhere).also { it.sync() }
+        val yaml = Encryption(recipient, "2031-04-05T06:07:08Z", "A".repeat(43), emptyList()).yaml()
+
+        val refused = assertFailsWith<KeyPin.NotNoted> { other.changeEncryption { _, _ -> yaml to emptyList() } }
+        assertContains(refused.message!!, "encryption is not turned on")
+        assertFalse(settings.exists(), "turned on without a noted key")
+
+        // A vault that arrives with encryption on: it stays on, and the owner hears that nothing guards the file.
+        settings.writeText(yaml)
+        other.onEncryptionAlert { alerts += it }
+        other.sync()
+        other.sync()
+        assertContains(alerts.single(), "could not note its public key")
+        val listed = scan().let { Doctor(vault, it, Policies.of(it), pdfs = false, keyPin = nowhere).check() }.problems
+        assertTrue(
+            listed.any {
+                it.code == Problem.Code.ENCRYPTION_KEY &&
+                    it.message.contains("cannot note its public key")
+            },
+        )
+        // Where chiro can write, a key not noted yet is no problem: the server notes it at its next sync.
+        assertTrue(doctor().problems.none { it.code == Problem.Code.ENCRYPTION_KEY })
     }
 
     @Test

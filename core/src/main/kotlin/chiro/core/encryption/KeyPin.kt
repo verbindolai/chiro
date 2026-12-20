@@ -38,6 +38,22 @@ class KeyPin(
         file.deleteIfExists()
     }
 
+    /** The folder the key is noted in: chiro's data folder, or the vault's `.chiro/`. */
+    val folder: Path get() = file.parent
+
+    /** Whether chiro could note a key: the folder, or the nearest one above that exists, can be written. */
+    fun writable(): Boolean {
+        var dir: Path? = folder
+        while (dir != null && !Files.exists(dir)) dir = dir.parent
+        return dir != null && Files.isDirectory(dir) && Files.isWritable(dir)
+    }
+
+    /** Encryption was not turned on, because its key could not be noted. */
+    class NotNoted(
+        message: String,
+        cause: Throwable,
+    ) : IllegalStateException(message, cause)
+
     companion object {
         /**
          * The noted key of the instance whose vault is [vault] and whose data folder is [data];

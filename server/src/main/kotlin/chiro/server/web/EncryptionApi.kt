@@ -2,6 +2,7 @@ package chiro.server.web
 
 import chiro.core.encryption.AgeFile
 import chiro.core.encryption.Encryption
+import chiro.core.encryption.KeyPin
 import chiro.core.encryption.PasskeyWrap
 import chiro.core.encryption.Sealed
 import chiro.core.journal.AuditRecord
@@ -483,7 +484,7 @@ private fun change(
     urgent: Boolean,
     edit: (text: String?, snapshot: VaultSnapshot) -> Encryption?,
 ) {
-    context.vault.changeEncryption { text, snapshot ->
+    changing(context) { text, snapshot ->
         val folder =
             snapshot.systemFiles.firstOrNull { it.endsWith("/policies.yaml") }?.substringBeforeLast('/')
                 ?: throw ApiException(HttpStatusCode.Conflict, OwnerContext.NO_POLICIES)
@@ -526,33 +527,70 @@ private fun change(
     )
 }
 
+/** [VaultService.changeEncryption], with a key that could not be noted as an answer the page shows. */
+private fun changing(
+    context: OwnerContext,
+    edit: (text: String?, snapshot: VaultSnapshot) -> Pair<String?, List<JournalEvent>>,
+) {
+    try {
+        context.vault.changeEncryption(edit)
+    } catch (e: KeyPin.NotNoted) {
+        throw ApiException(HttpStatusCode.Conflict, sentence(e.message ?: "chiro cannot note the encryption key."))
+    }
+}
+
+/**
+ * The documents of the last tier that are not encrypted, by id: what [encryptAfterTierChange] is
+ * told before a change, to know afterwards what the change took there. Empty while encryption is off.
+ */
+internal fun plainOfLastTier(context: OwnerContext): Set<String> =
+    runCatching {
+        val snapshot = context.snapshot()
+        if (context.vault.encryptionState(snapshot).settings == null) return emptySet()
+        Sealed.of(snapshot, context.policies(snapshot)).plain.mapNotNullTo(mutableSetOf()) { it.meta.id }
+    }.getOrDefault(emptySet())
+
 /**
  * After the owner changed tiers in the app (a folder's settings, the policies): the plan that
  * encrypts what the change took into the last tier, waiting for them like any plan, and a
- * sentence about it for the answer. Null when encryption is off or nothing there is plain. The
- * change itself is saved either way; `chiro doctor` names what stays plain.
+ * sentence about it for the answer. [before] is [plainOfLastTier] from before the change: a
+ * document that was plain there already is not this change's, and one that a waiting plan
+ * encrypts needs no second plan. So a save that changes no tier proposes nothing. Null when
+ * encryption is off or the change took nothing there. The change itself is saved either way;
+ * `chiro doctor` names what stays plain.
  */
-internal fun encryptAfterTierChange(context: OwnerContext): String? {
+internal fun encryptAfterTierChange(
+    context: OwnerContext,
+    before: Set<String>,
+): String? {
     val waiting =
         runCatching {
             context.vault.sync()
             val snapshot = context.snapshot()
             if (context.vault.encryptionState(snapshot).settings == null) return null
-            val sealed = Sealed.of(snapshot, context.policies(snapshot))
-            val plain = sealed.plain.sortedBy { it.path }
-            if (plain.isEmpty()) return null
+            val planned =
+                context.vault.pendingPlans().flatMapTo(mutableSetOf()) { plan ->
+                    plan.ops.filterIsInstance<Encrypt>().map { it.doc }
+                }
+            val took =
+                Sealed
+                    .of(snapshot, context.policies(snapshot))
+                    .plain
+                    .filter { it.meta.id !in before && it.meta.id !in planned }
+                    .sortedBy { it.path }
+            if (took.isEmpty()) return null
             val tier =
                 context
                     .policies(snapshot)
                     .tiers
                     .last()
                     .name
-            val count = if (plain.size == 1) "1 document of $tier is" else "${plain.size} documents of $tier are"
-            runCatching { context.vault.propose(plain.map { Encrypt(it.meta.id!!) }, by = "user") }
+            val count = if (took.size == 1) "1 document is" else "${took.size} documents are"
+            runCatching { context.vault.propose(took.map { Encrypt(it.meta.id!!) }, by = "user") }
                 .fold(
-                    { "$count not encrypted: a plan that encrypts them waits for you under Plans." },
+                    { "$count in $tier now and not encrypted: a plan that encrypts them waits for you under Plans." },
                     {
-                        "$count not encrypted, and chiro could not plan it: ${sentence(
+                        "$count in $tier now and not encrypted, and chiro could not plan it: ${sentence(
                             it.message ?: "see Encryption.",
                         )}"
                     },

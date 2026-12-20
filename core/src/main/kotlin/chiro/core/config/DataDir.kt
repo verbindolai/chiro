@@ -138,9 +138,9 @@ object DataDir {
     )
 
     /**
-     * Moves the files an older chiro kept in the vault's `.chiro/` into [data]: the
-     * passkeys, sessions and CLI keys, `setup.json`, `backup.json` and the backup settings, and
-     * removes `.chiro/devices/`. Each file is copied under a temporary name, renamed into place,
+     * Moves the files chiro kept in the vault's `.chiro/` while it had no data folder into [data]:
+     * the passkeys, sessions and CLI keys, `setup.json`, `backup.json`, the backup settings and the
+     * noted encryption key, and removes `.chiro/devices/`. Each file is copied under a temporary name, renamed into place,
      * and only then deleted, so a move that breaks off goes on at the next start. No passkey and no
      * session is lost: where both places hold one, the data folder's wins, and two sets of passkeys
      * with different user handles stay apart, with a warning.
@@ -157,7 +157,7 @@ object DataDir {
             if (folder(cache.resolve(name), data.resolve(name))) moved += "$name/"
         }
         passkeys(cache.resolve(PASSKEYS), data.resolve(PASSKEYS), moved, kept)
-        for (name in listOf(SETUP, BACKUP, SETTINGS, OLD_SETTINGS)) {
+        for (name in listOf(SETUP, BACKUP, SETTINGS, OLD_SETTINGS, ENCRYPTION_KEY)) {
             val from = cache.resolve(name)
             if (!from.isRegularFile()) continue
             val to = data.resolve(name)
