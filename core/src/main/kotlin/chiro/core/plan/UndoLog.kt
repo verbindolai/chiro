@@ -24,6 +24,11 @@ data class UndoRecord(
     /** In the order they must run to undo the plan. */
     val inverse: List<Op>,
     val before: Map<String, String>,
+    /**
+     * The plan left a document encrypted whose text it had written or replaced: that text is in
+     * neither list (this log is a plain file), so undoing the plan brings no earlier text back.
+     */
+    val redacted: Boolean = false,
 )
 
 /** `01 Chiro/undo/YYYY-MM.jsonl`: append-only, one record per applied plan. */

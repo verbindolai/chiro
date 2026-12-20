@@ -46,6 +46,9 @@ object DataDir {
     const val BACKUP = "backup.json"
     const val SECRETS = "known-secrets.age"
 
+    /** The public key noted when encryption was turned on, which `encryption.yaml` is held against. */
+    const val ENCRYPTION_KEY = "encryption-key"
+
     /** The keys and passwords set in the web app, encrypted with the master key. */
     const val STORED_SECRETS = "secrets.age"
     const val MIRRORS = "mirrors"

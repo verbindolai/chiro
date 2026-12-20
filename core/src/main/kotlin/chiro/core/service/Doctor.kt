@@ -1,5 +1,6 @@
 package chiro.core.service
 
+import chiro.core.encryption.KeyPin
 import chiro.core.encryption.Sealed
 import chiro.core.plan.NameFolderNote
 import chiro.core.plan.Op
@@ -37,6 +38,8 @@ class Doctor(
     /** Hears where the check stands. */
     private val progress: (Progress) -> Unit = {},
     private val clock: Clock = Clock.systemUTC(),
+    /** The key noted when encryption was turned on, where the caller keeps one: `encryption.yaml` is held against it. */
+    private val keyPin: KeyPin? = null,
 ) {
     /** Where a check stands: the step, and for the PDFs how many of how many are done. */
     @Serializable
@@ -75,7 +78,7 @@ class Doctor(
         found += SchemaCheck().problems(snapshot)
         found += listOfNotNull(CacheDir.problem(root))
         found += policies?.let { TierResolver(it, snapshot.folderNotes).problems(snapshot.documents) }.orEmpty()
-        found += Sealed.problems(snapshot, policies)
+        found += Sealed.problems(snapshot, policies, keyPin)
         stop()
         progress(Progress(STEP_NUMBERS))
         found += NumberGaps.problems(root, snapshot)
@@ -154,8 +157,9 @@ class Doctor(
         /**
          * Valid by the vault format, so they do not fail the check: Markdown notes of your own,
          * PDFs filed before chiro checked them for hidden text, ID folders pinned at the
-         * default tier below a more open one, gaps in the numbers, and documents whose encryption
-         * and tier do not agree (safe either way).
+         * default tier below a more open one, gaps in the numbers, and documents that are
+         * encrypted though their tier no longer asks for it. A document of the last tier that is
+         * not encrypted is a problem, not a notice: it is what encryption was turned on against.
          */
         val NOTICES =
             setOf(
@@ -163,7 +167,6 @@ class Doctor(
                 Problem.Code.FLAGS_MISSING,
                 Problem.Code.TIER_PINNED,
                 Problem.Code.NUMBER_GAP,
-                Problem.Code.NOT_ENCRYPTED,
                 Problem.Code.ENCRYPTED_OUTSIDE,
             )
 
@@ -326,24 +329,35 @@ class Doctor(
                 Kind(
                     Problem.Code.ENCRYPTION_KEY,
                     "`encryption.yaml`, which holds the public key the last tier is encrypted to and the passkeys " +
-                        "that can unlock, is unreadable, or missing while documents are encrypted. Nothing more is " +
-                        "encrypted meanwhile, and no passkey unlocks; the recovery key still opens every file.",
-                    "Bring `encryption.yaml` back from a backup. Without one, decrypt the documents with the " +
-                        "recovery key and the age tool, or unlock with the recovery key once the file is back.",
+                        "that can unlock, is unreadable, missing while encryption is on, or names another public " +
+                        "key than the one chiro noted outside the vault when you turned encryption on. chiro " +
+                        "encrypts nothing meanwhile and refuses every plan that would file a document into the " +
+                        "last tier; the recovery key still opens every file.",
+                    "Bring `encryption.yaml` back from a backup: a file that changed on its own was changed by " +
+                        "something with access to the vault folder, so look at who has that. Without a backup, " +
+                        "decrypt the documents with the recovery key (Encryption → Decrypt all, or the age tool), " +
+                        "turn encryption off and on again.",
                 ),
                 Kind(
                     Problem.Code.ENCRYPTED_FILE,
                     "A notes file says its document is encrypted (`encrypted: age`), but the file beside it is no " +
-                        "age file, or the notes file lacks the `plain_sha256` chiro keeps to check a decrypted file.",
+                        "age file, or the notes file lacks the `plain_sha256` chiro keeps to check a decrypted file. " +
+                        "Or, under `.chiro/encrypting/`, a plain file that chiro set aside while it encrypted it: a " +
+                        "plan broke off and could not put it back, and the vault does not hold the document whole.",
                     "Bring the document and its notes file back from a backup. chiro treats the document as " +
-                        "encrypted meanwhile: no client and no mirror gets it.",
+                        "encrypted meanwhile: no client and no mirror gets it. A file under `.chiro/encrypting/` may " +
+                        "be the only copy of its document (its name is the document's id): put it back where the " +
+                        "document was, under the document's name, then delete it there.",
                 ),
                 Kind(
                     Problem.Code.NOT_ENCRYPTED,
                     "Encryption is on, and this document of the last tier is not encrypted: it was there before " +
-                        "encryption was turned on, or a folder's or its own tier put it there since.",
-                    "Encryption → Encrypt them… makes one plan that encrypts every such document. Until then it " +
-                        "is as it was before: plain on the server, and given to no client and no mirror.",
+                        "encryption was turned on, or a folder's tier, a rule or a file put there outside chiro " +
+                        "took it there since. In the trash: a document trashed from the last tier, or the earlier " +
+                        "file of one of its documents (the scan OCR replaced).",
+                    "Encryption → Encrypt them… makes one plan that encrypts every such document, the trash " +
+                        "included. Until then it is plain on the server, in its backups and to whoever has the " +
+                        "vault folder; no client and no mirror gets it.",
                 ),
                 Kind(
                     Problem.Code.ENCRYPTED_OUTSIDE,

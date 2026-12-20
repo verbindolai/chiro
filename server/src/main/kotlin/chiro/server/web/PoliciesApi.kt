@@ -348,7 +348,9 @@ internal fun Route.policyRoutes(context: OwnerContext) {
             written to
                 listOf(JournalEvent(type = JournalEvent.FOLDER_NOTE, by = "user", path = folder, change = change))
         }
-        call.respond(Done(message = "Saved: $change."))
+        // A tier set here files nothing by a plan: what it took into the last tier gets its plan now.
+        val toEncrypt = encryptAfterTierChange(context)
+        call.respond(Done(message = listOfNotNull("Saved: $change.", toEncrypt).joinToString(" ")))
     }
 }
 
@@ -517,7 +519,9 @@ private fun savePolicies(
                 listOf(JournalEvent(type = JournalEvent.POLICY_CHANGED, by = "user", path = path, change = "edited"))
             }
     }
-    return Done(message = if (unchanged) "Nothing changed." else "Saved policies.yaml.")
+    if (unchanged) return Done(message = "Nothing changed.")
+    // New rules or another default tier file nothing by a plan: what they took into the last tier gets its plan now.
+    return Done(message = listOfNotNull("Saved policies.yaml.", encryptAfterTierChange(context)).joinToString(" "))
 }
 
 /** The folder note's frontmatter with the settings of [r]: every other key kept, `chiro: 0` for a new one. */

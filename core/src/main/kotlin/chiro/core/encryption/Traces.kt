@@ -12,9 +12,9 @@ import kotlin.io.path.name
 
 /**
  * What chiro's cache (`.chiro/`) holds of one document's content: the text it read from it, its
- * thumbnails, OCR results that wait, and what the PII and injection checks kept of its text. When
- * the document is encrypted, all of it goes: a cache that still held the text would make the
- * encrypted file pointless.
+ * thumbnails, OCR results that wait, what the PII and injection checks kept of its text, and the
+ * texts a model was sent that had some of it ([SentTexts]). When the document is encrypted, all
+ * of it goes: a cache that still held the text would make the encrypted file pointless.
  *
  * [of] is asked while the file is still readable, since some of it is kept by the hash of the
  * text; [remove] runs once the plan has encrypted the file. The search index and its embeddings
@@ -34,6 +34,7 @@ class Traces private constructor(
             root: Path,
             document: Document,
             sha256: String,
+            sent: SentTexts? = null,
         ): Traces {
             val cache = root.resolve(".chiro")
             val files = mutableListOf<Path>()
@@ -59,6 +60,7 @@ class Traces private constructor(
                 files.add(cache.resolve("injection").resolve("$key.json"))
             }
             document.meta.id?.let { id ->
+                sent?.let { files += it.of(id) }
                 files.add(cache.resolve("pii").resolve("checked").resolve(id))
                 files.add(cache.resolve("injection").resolve("checked").resolve(id))
                 files.add(cache.resolve("injection").resolve("flagged").resolve(id))

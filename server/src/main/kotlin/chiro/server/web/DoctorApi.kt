@@ -232,6 +232,7 @@ class DoctorRuns(
                     cancelled = { run.cancel },
                     progress = { run.progress = it },
                     clock = clock,
+                    keyPin = vault.keyPin,
                 ).check()
             val previous = last
             val report = report(result, snapshot, policies != null, run.trigger)

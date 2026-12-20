@@ -2,6 +2,8 @@ package chiro.core.plan
 
 import chiro.core.encryption.AgeFile
 import chiro.core.encryption.Encryption
+import chiro.core.encryption.Sealed
+import chiro.core.encryption.SentTexts
 import chiro.core.encryption.Traces
 import chiro.core.journal.JournalEvent
 import chiro.core.ocr.OcrCheck
@@ -60,6 +62,12 @@ class PlanEngine(
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** The vault's `encryption.yaml`; null while the last tier is not encrypted. */
     private val encryption: Encryption? = null,
+    /**
+     * Why chiro encrypts nothing though encryption is on: `encryption.yaml` is gone, unreadable or
+     * names another key than the one chiro noted. A plan that would file a document into the last
+     * tier is refused with it, since the document would lie there plain.
+     */
+    private val encryptionRefused: String? = null,
 ) {
     private val resolver =
         policies?.let {
@@ -67,11 +75,26 @@ class PlanEngine(
         }
     private val byId: Map<String, Document> = snapshot.documents.mapNotNull { d -> d.meta.id?.let { it to d } }.toMap()
 
+    /** The tiers of what lies in the trash: a folder that is gone still counts by the note it left there. */
+    private val gone =
+        policies?.let {
+            TierResolver(it, snapshot.folderNotesWithTrashed(), LocalDate.ofInstant(clock.instant(), zone))
+        }
+
     /** Folder notes the plan being proposed creates, so tiers below them count them. */
     private val createdNotes = mutableMapOf<String, FolderNote>()
 
     /** What an applied plan still has to clear away once every operation went through. */
     private val afterApply = mutableListOf<() -> Unit>()
+
+    /** The texts a model was sent, by the documents they may hold text of: read when a plan first encrypts. */
+    private val sentTexts =
+        SentTexts(
+            root,
+            snapshot.systemFiles
+                .firstOrNull { it.endsWith("/policies.yaml") }
+                ?.let { root.resolve(it.substringBeforeLast('/')).resolve("audit") },
+        )
 
     data class Applied(
         val events: List<JournalEvent>,
@@ -124,6 +147,34 @@ class PlanEngine(
                     }
             }
             return TierResolver(p, notes, today())
+        }
+
+        /**
+         * `encrypt` operations whose document is not of the last tier yet when they come: the
+         * plan's later operations may take it there (the undo of "take it out and decrypt it"
+         * encrypts first and moves back after). Checked against what the whole plan leaves.
+         */
+        val encryptedEarly = mutableListOf<Pair<Int, String>>()
+
+        /** Whether [doc], as the plan's operations so far leave it, is one that `encrypt` takes; else why not. */
+        fun notOfLastTier(doc: Document): String? {
+            val p = policies ?: return "encryption is off"
+            val filed = resolverNow() ?: return "encryption is off"
+            val trash = gone ?: filed
+            return when (doc.location.zone) {
+                Location.Zone.VAULT ->
+                    filed.resolve(doc).wanted.takeIf { it != p.serverOnly }?.let {
+                        "${doc.fileName} is $it, not ${p.serverOnly}; only documents of the last tier are encrypted"
+                    }
+                Location.Zone.TRASH ->
+                    if (Sealed.belongs(doc, p, filed, trash) { current[it] ?: byId[it] }) {
+                        null
+                    } else {
+                        "${doc.fileName} is in the trash and was not in ${p.serverOnly}, nor is it an earlier " +
+                            "file of a document there; only documents of the last tier are encrypted"
+                    }
+                else -> "${doc.fileName} is not filed; only documents of the last tier are encrypted"
+            }
         }
 
         fun folderThere(path: String) =
@@ -531,6 +582,15 @@ class PlanEngine(
                     }
                     when {
                         client -> reasons += "operation $n: only chiro and you undo OCR"
+                        // The scan would come back under the name of an encrypted file, and stay plain.
+                        doc.encrypted ->
+                            reasons +=
+                                "operation $n: ${doc.fileName} is encrypted; chiro cannot read it, and what OCR " +
+                                "added went when it was encrypted"
+                        entry?.encrypted == true ->
+                            reasons +=
+                                "operation $n: the scan of ${doc.fileName} in the trash is encrypted; it is " +
+                                "decrypted with the document"
                         doc.kind != Document.Kind.FILE ->
                             reasons +=
                                 "operation $n: ${doc.fileName} is a Markdown document"
@@ -957,21 +1017,18 @@ class PlanEngine(
                 }
                 is Encrypt -> {
                     val doc = document(op.doc) ?: return@check
-                    val wanted = resolverNow()?.resolve(doc)?.wanted
+                    val zone = doc.location.zone
                     when {
                         client && !adding -> reasons += "operation $n: only chiro and you encrypt documents"
+                        // Said once, however many documents the plan would have encrypted.
+                        encryptionRefused != null -> if (encryptionRefused !in reasons) reasons += encryptionRefused
                         encryption == null || policies == null ->
                             reasons += "operation $n: encryption is off"
                         doc.encrypted -> reasons += "operation $n: ${doc.fileName} is encrypted already"
-                        doc.location.zone != Location.Zone.VAULT ->
-                            reasons +=
-                                "operation $n: ${doc.fileName} is not filed; only documents of the last tier " +
-                                "are encrypted"
-                        wanted != policies.serverOnly ->
-                            reasons +=
-                                "operation $n: ${doc.fileName} is $wanted, not ${policies.serverOnly}; only " +
-                                "documents of the last tier are encrypted"
+                        zone != Location.Zone.VAULT && zone != Location.Zone.TRASH ->
+                            reasons += "operation $n: ${notOfLastTier(doc)}"
                         else -> {
+                            if (notOfLastTier(doc) != null) encryptedEarly += n to op.doc
                             val after = encryptedForm(doc)
                             effects +=
                                 Effect(
@@ -1024,6 +1081,12 @@ class PlanEngine(
         val added = if (reasons.isEmpty()) sealing(prepared, by, current, resolverNow()) else emptyList()
         adding = true
         added.forEachIndexed { i, op -> check(prepared.size + i, op) }
+        for ((n, id) in encryptedEarly) {
+            // As the file would be when the plan is through: under its own name, for the tier and the reason.
+            val end =
+                current[id]?.let { if (it.encrypted && it.meta.plainSha256 == null) plainForm(it) else it } ?: continue
+            notOfLastTier(end)?.let { reasons += "operation $n: $it" }
+        }
         risks +=
             if (decrypting.size <= DECRYPTS_NAMED) {
                 decrypting
@@ -1053,6 +1116,8 @@ class PlanEngine(
         val last = policies?.serverOnly ?: return emptyList()
         if (now == null || resolver == null) return emptyList()
         val named = ops.mapNotNull { (it as? Encrypt)?.doc ?: (it as? Decrypt)?.doc }.toSet()
+        // On, also while chiro cannot encrypt: the `encrypt` it adds then refuses the plan, with the reason.
+        val expected = encryption != null || encryptionRefused != null
         val added = mutableListOf<Op>()
         for ((id, end) in current) {
             if (id in named || end.location.zone != Location.Zone.VAULT) continue
@@ -1060,11 +1125,22 @@ class PlanEngine(
             val wanted = now.resolve(end).wanted
             if (!end.encrypted) {
                 val was = start != null && !start.encrypted && resolver.resolve(start).wanted == last
-                if (encryption != null && wanted == last && !was) added += Encrypt(id)
+                if (expected && wanted == last && !was) added += Encrypt(id)
             } else if (wanted != last && by == "user") {
                 val was = start != null && start.encrypted && resolver.resolve(start).wanted != last
                 if (!was) added += Decrypt(id)
             }
+        }
+        // An earlier file of a document (the scan OCR replaced) waits in the trash and holds the same
+        // pages: it is encrypted with the document, and decrypted with it.
+        val encrypts = (ops + added).mapNotNull { (it as? Encrypt)?.doc }.toSet()
+        val decrypts = (ops + added).mapNotNull { (it as? Decrypt)?.doc }.toSet()
+        for ((id, there) in byId.toSortedMap()) {
+            val entry = current[id] ?: there
+            if (id in named || entry.location.zone != Location.Zone.TRASH) continue
+            val of = entry.meta.raw[NotesMeta.REPLACED_BY]?.toString() ?: continue
+            if (of in encrypts && !entry.encrypted && expected) added += Encrypt(id)
+            if (of in decrypts && entry.encrypted && by == "user") added += Decrypt(id)
         }
         return added
     }
@@ -1123,19 +1199,41 @@ class PlanEngine(
         // Nothing is rolled back from here on: what an operation only set aside goes for good.
         afterApply.forEach { runCatching(it) }
         afterApply.clear()
+        // The undo log is a plain file in the vault: of a document this plan left encrypted it keeps
+        // no text. What the plan did stays readable; the step that would put earlier text back goes.
+        val sealedNow = docs.filter { (id, doc) -> doc.encrypted && byId[id]?.encrypted != true }.keys
+
+        fun ownText(op: Op): Boolean =
+            when (op) {
+                is CreateNote -> op.id in sealedNow && op.body.isNotEmpty()
+                // A Markdown document's body; a file's `## Notes` stay readable in its notes file anyway.
+                is EditNote -> op.doc in sealedNow && byId[op.doc]?.kind != Document.Kind.FILE
+                is Ocr -> op.doc in sealedNow && !op.text.isNullOrEmpty()
+                is Unocr -> op.doc in sealedNow && !op.text.isNullOrEmpty()
+                else -> false
+            }
+
+        fun withoutText(op: Op): Op =
+            when (op) {
+                is CreateNote -> op.copy(body = "")
+                is EditNote -> op.copy(body = "")
+                is Ocr -> op.copy(text = "")
+                is Unocr -> op.copy(text = "")
+                else -> op
+            }
+        // Undoing "came in and was encrypted" is "goes to the trash", where an encrypted file
+        // stays encrypted: that needs no key.
+        val undoing =
+            inverse.filterIndexed { i, op -> !(op is Decrypt && (inverse.getOrNull(i + 1) as? Trash)?.doc == op.doc) }
         val record =
             UndoRecord(
                 ts = clock.instant().toString(),
                 plan = plan.id,
                 by = plan.by,
-                ops = plan.ops,
-                // Undoing "came in and was encrypted" is "goes to the trash", where an encrypted file
-                // stays encrypted: that needs no key.
-                inverse =
-                    inverse.filterIndexed { i, op ->
-                        !(op is Decrypt && (inverse.getOrNull(i + 1) as? Trash)?.doc == op.doc)
-                    },
+                ops = plan.ops.map { if (ownText(it)) withoutText(it) else it },
+                inverse = undoing.filterNot(::ownText),
                 before = plan.before,
+                redacted = undoing.any(::ownText),
             )
         return Applied(events, record)
     }
@@ -1748,6 +1846,7 @@ class PlanEngine(
         plan: Plan,
         rollback: ArrayDeque<() -> Unit>,
     ): Document {
+        encryptionRefused?.let { throw PlanRejected(listOf(it)) }
         val settings = encryption ?: throw PlanRejected(listOf("encryption is off; ${doc.fileName} stays as it is"))
         if (doc.encrypted) throw PlanRejected(listOf("${doc.fileName} is encrypted already"))
         val id = doc.meta.id ?: error("${doc.path} has no id")
@@ -1762,8 +1861,19 @@ class PlanEngine(
         }
         val plain = VaultScanner.sha256(source)
         // Found while the file can still be read: some of it is kept by the hash of its text.
-        val traces = Traces.of(root, doc, plain)
-        rollback.addLast { target.deleteIfExists() }
+        val traces = Traces.of(root, doc, plain, sentTexts)
+        val held = root.resolve(ENCRYPT_STAGING).resolve(plan.id).resolve(id)
+        var oldNotesText: Pair<Path, String>? = null
+        var aside = false
+        // One step back, in this order: the plain file first. Should it not come back, the step
+        // stops there and the document stays encrypted and whole; nothing of it is deleted.
+        rollback.addLast {
+            if (aside) held.moveTo(source)
+            oldNotesText?.let { (file, text) -> file.writeText(text) }
+            notes.deleteIfExists()
+            target.deleteIfExists()
+            emptied(held)
+        }
         AgeFile.encrypt(source, target, settings.recipient)
 
         val name = after.fileName
@@ -1788,25 +1898,30 @@ class PlanEngine(
             } else {
                 FrontmatterWriter.write(OcrText.remove(oldText), data).replace("![[${doc.fileName}]]", "![[$name]]")
             }
-        writeText(notes, text, rollback)
+        notes.writeText(text)
         if (oldNotes != null && oldText != null) {
             Files.delete(oldNotes)
-            rollback.addLast { oldNotes.writeText(oldText) }
+            oldNotesText = oldNotes to oldText
         }
-        val held = root.resolve(ENCRYPT_STAGING).resolve(plan.id).resolve(id)
         held.parent.createDirectories()
         source.moveTo(held)
-        rollback.addLast { held.moveTo(source) }
+        aside = true
         afterApply += {
             held.deleteIfExists()
-            // The plan's folder, then chiro's working folder itself, once nothing waits in them.
-            generateSequence(held.parent) { it.parent }
-                .take(2)
-                .takeWhile { it.listDirectoryEntries().isEmpty() }
-                .forEach { Files.delete(it) }
+            emptied(held)
             traces.remove()
         }
         return after.copy(meta = NotesMeta(data))
+    }
+
+    /** Removes the plan's folder that held [held], then chiro's working folder itself, once nothing waits in them. */
+    private fun emptied(held: Path) {
+        runCatching {
+            generateSequence(held.parent) { it.parent }
+                .take(2)
+                .takeWhile { it.isDirectory() && it.listDirectoryEntries().isEmpty() }
+                .forEach { Files.delete(it) }
+        }
     }
 
     /**
@@ -1850,29 +1965,45 @@ class PlanEngine(
         val fm = Frontmatter.parse(oldText)
         val data = LinkedHashMap(fm?.data ?: emptyMap())
         NotesMeta.ENCRYPTION_KEYS.forEach { data.remove(it) }
-        if (after.kind == Document.Kind.MARKDOWN) {
+        val markdown = after.kind == Document.Kind.MARKDOWN
+        val cipher = root.resolve(doc.path)
+        val gone = staged.resolveSibling("$id${Document.AGE}")
+        var notesGone = false
+        var aside = false
+        var placed = false
+        // One step back, in this order: the encrypted file first. Should it not come back, the
+        // step stops there and the document stays decrypted and whole; nothing of it is deleted.
+        rollback.addLast {
+            if (aside) gone.moveTo(cipher)
+            if (notesGone) oldNotes.writeText(oldText)
+            if (markdown) {
+                target.deleteIfExists()
+            } else {
+                notes.deleteIfExists()
+                if (placed) target.moveTo(staged)
+            }
+        }
+        if (markdown) {
             data.remove("file")
             data.remove("sha256")
             val plain = staged.readText()
             val body = Frontmatter.parse(plain)?.body ?: plain
             val own = notesSection(fm?.body ?: "").trim()
             val added = if (own.isEmpty()) "" else (if (body.endsWith("\n")) "" else "\n") + "\n## Notes\n$own\n"
-            writeText(target, FrontmatterWriter.write("", data) + body + added, rollback)
+            target.writeText(FrontmatterWriter.write("", data) + body + added)
         } else {
             staged.moveTo(target)
-            rollback.addLast { target.moveTo(staged) }
+            placed = true
             data["file"] = after.fileName
             data["sha256"] = expected
             val text = FrontmatterWriter.write(oldText, data).replace("![[${doc.fileName}]]", "![[${after.fileName}]]")
-            writeText(notes, text, rollback)
+            notes.writeText(text)
         }
         Files.delete(oldNotes)
-        rollback.addLast { oldNotes.writeText(oldText) }
+        notesGone = true
         // The encrypted file waits beside the staged one until the plan is through.
-        val cipher = root.resolve(doc.path)
-        val gone = staged.resolveSibling("$id${Document.AGE}")
         cipher.moveTo(gone)
-        rollback.addLast { gone.moveTo(cipher) }
+        aside = true
         afterApply += {
             gone.deleteIfExists()
             staged.deleteIfExists()

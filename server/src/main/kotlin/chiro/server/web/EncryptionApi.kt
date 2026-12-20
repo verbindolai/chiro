@@ -72,7 +72,10 @@ data class WrapView(
 @Serializable
 data class EncryptionView(
     val enabled: Boolean,
-    /** Why `encryption.yaml` cannot be read, when it is there and broken. */
+    /**
+     * Why chiro encrypts nothing though encryption is on: `encryption.yaml` is gone, cannot be
+     * read, or names another key than the one chiro noted when it was turned on.
+     */
     val problem: String? = null,
     val recipient: String? = null,
     val created: String? = null,
@@ -85,8 +88,10 @@ data class EncryptionView(
     val tier: TierName,
     /** Filed documents in the last tier. */
     val inTier: Int,
-    /** Those of them that are not encrypted. */
+    /** What is of the last tier and not encrypted: those of them, and [plainInTrash]. */
     val plain: Int,
+    /** In the trash and not encrypted: trashed from the last tier, or an earlier file of a document there. */
+    val plainInTrash: Int = 0,
     /** Encrypted documents that only the encryption keeps in the last tier. */
     val outside: Int,
     /** Every encrypted document, the inbox and the trash included. */
@@ -210,6 +215,15 @@ internal fun Route.encryptionRoutes(context: OwnerContext) {
         }
         val snapshot = context.snapshot()
         if (Encryption.path(snapshot) != null) throw ApiException(HttpStatusCode.Conflict, ON_ALREADY)
+        // A second key beside documents encrypted to a first would leave those to the recovery key alone.
+        val left = snapshot.documents.count { it.encrypted }
+        if (left > 0) {
+            throw ApiException(
+                HttpStatusCode.Conflict,
+                "$left document(s) are encrypted to an earlier key, and encryption.yaml is gone. Bring the file back " +
+                    "from a backup, or decrypt them with the recovery key first.",
+            )
+        }
         val (ceremony, options) = context.webAuthn.confirmOptions(rp, call.owner.device, WebAuthn.Purpose.ENCRYPTION_ON)
         val probe = ByteArray(32).also { RANDOM.nextBytes(it) }
         val id = context.encryptionSetups.start(recipient, probe, ceremony, call.owner.device)
@@ -314,10 +328,12 @@ internal fun Route.encryptionRoutes(context: OwnerContext) {
         val kind = call.receive<SealPlanRequest>().kind
         val snapshot = context.snapshot()
         val sealed = Sealed.of(snapshot, context.policies(snapshot))
+        val state = context.vault.encryptionState(snapshot)
         val ops =
             when (kind) {
                 "settle" ->
-                    (if (Encryption.of(snapshot) != null) sealed.plain else emptyList())
+                    // While chiro refuses to encrypt, the plan is refused with the reason.
+                    (if (state.settings != null || state.refused != null) sealed.plain else emptyList())
                         .sortedBy { it.path }
                         .map { Encrypt(it.meta.id!!) } +
                         sealed.outside.sortedBy { it.path }.map { Decrypt(it.meta.id!!) }
@@ -376,18 +392,8 @@ private fun view(
     val policies = context.policies(snapshot)
     val sealed = Sealed.of(snapshot, policies)
     val file = Encryption.path(snapshot)
-    val read =
-        file?.let {
-            runCatching {
-                Encryption.parse(
-                    snapshot.root
-                        .resolve(it)
-                        .toFile()
-                        .readText(),
-                )
-            }
-        }
-    val settings = read?.getOrNull()
+    val state = context.vault.encryptionState(snapshot)
+    val settings = state.settings
     val rp = context.relyingParty(call) as? RelyingParty.Ready
     val mine = context.passkeys.all()
     val current =
@@ -398,7 +404,7 @@ private fun view(
     val last = policies.tiers.last()
     return EncryptionView(
         enabled = file != null,
-        problem = read?.exceptionOrNull()?.message?.let(::sentence),
+        problem = state.refused?.let(::sentence),
         recipient = settings?.recipient,
         created = settings?.created,
         prfSalt = settings?.prfSalt,
@@ -427,6 +433,7 @@ private fun view(
         tier = TierName(last.id, last.name),
         inTier = sealed.last.size,
         plain = sealed.plain.size,
+        plainInTrash = sealed.trashed.size,
         outside = sealed.outside.size,
         encrypted = sealed.encrypted.size,
     )
@@ -476,11 +483,17 @@ private fun change(
     urgent: Boolean,
     edit: (text: String?, snapshot: VaultSnapshot) -> Encryption?,
 ) {
-    context.vault.changeSystemFile(Encryption.FILE) { text, snapshot ->
+    context.vault.changeEncryption { text, snapshot ->
         val folder =
             snapshot.systemFiles.firstOrNull { it.endsWith("/policies.yaml") }?.substringBeforeLast('/')
                 ?: throw ApiException(HttpStatusCode.Conflict, OwnerContext.NO_POLICIES)
         val settings = edit(text, snapshot)
+        // A file that is not the one chiro turned on is not written on: who can unlock is decided
+        // on the owner's file, and the owner sees first what happened to it.
+        val refused = context.vault.encryptionState(snapshot).refused
+        if (refused != null && text != null && settings != null) {
+            throw ApiException(HttpStatusCode.Conflict, sentence(refused))
+        }
         val event =
             JournalEvent(
                 type = JournalEvent.ENCRYPTION_CHANGED,
@@ -511,6 +524,44 @@ private fun change(
             "and check the Encryption page.",
         urgent = urgent,
     )
+}
+
+/**
+ * After the owner changed tiers in the app (a folder's settings, the policies): the plan that
+ * encrypts what the change took into the last tier, waiting for them like any plan, and a
+ * sentence about it for the answer. Null when encryption is off or nothing there is plain. The
+ * change itself is saved either way; `chiro doctor` names what stays plain.
+ */
+internal fun encryptAfterTierChange(context: OwnerContext): String? {
+    val waiting =
+        runCatching {
+            context.vault.sync()
+            val snapshot = context.snapshot()
+            if (context.vault.encryptionState(snapshot).settings == null) return null
+            val sealed = Sealed.of(snapshot, context.policies(snapshot))
+            val plain = sealed.plain.sortedBy { it.path }
+            if (plain.isEmpty()) return null
+            val tier =
+                context
+                    .policies(snapshot)
+                    .tiers
+                    .last()
+                    .name
+            val count = if (plain.size == 1) "1 document of $tier is" else "${plain.size} documents of $tier are"
+            runCatching { context.vault.propose(plain.map { Encrypt(it.meta.id!!) }, by = "user") }
+                .fold(
+                    { "$count not encrypted: a plan that encrypts them waits for you under Plans." },
+                    {
+                        "$count not encrypted, and chiro could not plan it: ${sentence(
+                            it.message ?: "see Encryption.",
+                        )}"
+                    },
+                )
+        }
+    return waiting.getOrElse {
+        log.warn("After a tier change: could not look for documents to encrypt: {}", it.message)
+        null
+    }
 }
 
 /** The relying party, or a 409 that says why passkeys do not work here. */

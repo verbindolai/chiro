@@ -494,8 +494,10 @@ class EncryptionTest {
         turnOn()
 
         fun check(): Doctor.Result = scan().let { Doctor(vault, it, Policies.of(it)).check() }
-        val waiting = check().notices.filter { it.code == Problem.Code.NOT_ENCRYPTED }
+        // A problem, not a notice: it is what encryption was turned on against, and the daily check pushes it.
+        val waiting = check().problems.filter { it.code == Problem.Code.NOT_ENCRYPTED }
         assertTrue(waiting.isNotEmpty())
+        assertTrue(check().notices.none { it.code == Problem.Code.NOT_ENCRYPTED })
         assertTrue(
             check().problems.none {
                 it.code == Problem.Code.ENCRYPTION_KEY ||
@@ -505,7 +507,7 @@ class EncryptionTest {
 
         val id = id(letter)
         apply(Encrypt(id))
-        assertEquals(waiting.size - 1, check().notices.count { it.code == Problem.Code.NOT_ENCRYPTED })
+        assertEquals(waiting.size - 1, check().problems.count { it.code == Problem.Code.NOT_ENCRYPTED })
 
         // The file replaced by something that is no age file.
         val file = vault.resolve(doc(id).path)
@@ -519,7 +521,10 @@ class EncryptionTest {
         val yaml = settings.readText()
         settings.deleteExisting()
         assertTrue(check().problems.any { it.code == Problem.Code.ENCRYPTION_KEY })
-        assertTrue(check().notices.none { it.code == Problem.Code.NOT_ENCRYPTED }, "off: nothing waits to be encrypted")
+        assertTrue(
+            check().problems.none { it.code == Problem.Code.NOT_ENCRYPTED },
+            "off: nothing waits to be encrypted",
+        )
         settings.writeText(yaml.replace("recipient:", "recipient_:"))
         assertTrue(check().problems.any { it.code == Problem.Code.ENCRYPTION_KEY })
         assertNull(Encryption.of(scan()), "unreadable settings encrypt nothing")

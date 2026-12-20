@@ -82,15 +82,17 @@ class Capture(
             snapshot.hashes.entries
                 .firstOrNull { it.value == hash }
                 ?.key
-        (
-            known?.let { path ->
-                snapshot.documents.firstOrNull { it.path == path }
-            } ?: snapshot.holding(hash)
-        )?.let { there ->
+        val there = known?.let { path -> snapshot.documents.firstOrNull { it.path == path } } ?: snapshot.holding(hash)
+        // Only the owner hears which document it is: to a client or an upload link, the title of a
+        // document above its tier would be an answer to "does the archive hold this file, and as what?".
+        if ((there != null || known != null) && !(by == "user" && origin == null)) {
+            throw Refused(Reason.DUPLICATE, "chiro has this file already.")
+        }
+        there?.let {
             throw Refused(
                 Reason.DUPLICATE,
-                "chiro has this file already: ${there.meta.title ?: there.plainName}" +
-                    if (there.location.zone == Location.Zone.INBOX) ", in the inbox." else ".",
+                "chiro has this file already: ${it.meta.title ?: it.plainName}" +
+                    if (it.location.zone == Location.Zone.INBOX) ", in the inbox." else ".",
             )
         }
         if (known != null) {
