@@ -6,7 +6,9 @@ import chiro.core.plan.AcceptEdit
 import chiro.core.plan.Adopt
 import chiro.core.plan.CreateFolder
 import chiro.core.plan.CreateNote
+import chiro.core.plan.Decrypt
 import chiro.core.plan.EditNote
+import chiro.core.plan.Encrypt
 import chiro.core.plan.ExpiredPlan
 import chiro.core.plan.ImportFile
 import chiro.core.plan.Move
@@ -71,6 +73,8 @@ data class OpView(
     val noteAfter: String? = null,
     /** Trash, or a tier that gets looser: shown in red. */
     val danger: Boolean = false,
+    /** For `decrypt`: the browser handed the decrypted file over already. */
+    val staged: Boolean = false,
 )
 
 @Serializable
@@ -88,6 +92,11 @@ data class PlanView(
     val flagsInjection: Boolean = false,
     /** Why the injection classifier flags them, where chiro kept it. */
     val why: List<InjectionWhy> = emptyList(),
+    /**
+     * It decrypts documents chiro has no key for: the browser decrypts them with the owner's
+     * passkey or recovery key and hands them over before it applies the plan.
+     */
+    val needsKey: Boolean = false,
 )
 
 /** Why the injection classifier flagged a document, for the owner only. */
@@ -235,6 +244,11 @@ internal fun Route.planRoutes(context: OwnerContext) {
         for (plan in mine) {
             // An earlier plan of these did all this one would do, and dropped it.
             if (plan.id in dropped) continue
+            // A plan that decrypts needs the key, which only the browser has: applied on its own.
+            if (plan.ops.any { it is Decrypt && !context.vault.decryptedStaged(plan.id, it.doc) }) {
+                failed += "${plan.id.takeLast(6)}: it decrypts a document; open it and choose Unlock and apply"
+                continue
+            }
             try {
                 dropped +=
                     context.vault
@@ -673,7 +687,13 @@ internal fun planView(
                 changes = changes,
                 noteBefore = noteBefore,
                 noteAfter = noteAfter,
-                danger = op is Trash || op is RemoveFolder || looser || (op is RenameFolder && plan.risks.isNotEmpty()),
+                danger =
+                    op is Trash ||
+                        op is RemoveFolder ||
+                        op is Decrypt ||
+                        looser ||
+                        (op is RenameFolder && plan.risks.isNotEmpty()),
+                staged = op is Decrypt && context.vault.decryptedStaged(plan.id, op.doc),
             )
         }
     val targets = plan.ops.mapNotNull { it.target }.distinct()
@@ -718,6 +738,7 @@ internal fun planView(
                 injectionWhy(context, id, docs[id]?.let { it.meta.title ?: it.fileName })
             },
         ops = ops,
+        needsKey = ops.any { it.op == "decrypt" && !it.staged },
     )
 }
 
@@ -779,6 +800,8 @@ private fun name(op: Op): String =
         is RemoveFolder -> "remove_folder"
         is RestoreFolder -> "restore_folder"
         is RenameFolder -> if (op.renumber) "renumber_folder" else "rename_folder"
+        is Encrypt -> "encrypt"
+        is Decrypt -> "decrypt"
         else -> op::class.simpleName ?: "op"
     }
 
@@ -813,6 +836,8 @@ private fun describe(
             }
         is Ocr -> "OCR $title"
         is Unocr -> "undo the OCR of $title"
+        is Encrypt -> "encrypt $title"
+        is Decrypt -> "decrypt $title"
         else -> "${name(op).replace('_', ' ')} $title"
     }
 }

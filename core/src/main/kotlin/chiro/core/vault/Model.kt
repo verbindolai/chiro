@@ -313,7 +313,8 @@ data class Document(
         const val AGE = ".age"
 
         /** [name] without the `.age` of an encrypted file. */
-        fun plainName(name: String): String = if (name.endsWith(AGE, ignoreCase = true)) name.dropLast(AGE.length) else name
+        fun plainName(name: String): String =
+            if (name.endsWith(AGE, ignoreCase = true)) name.dropLast(AGE.length) else name
     }
 }
 

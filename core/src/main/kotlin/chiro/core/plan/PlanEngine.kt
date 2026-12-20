@@ -1747,7 +1747,11 @@ class PlanEngine(
         val source = root.resolve(doc.path)
         val target = root.resolve(after.path)
         val notes = root.resolve(after.notesPath!!)
-        if (target.exists() || notes.exists()) throw PlanRejected(listOf("${after.fileName} exists already; plan again"))
+        if (target.exists() ||
+            notes.exists()
+        ) {
+            throw PlanRejected(listOf("${after.fileName} exists already; plan again"))
+        }
         val plain = VaultScanner.sha256(source)
         // Found while the file can still be read: some of it is kept by the hash of its text.
         val traces = Traces.of(root, doc, plain)
@@ -1755,7 +1759,14 @@ class PlanEngine(
         AgeFile.encrypt(source, target, settings.recipient)
 
         val name = after.fileName
-        val oldNotes = if (doc.kind == Document.Kind.FILE) root.resolve(doc.notesPath ?: error("${doc.path} has no notes file")) else null
+        val oldNotes =
+            if (doc.kind ==
+                Document.Kind.FILE
+            ) {
+                root.resolve(doc.notesPath ?: error("${doc.path} has no notes file"))
+            } else {
+                null
+            }
         val oldText = oldNotes?.readText()
         val data = LinkedHashMap(Frontmatter.parse(oldText ?: source.readText())?.data ?: emptyMap())
         data["file"] = name
@@ -1780,7 +1791,11 @@ class PlanEngine(
         rollback.addLast { held.moveTo(source) }
         afterApply += {
             held.deleteIfExists()
-            if (held.parent.listDirectoryEntries().isEmpty()) Files.delete(held.parent)
+            // The plan's folder, then chiro's working folder itself, once nothing waits in them.
+            generateSequence(held.parent) { it.parent }
+                .take(2)
+                .takeWhile { it.listDirectoryEntries().isEmpty() }
+                .forEach { Files.delete(it) }
             traces.remove()
         }
         return after.copy(meta = NotesMeta(data))
@@ -1801,7 +1816,11 @@ class PlanEngine(
         val id = doc.meta.id ?: error("${doc.path} has no id")
         val expected = doc.meta.plainSha256
         val staged = root.resolve(DECRYPT_STAGING).resolve(plan.id).resolve(id)
-        if (!doc.encrypted || expected == null) throw PlanRejected(listOf("${doc.fileName} is not a file chiro encrypted"))
+        if (!doc.encrypted ||
+            expected == null
+        ) {
+            throw PlanRejected(listOf("${doc.fileName} is not a file chiro encrypted"))
+        }
         if (!staged.isRegularFile() || VaultScanner.sha256(staged) != expected) {
             throw PlanRejected(
                 listOf(
@@ -1814,7 +1833,11 @@ class PlanEngine(
         val target = root.resolve(after.path)
         val oldNotes = root.resolve(doc.notesPath ?: error("${doc.path} has no notes file"))
         val notes = root.resolve(after.notesPath!!)
-        if (target.exists() || notes.exists()) throw PlanRejected(listOf("${after.fileName} exists already; plan again"))
+        if (target.exists() ||
+            notes.exists()
+        ) {
+            throw PlanRejected(listOf("${after.fileName} exists already; plan again"))
+        }
         val oldText = oldNotes.readText()
         val fm = Frontmatter.parse(oldText)
         val data = LinkedHashMap(fm?.data ?: emptyMap())

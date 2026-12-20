@@ -28,6 +28,42 @@ function descriptors(list: unknown): PublicKeyCredentialDescriptor[] {
   }))
 }
 
+/**
+ * What a passkey's extensions answered, for the server: without `prf`. What the PRF extension
+ * gives unlocks the vault's key and stays in this browser.
+ */
+function forServer(results: AuthenticationExtensionsClientOutputs): Json {
+  const rest: Json = { ...(results as Json) }
+  delete rest.prf
+  return rest
+}
+
+function assertion(credential: PublicKeyCredential): Json {
+  const response = credential.response as AuthenticatorAssertionResponse
+  return {
+    id: credential.id,
+    rawId: toB64url(credential.rawId),
+    type: credential.type,
+    response: {
+      clientDataJSON: toB64url(response.clientDataJSON),
+      authenticatorData: toB64url(response.authenticatorData),
+      signature: toB64url(response.signature),
+      userHandle: toB64url(response.userHandle),
+    },
+    clientExtensionResults: forServer(credential.getClientExtensionResults()),
+    authenticatorAttachment: credential.authenticatorAttachment ?? null,
+  }
+}
+
+/** The 32 bytes the PRF extension gave for the salt, or null when the passkey or the browser has no PRF. */
+function prfSecret(credential: PublicKeyCredential): ArrayBuffer | null {
+  const first = credential.getClientExtensionResults().prf?.results?.first
+  if (!first) return null
+  if (first instanceof ArrayBuffer) return first
+  const view = first as ArrayBufferView
+  return view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength) as ArrayBuffer
+}
+
 /** Whether this browser can use passkeys here at all. */
 export function passkeysAvailable(): string | null {
   if (!window.isSecureContext) return 'This page is not on https: passkeys need chiro’s https address.'
@@ -56,7 +92,7 @@ export async function createPasskey(options: Json): Promise<Json> {
       attestationObject: toB64url(response.attestationObject),
       transports: typeof response.getTransports === 'function' ? response.getTransports() : [],
     },
-    clientExtensionResults: credential.getClientExtensionResults(),
+    clientExtensionResults: forServer(credential.getClientExtensionResults()),
     authenticatorAttachment: credential.authenticatorAttachment ?? null,
   }
 }
@@ -70,20 +106,42 @@ export async function getPasskey(options: Json): Promise<Json> {
   } as PublicKeyCredentialRequestOptions
   const credential = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null
   if (!credential) throw new Error('No passkey was used.')
-  const response = credential.response as AuthenticatorAssertionResponse
-  return {
-    id: credential.id,
-    rawId: toB64url(credential.rawId),
-    type: credential.type,
-    response: {
-      clientDataJSON: toB64url(response.clientDataJSON),
-      authenticatorData: toB64url(response.authenticatorData),
-      signature: toB64url(response.signature),
-      userHandle: toB64url(response.userHandle),
-    },
-    clientExtensionResults: credential.getClientExtensionResults(),
-    authenticatorAttachment: credential.authenticatorAttachment ?? null,
+  return assertion(credential)
+}
+
+/**
+ * As [getPasskey], and in the same touch the passkey's secret for [salt] (the PRF extension): the
+ * assertion goes to the server, the secret does not.
+ */
+export async function getPasskeyWithSecret(options: Json, salt: Uint8Array<ArrayBuffer>): Promise<{ credential: Json; secret: ArrayBuffer | null }> {
+  const publicKey: PublicKeyCredentialRequestOptions = {
+    ...(options as object),
+    challenge: fromB64url(options.challenge as string),
+    allowCredentials: descriptors(options.allowCredentials),
+    extensions: { prf: { eval: { first: salt } } },
+  } as PublicKeyCredentialRequestOptions
+  const credential = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null
+  if (!credential) throw new Error('No passkey was used.')
+  return { credential: assertion(credential), secret: prfSecret(credential) }
+}
+
+/**
+ * A passkey's secret for [salt], asked by this browser alone: the server takes no part and learns
+ * nothing. [credentials] are the passkeys that may answer (their ids, base64url); the answer
+ * names the one that did.
+ */
+export async function passkeySecret(rpId: string, credentials: string[], salt: Uint8Array<ArrayBuffer>): Promise<{ credential: string; secret: ArrayBuffer | null }> {
+  const publicKey: PublicKeyCredentialRequestOptions = {
+    challenge: crypto.getRandomValues(new Uint8Array(32)),
+    rpId,
+    allowCredentials: credentials.map((id) => ({ type: 'public-key', id: fromB64url(id) })),
+    userVerification: 'required',
+    timeout: 120_000,
+    extensions: { prf: { eval: { first: salt } } },
   }
+  const credential = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null
+  if (!credential) throw new Error('No passkey was used.')
+  return { credential: credential.id, secret: prfSecret(credential) }
 }
 
 /** A cancelled or timed-out prompt says so plainly. */

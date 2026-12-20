@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { message } from './api.ts'
 import { Flight } from './flight.ts'
 
@@ -82,4 +82,22 @@ export function useFlight(): [boolean, (fn: () => Promise<void>) => Promise<bool
   const [busy, setBusy] = useState(false)
   const [flight] = useState(() => new Flight(setBusy))
   return [busy, (fn) => flight.run(fn)]
+}
+
+/**
+ * Gives the element of [ref] an address for [content] held in memory (an <img>'s `src`, a link's
+ * `href`), for as long as the element shows it: the address is given up when it goes.
+ */
+export function useBlobLink(ref: RefObject<HTMLImageElement | HTMLAnchorElement | null>, content: BlobPart, type: string) {
+  useEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const url = URL.createObjectURL(new Blob([content], { type }))
+    const attribute = element instanceof HTMLImageElement ? 'src' : 'href'
+    element.setAttribute(attribute, url)
+    return () => {
+      element.removeAttribute(attribute)
+      URL.revokeObjectURL(url)
+    }
+  }, [ref, content, type])
 }

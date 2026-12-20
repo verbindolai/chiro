@@ -84,7 +84,8 @@ data class Encryption(
             require(SALT.matches(salt)) { "$FILE: prf_salt is not 32 bytes in base64url" }
             val passkeys =
                 (root["passkeys"] as? List<*> ?: emptyList<Any?>()).map { entry ->
-                    val map = entry as? Map<String, Any?> ?: throw IllegalArgumentException("$FILE: a passkey is no map")
+                    val map =
+                        entry as? Map<String, Any?> ?: throw IllegalArgumentException("$FILE: a passkey is no map")
 
                     fun text(key: String) =
                         map[key]?.toString()?.takeIf { it.isNotEmpty() }

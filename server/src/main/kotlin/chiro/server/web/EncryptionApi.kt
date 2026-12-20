@@ -1,0 +1,503 @@
+package chiro.server.web
+
+import chiro.core.encryption.AgeFile
+import chiro.core.encryption.Encryption
+import chiro.core.encryption.PasskeyWrap
+import chiro.core.encryption.Sealed
+import chiro.core.journal.AuditRecord
+import chiro.core.journal.JournalEvent
+import chiro.core.knownsecrets.Age
+import chiro.core.owner.Passkey
+import chiro.core.plan.Decrypt
+import chiro.core.plan.Encrypt
+import chiro.core.util.Ulid
+import chiro.core.vault.VaultSnapshot
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.request.receive
+import io.ktor.server.request.receiveChannel
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import io.ktor.utils.io.jvm.javaio.toInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import org.slf4j.LoggerFactory
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.Base64
+
+private val log = LoggerFactory.getLogger("chiro.encryption")
+
+@Serializable
+data class TierName(
+    val id: String,
+    val name: String,
+)
+
+/** One of this server's passkeys, for the Encryption page: whether it can unlock the vault's key. */
+@Serializable
+data class UnlockPasskey(
+    /** The credential id, base64url: what the browser asks the passkey by. */
+    val credential: String,
+    val name: String,
+    /** Whether `encryption.yaml` holds the key wrapped for it, for this host. */
+    val unlocks: Boolean,
+    /** The passkey this browser signed in with. */
+    val current: Boolean,
+)
+
+/** A wrapped key as `encryption.yaml` has it. Nothing in it is secret: only its passkey opens it. */
+@Serializable
+data class WrapView(
+    val credential: String,
+    val name: String,
+    val rp: String,
+    val added: String,
+    val nonce: String,
+    val wrapped: String,
+    /** Whether it belongs to a passkey of this server at this address, so it can unlock here. */
+    val here: Boolean,
+)
+
+@Serializable
+data class EncryptionView(
+    val enabled: Boolean,
+    /** Why `encryption.yaml` cannot be read, when it is there and broken. */
+    val problem: String? = null,
+    val recipient: String? = null,
+    val created: String? = null,
+    val prfSalt: String? = null,
+    /** The host passkeys belong to here; null where passkeys do not work (no https address). */
+    val rpId: String? = null,
+    val wraps: List<WrapView> = emptyList(),
+    val passkeys: List<UnlockPasskey> = emptyList(),
+    /** The last tier: the one that is encrypted. */
+    val tier: TierName,
+    /** Filed documents in the last tier. */
+    val inTier: Int,
+    /** Those of them that are not encrypted. */
+    val plain: Int,
+    /** Encrypted documents that only the encryption keeps in the last tier. */
+    val outside: Int,
+    /** Every encrypted document, the inbox and the trash included. */
+    val encrypted: Int,
+)
+
+@Serializable
+data class SetupStart(
+    /** The public key (`age1…`) of the key the browser made. */
+    val recipient: String,
+)
+
+@Serializable
+data class SetupOptions(
+    val setup: String,
+    /** Options for `navigator.credentials.get()`: the touch that turns encryption on. */
+    val publicKey: JsonObject,
+    /** A random value encrypted to the public key, base64url: the browser proves its key opens it. */
+    val probe: String,
+)
+
+@Serializable
+data class WrapRequest(
+    /** The passkey the key is wrapped for; at setup, the one that confirmed. */
+    val credential: String? = null,
+    val nonce: String,
+    val wrapped: String,
+)
+
+@Serializable
+data class SetupFinish(
+    val credential: JsonObject,
+    /** The decrypted probe, base64url. */
+    val probe: String,
+    val prfSalt: String,
+    val wrap: WrapRequest? = null,
+)
+
+@Serializable
+data class SealPlanRequest(
+    /** `settle`: encrypt what the last tier holds plain, decrypt what left it. `decrypt`: every encrypted document. */
+    val kind: String,
+)
+
+/**
+ * The turn-ons that wait for their passkey: the public key the browser sent, the value chiro
+ * encrypted to it, and the WebAuthn ceremony, for ten minutes and for the session that asked.
+ */
+class EncryptionSetups(
+    private val clock: Clock = Clock.systemUTC(),
+) {
+    class Pending(
+        val recipient: String,
+        val probe: ByteArray,
+        val ceremony: String,
+        val session: String,
+        val expires: Instant,
+    )
+
+    private val pending = LinkedHashMap<String, Pending>()
+
+    @Synchronized
+    fun start(
+        recipient: String,
+        probe: ByteArray,
+        ceremony: String,
+        session: String,
+    ): String {
+        val now = clock.instant()
+        pending.values.removeIf { !it.expires.isAfter(now) }
+        while (pending.size >= MAX) pending.remove(pending.keys.first())
+        val id = Ulid.next(now)
+        pending[id] = Pending(recipient, probe, ceremony, session, now.plus(TTL))
+        return id
+    }
+
+    /** The setup [id] of [session], once. */
+    @Synchronized
+    fun take(
+        id: String,
+        session: String,
+    ): Pending? = pending.remove(id)?.takeIf { it.session == session && it.expires.isAfter(clock.instant()) }
+
+    companion object {
+        private val TTL: Duration = Duration.ofMinutes(10)
+        private const val MAX = 20
+    }
+}
+
+/**
+ * Encryption of the last tier. The server only ever holds the public key: it
+ * encrypts, lists and counts, and takes the wraps and the decrypted files the owner's browser
+ * makes. The private key, the recovery key and what a passkey gives never come here.
+ */
+internal fun Route.encryptionRoutes(context: OwnerContext) {
+    get("/encryption") {
+        call.respond(view(context, call))
+    }
+    // Step one of turning it on: the browser made a key and shows its recovery key; chiro
+    // answers with the passkey touch it wants and a value only that key can open.
+    post("/encryption/setup") {
+        val rp = readyParty(context, call)
+        val recipient = call.receive<SetupStart>().recipient.trim()
+        if (!AgeFile.isRecipient(recipient)) {
+            throw ApiException(HttpStatusCode.BadRequest, "That is not an age public key (age1…).")
+        }
+        val snapshot = context.snapshot()
+        if (Encryption.path(snapshot) != null) throw ApiException(HttpStatusCode.Conflict, ON_ALREADY)
+        val (ceremony, options) = context.webAuthn.requestOptions(rp, WebAuthn.Kind.CONFIRM, call.owner.device)
+        val probe = ByteArray(32).also { RANDOM.nextBytes(it) }
+        val id = context.encryptionSetups.start(recipient, probe, ceremony, call.owner.device)
+        call.respond(SetupOptions(id, options, B64E.encodeToString(Age.encrypt(probe, recipient))))
+    }
+    // Step two: a passkey's touch, checked as a sign-in is, so that a stolen session alone turns
+    // nothing on; and the opened probe, so that no document is encrypted to a key that does not
+    // open it.
+    post("/encryption/setup/{id}") {
+        val rp = readyParty(context, call)
+        val answer = call.receive<SetupFinish>()
+        val pending =
+            context.encryptionSetups.take(call.parameters["id"].orEmpty(), call.owner.device)
+                ?: throw ApiException(HttpStatusCode.Conflict, "This step is old or was used. Start again.")
+        val passkey =
+            context.webAuthn.authenticate(
+                rp,
+                pending.ceremony,
+                answer.credential,
+                WebAuthn.Kind.CONFIRM,
+                call.owner.device,
+            )
+        val opened = runCatching { B64.decode(answer.probe) }.getOrNull()
+        if (opened == null || !MessageDigest.isEqual(opened, pending.probe)) {
+            throw ApiException(
+                HttpStatusCode.BadRequest,
+                "The key in this browser does not open what chiro encrypts to it. Nothing was turned on: start again.",
+            )
+        }
+        if (!SALT.matches(answer.prfSalt)) throw ApiException(HttpStatusCode.BadRequest, "The salt is not 32 bytes.")
+        val now = now()
+        val wrap = answer.wrap?.let { wrapOf(it, passkey, rp, now) }
+        val settings = Encryption(pending.recipient, now, answer.prfSalt, listOfNotNull(wrap))
+        change(context, call, "on", urgent = true) { text, _ ->
+            if (text != null) throw ApiException(HttpStatusCode.Conflict, ON_ALREADY)
+            settings
+        }
+        call.respond(view(context, call))
+    }
+    // The key, wrapped in the browser for one more of this server's passkeys.
+    post("/encryption/passkeys") {
+        val rp = readyParty(context, call)
+        val request = call.receive<WrapRequest>()
+        val passkey =
+            context.passkeys.all().firstOrNull { it.id == request.credential }
+                ?: throw ApiException(HttpStatusCode.NotFound, "This passkey is not one of this chiro's.")
+        val wrap = wrapOf(request, passkey, rp, now())
+        change(context, call, "passkey added ${passkey.name}", urgent = false) { text, _ ->
+            val settings = settings(text)
+            // A wrap is never replaced: a session alone cannot swap a passkey's key for one that opens nothing.
+            if (settings.passkeys.any { it.credential == wrap.credential && it.rp == wrap.rp }) {
+                throw ApiException(HttpStatusCode.Conflict, "“${passkey.name}” can unlock already.")
+            }
+            settings.copy(passkeys = settings.passkeys + wrap)
+        }
+        call.respond(view(context, call))
+    }
+    delete("/encryption/passkeys/{credential}") {
+        val credential = call.parameters["credential"].orEmpty()
+        var name = ""
+        change(context, call, { "passkey removed $name" }, urgent = true) { text, _ ->
+            val settings = settings(text)
+            val gone = settings.passkeys.filter { it.credential == credential }
+            if (gone.isEmpty()) throw ApiException(HttpStatusCode.NotFound, "This passkey cannot unlock already.")
+            name = gone.first().name
+            settings.copy(passkeys = settings.passkeys - gone.toSet())
+        }
+        call.respond(view(context, call))
+    }
+    // Off only once nothing is encrypted: the file holds the wraps, and without them only the
+    // recovery key would open what is left.
+    post("/encryption/off") {
+        change(context, call, "off", urgent = true) { text, snapshot ->
+            if (text == null) throw ApiException(HttpStatusCode.Conflict, "Encryption is off.")
+            val left = snapshot.documents.count { it.encrypted }
+            if (left > 0) {
+                throw ApiException(
+                    HttpStatusCode.Conflict,
+                    "$left document(s) are still encrypted, the trash included. Decrypt them first: with encryption " +
+                        "off no passkey could unlock them.",
+                )
+            }
+            null
+        }
+        call.respond(view(context, call))
+    }
+    // One plan that brings encryption and tiers in step, or that decrypts everything.
+    post("/encryption/plan") {
+        val kind = call.receive<SealPlanRequest>().kind
+        val snapshot = context.snapshot()
+        val sealed = Sealed.of(snapshot, context.policies(snapshot))
+        val ops =
+            when (kind) {
+                "settle" ->
+                    (if (Encryption.of(snapshot) != null) sealed.plain else emptyList())
+                        .sortedBy { it.path }
+                        .map { Encrypt(it.meta.id!!) } +
+                        sealed.outside.sortedBy { it.path }.map { Decrypt(it.meta.id!!) }
+                "decrypt" ->
+                    sealed.encrypted.filter { it.meta.id != null }.sortedBy { it.path }.map {
+                        Decrypt(
+                            it.meta.id!!,
+                        )
+                    }
+                else -> throw ApiException(HttpStatusCode.BadRequest, "There is no such plan.")
+            }
+        if (ops.isEmpty()) {
+            throw ApiException(HttpStatusCode.Conflict, "There is nothing to do: every document is as its tier asks.")
+        }
+        val plan = proposing { context.vault.propose(ops, by = "user") }
+        call.respond(planView(context, context.snapshot(), plan))
+    }
+    // The file the browser decrypted for a waiting plan's `decrypt`. chiro takes it only when
+    // its SHA-256 is the one it kept when it encrypted the document.
+    put("/plans/{id}/decrypted/{doc}") {
+        val id = call.parameters["id"].orEmpty()
+        val doc = call.parameters["doc"].orEmpty()
+        if (!OwnerContext.ID.matches(id) || !OwnerContext.ID.matches(doc)) {
+            throw ApiException(HttpStatusCode.NotFound, "This plan is gone: it was applied, rejected or it expired.")
+        }
+        try {
+            withContext(Dispatchers.IO) {
+                call.receiveChannel().toInputStream().use { context.vault.stageDecrypted(id, doc, it) }
+            }
+        } catch (e: IllegalArgumentException) {
+            throw ApiException(HttpStatusCode.Conflict, sentence(e.message ?: "chiro did not take the file."))
+        }
+        call.respond(Done())
+    }
+}
+
+/** Takes the wrap of a passkey that was removed out of `encryption.yaml`: it can no longer unlock. */
+internal fun forgetWrap(
+    context: OwnerContext,
+    call: ApplicationCall,
+    passkey: Passkey,
+) {
+    val snapshot = context.snapshot()
+    if (Encryption.of(snapshot)?.passkeys?.none { it.credential == passkey.id } != false) return
+    change(context, call, "passkey removed ${passkey.name}", urgent = false) { text, _ ->
+        val settings = settings(text)
+        settings.copy(passkeys = settings.passkeys.filterNot { it.credential == passkey.id })
+    }
+}
+
+private fun view(
+    context: OwnerContext,
+    call: ApplicationCall,
+): EncryptionView {
+    val snapshot = context.snapshot()
+    val policies = context.policies(snapshot)
+    val sealed = Sealed.of(snapshot, policies)
+    val file = Encryption.path(snapshot)
+    val read =
+        file?.let {
+            runCatching {
+                Encryption.parse(
+                    snapshot.root
+                        .resolve(it)
+                        .toFile()
+                        .readText(),
+                )
+            }
+        }
+    val settings = read?.getOrNull()
+    val rp = context.relyingParty(call) as? RelyingParty.Ready
+    val mine = context.passkeys.all()
+    val current =
+        context.passkeys
+            .sessions()
+            .firstOrNull { it.id == call.owner.device }
+            ?.passkey
+    val last = policies.tiers.last()
+    return EncryptionView(
+        enabled = file != null,
+        problem = read?.exceptionOrNull()?.message?.let(::sentence),
+        recipient = settings?.recipient,
+        created = settings?.created,
+        prfSalt = settings?.prfSalt,
+        rpId = rp?.id,
+        wraps =
+            settings?.passkeys.orEmpty().map { w ->
+                WrapView(
+                    w.credential,
+                    w.name,
+                    w.rp,
+                    w.added,
+                    w.nonce,
+                    w.wrapped,
+                    here = w.rp == rp?.id && mine.any { it.id == w.credential },
+                )
+            },
+        passkeys =
+            mine.map { p ->
+                UnlockPasskey(
+                    p.id,
+                    p.name,
+                    unlocks = settings?.passkeys.orEmpty().any { it.credential == p.id && it.rp == rp?.id },
+                    current = p.id == current,
+                )
+            },
+        tier = TierName(last.id, last.name),
+        inTier = sealed.last.size,
+        plain = sealed.plain.size,
+        outside = sealed.outside.size,
+        encrypted = sealed.encrypted.size,
+    )
+}
+
+private fun settings(text: String?): Encryption {
+    if (text == null) throw ApiException(HttpStatusCode.Conflict, "Encryption is off.")
+    return try {
+        Encryption.parse(text)
+    } catch (e: IllegalArgumentException) {
+        throw ApiException(HttpStatusCode.Conflict, sentence(e.message ?: "encryption.yaml cannot be read."))
+    }
+}
+
+private fun wrapOf(
+    request: WrapRequest,
+    passkey: Passkey,
+    rp: RelyingParty.Ready,
+    now: String,
+): PasskeyWrap {
+    if (!BYTES.matches(request.nonce) || !BYTES.matches(request.wrapped) || request.wrapped.length > MAX_WRAP) {
+        throw ApiException(HttpStatusCode.BadRequest, "That is not a wrapped key.")
+    }
+    return PasskeyWrap(passkey.id, passkey.name, rp.id, now, request.nonce, request.wrapped)
+}
+
+private fun change(
+    context: OwnerContext,
+    call: ApplicationCall,
+    what: String,
+    urgent: Boolean,
+    edit: (text: String?, snapshot: VaultSnapshot) -> Encryption?,
+) = change(context, call, { what }, urgent, edit)
+
+/**
+ * Writes `encryption.yaml` (or removes it, for null) under the vault lock, journals the change,
+ * puts it in the audit log and tells the owner's phone: every change to who can unlock is one the
+ * owner should hear of.
+ */
+private fun change(
+    context: OwnerContext,
+    call: ApplicationCall,
+    what: () -> String,
+    urgent: Boolean,
+    edit: (text: String?, snapshot: VaultSnapshot) -> Encryption?,
+) {
+    context.vault.changeSystemFile(Encryption.FILE) { text, snapshot ->
+        val folder =
+            snapshot.systemFiles.firstOrNull { it.endsWith("/policies.yaml") }?.substringBeforeLast('/')
+                ?: throw ApiException(HttpStatusCode.Conflict, OwnerContext.NO_POLICIES)
+        val settings = edit(text, snapshot)
+        val event =
+            JournalEvent(
+                type = JournalEvent.ENCRYPTION_CHANGED,
+                by = "user",
+                path = "$folder/${Encryption.FILE}",
+                change = what(),
+            )
+        settings?.yaml() to listOf(event)
+    }
+    // The snapshot the app answers from shows the file as it is now.
+    context.vault.sync()
+    val change = what()
+    log.info("Session {} ({}) changed encryption: {}", call.owner.device, call.owner.name, change)
+    runCatching {
+        context.vault.audit()?.append(
+            AuditRecord(
+                by = "user",
+                request = Ulid.next(),
+                tool = "encryption",
+                decision = change,
+                target = Encryption.FILE,
+            ),
+        )
+    }.onFailure { log.warn("The audit log was not written: {}", it.message) }
+    context.notifier?.notice(
+        "chiro: encryption $change",
+        "Encryption of the last tier: $change, in the web app. If you did not do this, sign out every browser " +
+            "and check the Encryption page.",
+        urgent = urgent,
+    )
+}
+
+/** The relying party, or a 409 that says why passkeys do not work here. */
+private fun readyParty(
+    context: OwnerContext,
+    call: ApplicationCall,
+): RelyingParty.Ready =
+    when (val rp = context.relyingParty(call)) {
+        is RelyingParty.Ready -> rp
+        is RelyingParty.Refused -> throw ApiException(HttpStatusCode.Conflict, rp.message)
+    }
+
+private fun now(): String = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString()
+
+private const val ON_ALREADY = "Encryption is on already."
+private const val MAX_WRAP = 512
+private val RANDOM = SecureRandom()
+private val B64 = Base64.getUrlDecoder()
+private val B64E = Base64.getUrlEncoder().withoutPadding()
+private val SALT = Regex("[A-Za-z0-9_-]{43}")
+private val BYTES = Regex("[A-Za-z0-9_-]{8,}")

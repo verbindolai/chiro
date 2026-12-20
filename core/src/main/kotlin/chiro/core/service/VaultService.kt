@@ -525,7 +525,13 @@ class VaultService(
         for (plan in plans) {
             // What the browser decrypted for it: taken by the plan, or not needed any more.
             if (plan.ops.any { it is Decrypt }) {
-                runCatching { cacheDir.resolve(DECRYPT).resolve(plan.id).toFile().deleteRecursively() }
+                runCatching {
+                    cacheDir
+                        .resolve(DECRYPT)
+                        .resolve(plan.id)
+                        .toFile()
+                        .deleteRecursively()
+                }
             }
             for (listener in deciders) {
                 runCatching { listener(plan) }
@@ -680,7 +686,14 @@ class VaultService(
     fun decryptedStaged(
         planId: String,
         docId: String,
-    ): Boolean = ID.matches(planId) && ID.matches(docId) && cacheDir.resolve(DECRYPT).resolve(planId).resolve(docId).exists()
+    ): Boolean =
+        ID.matches(planId) &&
+            ID.matches(docId) &&
+            cacheDir
+                .resolve(DECRYPT)
+                .resolve(planId)
+                .resolve(docId)
+                .exists()
 
     /** A new plan that reverses an applied one, for review like any other. */
     @Synchronized

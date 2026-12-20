@@ -71,6 +71,11 @@ function Waiting() {
     try {
       for (const [i, p] of order.entries()) {
         setProgress(`Applying ${i + 1} of ${order.length}…`)
+        // A plan that decrypts needs your key: applied on its own, with its Unlock and apply.
+        if (p.needsKey) {
+          failed.push(`${p.id.slice(-6)}: it decrypts a document; use its Unlock and apply`)
+          continue
+        }
         try {
           await api.post(`/api/plans/${p.id}/apply`)
         } catch (e) {

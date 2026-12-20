@@ -82,8 +82,11 @@ export function areaOf(path: string | null | undefined): number | null {
 }
 
 /** What kind of file a document is: the icon and the short name its tile shows. */
-export function fileKind(doc: Pick<DocSummary, 'fileName' | 'kind'>): { icon: IconName; ext: string } {
-  const ext = doc.fileName.includes('.') ? doc.fileName.split('.').pop()!.toLowerCase() : ''
+export function fileKind(doc: Pick<DocSummary, 'fileName' | 'kind' | 'encrypted'>): { icon: IconName; ext: string } {
+  // An encrypted file by the name it had: `letter.pdf.age` is a PDF with a lock.
+  const name = doc.encrypted ? doc.fileName.replace(/\.age$/i, '') : doc.fileName
+  const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : ''
+  if (doc.encrypted) return { icon: 'lock', ext }
   if (doc.kind === 'markdown' || ext === 'md' || ext === 'txt') return { icon: 'fileText', ext: ext || 'md' }
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'heif', 'tif', 'tiff', 'bmp'].includes(ext)) return { icon: 'image', ext }
   return { icon: 'file', ext }
@@ -92,8 +95,9 @@ export function fileKind(doc: Pick<DocSummary, 'fileName' | 'kind'>): { icon: Ic
 /** The files the server draws a picture of: a PDF's first page, or an image. */
 const DRAWN = /\.(pdf|png|jpe?g|gif|bmp|tiff?)$/i
 
-export function hasThumb(doc: Pick<DocSummary, 'id' | 'fileName'>): boolean {
-  return !!doc.id && DRAWN.test(doc.fileName)
+export function hasThumb(doc: Pick<DocSummary, 'id' | 'fileName' | 'encrypted'>): boolean {
+  // The server cannot draw what it cannot read.
+  return !!doc.id && !doc.encrypted && DRAWN.test(doc.fileName)
 }
 
 /** ⌘K on a Mac, Ctrl K elsewhere: the search palette's key, as its button shows it. */

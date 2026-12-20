@@ -45,6 +45,8 @@ export type DocSummary = {
   added?: string | null
   /** When a filed document was filed: its `filed`, else `added`. */
   filed?: string | null
+  /** chiro encrypted the file: the server cannot read it, this browser decrypts it. */
+  encrypted?: boolean
 }
 
 export type TierCount = { tier: string; name: string; documents: number }
@@ -313,6 +315,8 @@ export type OpView = {
   noteBefore?: string | null
   noteAfter?: string | null
   danger: boolean
+  /** For `decrypt`: this browser handed the decrypted file over already. */
+  staged?: boolean
 }
 
 export type PlanView = {
@@ -329,6 +333,39 @@ export type PlanView = {
   /** Why the classifier flags them, where chiro kept it. */
   why?: InjectionWhy[]
   ops: OpView[]
+  /** It decrypts documents: this browser decrypts them with the owner's key before it applies. */
+  needsKey?: boolean
+}
+
+/** A wrapped key as `encryption.yaml` has it: only its passkey opens it. */
+export type WrapView = {
+  credential: string
+  name: string
+  rp: string
+  added: string
+  nonce: string
+  wrapped: string
+  /** It belongs to a passkey of this server at this address. */
+  here: boolean
+}
+
+export type UnlockPasskey = { credential: string; name: string; unlocks: boolean; current: boolean }
+
+/** `/api/encryption`: encryption of the last tier. */
+export type EncryptionView = {
+  enabled: boolean
+  problem?: string | null
+  recipient?: string | null
+  created?: string | null
+  prfSalt?: string | null
+  rpId?: string | null
+  wraps: WrapView[]
+  passkeys: UnlockPasskey[]
+  tier: { id: string; name: string }
+  inTier: number
+  plain: number
+  outside: number
+  encrypted: number
 }
 
 export type AppliedPlan = {

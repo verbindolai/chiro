@@ -65,7 +65,13 @@ class Sealed(
             }
             val encrypted = snapshot.documents.filter { it.encrypted }
             if (file == null && encrypted.isNotEmpty()) {
-                val folder = snapshot.systemFiles.firstOrNull { it.endsWith("/policies.yaml") }?.substringBeforeLast('/')
+                val folder =
+                    snapshot.systemFiles
+                        .firstOrNull {
+                            it.endsWith(
+                                "/policies.yaml",
+                            )
+                        }?.substringBeforeLast('/')
                 found +=
                     Problem(
                         Problem.Code.ENCRYPTION_KEY,
@@ -77,7 +83,11 @@ class Sealed(
             for (document in encrypted) {
                 val notes = document.notesPath ?: document.path
                 when {
-                    document.kind != Document.Kind.FILE || !document.fileName.endsWith(Document.AGE, ignoreCase = true) ->
+                    document.kind != Document.Kind.FILE ||
+                        !document.fileName.endsWith(
+                            Document.AGE,
+                            ignoreCase = true,
+                        ) ->
                         found +=
                             Problem(
                                 Problem.Code.ENCRYPTED_FILE,

@@ -78,8 +78,15 @@ class Capture(
         if (!Files.isRegularFile(file) || Files.size(file) == 0L) throw Refused(Reason.EMPTY, "The file is empty.")
         val hash = VaultScanner.sha256(file)
         val snapshot = service.snapshot ?: service.sync().let { service.snapshot!! }
-        val known = snapshot.hashes.entries.firstOrNull { it.value == hash }?.key
-        (known?.let { path -> snapshot.documents.firstOrNull { it.path == path } } ?: snapshot.holding(hash))?.let { there ->
+        val known =
+            snapshot.hashes.entries
+                .firstOrNull { it.value == hash }
+                ?.key
+        (
+            known?.let { path ->
+                snapshot.documents.firstOrNull { it.path == path }
+            } ?: snapshot.holding(hash)
+        )?.let { there ->
             throw Refused(
                 Reason.DUPLICATE,
                 "chiro has this file already: ${there.meta.title ?: there.plainName}" +

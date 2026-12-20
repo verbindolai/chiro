@@ -46,7 +46,9 @@ data class VaultSnapshot(
      * comes in again is recognised either way.
      */
     fun holding(sha256: String): Document? =
-        hashes.entries.firstOrNull { it.value == sha256 }?.let { (path, _) -> documents.firstOrNull { it.path == path } }
+        hashes.entries.firstOrNull { it.value == sha256 }?.let { (path, _) ->
+            documents.firstOrNull { it.path == path }
+        }
             ?: documents.firstOrNull { it.encrypted && it.meta.plainSha256 == sha256 }
 
     /** The SHA-256 of every content the vault holds: [hashes], and what encrypted documents were before. */

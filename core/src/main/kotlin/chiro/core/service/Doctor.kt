@@ -1,8 +1,8 @@
 package chiro.core.service
 
+import chiro.core.encryption.Sealed
 import chiro.core.plan.NameFolderNote
 import chiro.core.plan.Op
-import chiro.core.encryption.Sealed
 import chiro.core.policy.Policies
 import chiro.core.policy.TierResolver
 import chiro.core.text.PdfFlags

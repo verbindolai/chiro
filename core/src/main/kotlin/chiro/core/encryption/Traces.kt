@@ -44,7 +44,8 @@ class Traces private constructor(
             ) {
                 val folder = cache.resolve(dir)
                 if (!folder.isDirectory()) return
-                files += runCatching { folder.listDirectoryEntries() }.getOrDefault(emptyList()).filter { keep(it.name) }
+                files +=
+                    runCatching { folder.listDirectoryEntries() }.getOrDefault(emptyList()).filter { keep(it.name) }
             }
             // The PDF's text and the pictures of its pages, by the file's hash.
             named("text") { it.startsWith("$sha256-") }

@@ -240,6 +240,8 @@ internal fun Route.sessionRoutes(context: OwnerContext) {
             throw ApiException(HttpStatusCode.Conflict, "This is your last passkey. Enroll another first.")
         }
         context.passkeys.remove(target.id)
+        // It can no longer unlock the vault's key either.
+        forgetWrap(context, call, target)
         log.info(
             "Session {} ({}) removed passkey \"{}\" and its sessions",
             call.owner.device,

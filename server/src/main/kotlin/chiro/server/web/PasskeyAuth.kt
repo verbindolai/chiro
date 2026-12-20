@@ -182,13 +182,14 @@ class WebAuthn(
     private val passkeys: Passkeys,
     private val clock: Clock = Clock.systemUTC(),
 ) {
-    enum class Kind { ENROLL, REGISTER, LOGIN }
+    /** [CONFIRM]: a signed-in owner's touch for one step that a session alone may not take. */
+    enum class Kind { ENROLL, REGISTER, LOGIN, CONFIRM }
 
     private class Pending(
         val challenge: ByteArray,
         val kind: Kind,
         val expires: Instant,
-        /** For ENROLL: the code; for REGISTER: the session that asked. */
+        /** For ENROLL: the code; for REGISTER and CONFIRM: the session that asked. */
         val bound: String,
     )
 
@@ -234,6 +235,9 @@ class WebAuthn(
                     put("requireResidentKey", true)
                     put("userVerification", "required")
                 }
+                // A passkey made with PRF can give the secret that unlocks the vault's key, when
+                // the last tier is encrypted. What it gives stays in the browser.
+                putJsonObject("extensions") { putJsonObject("prf") {} }
                 putJsonArray("excludeCredentials") {
                     passkeys.all().forEach { p ->
                         add(
@@ -250,8 +254,12 @@ class WebAuthn(
 
     /** Options for `navigator.credentials.get()`: this instance's passkeys only. */
     @Synchronized
-    fun requestOptions(rp: RelyingParty.Ready): Pair<String, JsonObject> {
-        val (id, challenge) = remember(Kind.LOGIN, "")
+    fun requestOptions(
+        rp: RelyingParty.Ready,
+        kind: Kind = Kind.LOGIN,
+        bound: String = "",
+    ): Pair<String, JsonObject> {
+        val (id, challenge) = remember(kind, bound)
         val options =
             buildJsonObject {
                 put("challenge", B64E.encodeToString(challenge))
@@ -330,13 +338,18 @@ class WebAuthn(
         return passkey
     }
 
-    /** Checks an assertion from `get()` against the stored passkey; the passkey that signed in. */
+    /**
+     * Checks an assertion from `get()` against the stored passkey; the passkey that signed in, or,
+     * for [Kind.CONFIRM], that confirmed a step of the session [bound].
+     */
     fun authenticate(
         rp: RelyingParty.Ready,
         ceremony: String,
         credential: JsonObject,
+        kind: Kind = Kind.LOGIN,
+        bound: String = "",
     ): Passkey {
-        val p = take(ceremony, Kind.LOGIN, "")
+        val p = take(ceremony, kind, bound)
         val id =
             runCatching { credential["id"]!!.jsonPrimitive.content }.getOrNull()
                 ?: throw ApiException(HttpStatusCode.BadRequest, NOT_A_PASSKEY)
