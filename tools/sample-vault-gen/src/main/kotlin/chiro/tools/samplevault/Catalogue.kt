@@ -1801,10 +1801,7 @@ object Catalogue {
                 title = "Rechnung_8817",
                 type = "unknown",
                 kind = Kind.JS_PDF,
-                // It came by mail, as such invoices do: the sender and the subject are the mail's own claims.
-                source = "mail:post",
-                mailFrom = "zoll@paketdienst-express.example",
-                mailSubject = "Ihre Sendung wartet: Zollgebühren fällig",
+                source = "upload",
                 flags = listOf("javascript"),
                 added = OffsetDateTime.of(2026, 11, 27, 22, 41, 9, 0, ZoneOffset.ofHours(1)),
                 suggestion =

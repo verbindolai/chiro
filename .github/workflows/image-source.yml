@@ -1,0 +1,50 @@
+name: Image from source
+
+# CI's image jobs package the distributions its build job tested (the Dockerfile's dist stage,
+# passed in), so they never run the Dockerfile's own web, build and dist stages. This builds the
+# image the way `docker build .` does, from source, when what those stages read changes. It fetches
+# every dependency from Maven Central, which can answer HTTP 429 (Too Many Requests): a rerun then
+# passes. Not a required check.
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - settings.gradle.kts
+      - "**/build.gradle.kts"
+      - gradle.properties
+      - gradle/wrapper/**
+      - .github/workflows/image-source.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Image from source (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          # The build is the check: nothing is loaded or pushed.
+          outputs: type=cacheonly
+          # The runtime stage's layers from CI's image builds on main; nothing is written back.
+          cache-from: type=gha,scope=chiro-${{ matrix.arch }}

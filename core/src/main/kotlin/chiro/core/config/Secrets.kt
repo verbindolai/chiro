@@ -77,9 +77,6 @@ object SecretNames {
             !name.endsWith("_FILE") &&
             (Environment.isSecret(name) || RCLONE.matches(name))
 
-    /** A mail account's password: `CHIRO_MAIL_<ID>_PASSWORD`, the id in capitals with `_` for `-`. */
-    fun mailPassword(id: String): String = "CHIRO_MAIL_${id.uppercase().replace('-', '_')}_PASSWORD"
-
     /** Why [value] cannot be stored, as a sentence without it; null when it can. */
     fun valueProblem(value: String): String? =
         when {
