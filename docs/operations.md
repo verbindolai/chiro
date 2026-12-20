@@ -516,7 +516,7 @@ Nothing is encrypted yet. The page says how many documents are in the last tier 
   chiro's next sync, when it gets its notes file.
 - **A tier that changes under documents** takes them into the last tier without a plan of their
   own. Changed in the web app (a folder's settings, the policies), chiro makes the plan that
-  encrypts them at once and says so; it waits under Plans for your **Apply**. Changed outside
+  encrypts what the change took there and says so; it waits under Plans for your **Apply**. Changed outside
   chiro (a folder note or `policies.yaml` edited by hand), the documents stay plain until you
   apply **Encrypt them…**: the doctor lists each as a problem, and its daily check pushes it.
 - **The trash follows.** OCR keeps the scan it replaced in the trash, with the same pages: it is
@@ -525,8 +525,14 @@ Nothing is encrypted yet. The page says how many documents are in the last tier 
 - **What chiro had read goes.** With the file, chiro deletes what its cache held of it: the text,
   the thumbnails, a waiting OCR result, what the checks kept, and the texts a model was sent that
   had some of it (the cloud classifier's and a chat's, in `.chiro/sent/`; the audit log keeps the
-  record of the call, and the client's activity shows that its text is no longer kept). The undo log keeps no text of a note created or rewritten by
-  the plan that encrypted it, so undoing that plan brings no earlier text back.
+  record of the call, and the client's activity shows that its text is no longer kept). The same
+  goes for what lies in the vault's own logs, which every backup carries. The text chiro once
+  gave a client about the document (redacted, kept in `audit/released/` so you can read what
+  left) is deleted; the audit log keeps every record and adds one that says so (`tool:
+  encryption`, `text removed`). The undo log loses the document's text from every plan that wrote
+  it: a note's text as it was created or rewritten, what OCR read from a photo. Those plans stay
+  listed, without the words; the step of an undo that would write earlier text back is gone, and
+  the undo says so.
 - **Viewing.** A document's page shows **Unlock to view**. After your passkey's touch the browser
   fetches the age file, decrypts it and shows it: PDFs, images, text and Markdown on the page,
   anything else as a download. The key stays in that tab's memory for 5 minutes after its last
@@ -561,12 +567,15 @@ Nothing is encrypted yet. The page says how many documents are in the last tier 
   would lie there plain), sends an urgent push, and the doctor says what to do. A vault that
   arrives with encryption on (restored, or moved to a new server) has no noted key there yet:
   chiro notes the file's key at first sight and tells you by push. Without a data folder the
-  note lies in the vault's `.chiro/`, which only helps against what cannot write there.
+  note lies in the vault's `.chiro/`, which only helps against what cannot write there. If chiro
+  cannot write the note at all, it does not turn encryption on; for a vault that arrives
+  encrypted it tells you by push, and the doctor lists it until the folder can be written.
 - **Turning it off** works once nothing is encrypted: **Decrypt all…** is a plan, applied with
   your key, then the switch. Turning it on again makes a new key and a new recovery key.
 - **The doctor** lists, as problems, a document of the last tier that is not encrypted (the trash
-  included, and a file there that has no notes file yet), an `encryption.yaml` that is gone, unreadable or names another key, and a plain file
-  left under `.chiro/encrypting/` by a plan that broke off; and, as a notice, a document that is
+  included, and a file there that has no notes file yet), an `encryption.yaml` that is gone,
+  unreadable or names another key, a key chiro cannot note, and a plain file left under
+  `.chiro/encrypting/` by a plan that broke off; and, as a notice, a document that is
   encrypted and no longer belongs in the last tier.
 
 **Without chiro**, with [age](https://age-encryption.org) or [rage](https://github.com/str4d/rage)
@@ -582,9 +591,10 @@ folder, and someone with a shell on the host who looks into files.
 
 **A host name of its own.** A passkey belongs to a host name, not to a port, and the salt chiro
 asks it with is in `encryption.yaml`, which is no secret. Another web application under the same
-host name (another port on the same machine) can ask your passkey the same question, and with your
-touch there get the secret that unwraps the vault's key. Give chiro a host name that nothing else
-is served under, or unlock with the recovery key only and let no passkey unlock.
+host name (another port on the same machine) or under a subdomain of it can ask your passkey the
+same question, and with your touch there get the secret that unwraps the vault's key. Give chiro
+a host name of its own: nothing else under this host name or its subdomains. Or unlock with the
+recovery key only and let no passkey unlock.
 
 **What it does not protect:**
 
@@ -592,8 +602,10 @@ is served under, or unlock with the recovery key only and let no passkey unlock.
   decrypts. Someone who can change that code, or the server's image, can make it send the key or
   the document elsewhere the next time you unlock.
 - **What was plain before.** A document that lay on this disk unencrypted left traces that
-  encrypting does not wipe: the file system's free space, and earlier backup snapshots, which hold
-  the plain file until restic prunes them.
+  encrypting does not wipe: the file system's free space; earlier backup snapshots, which hold
+  the plain file, and the logs as they were then, until restic prunes them; and the Chat page's
+  conversations in chiro's data folder (`chat/`), which hold the document text their models were
+  given, until you remove them or their days run out.
 - **Names**: file names, folders, titles, senders, dates, tags and your notes.
 - **Against changes.** Whoever can write the vault can swap an encrypted file for another.
   Encryption keeps a document secret; it does not prove that it is untouched.

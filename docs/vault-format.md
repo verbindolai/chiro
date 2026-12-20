@@ -168,9 +168,13 @@ plain_sha256: 7c1d…   # of the document before it was encrypted
 - **The trash follows.** A document trashed from the last tier is encrypted where it lies, in
   `.trash/<date>_<id>/`, and so is the earlier file of a document there: the scan that OCR
   replaced holds the same pages, so it is encrypted and decrypted with its document.
-- **The logs hold no text of an encrypted note.** `undo/` keeps a plan's operations to reverse
-  them. Where a plan left a note encrypted, the record keeps the operation without the note's
-  text, and says so (`redacted`): undoing brings the document back, not the words it replaced.
+- **The logs hold no text of an encrypted document.** `undo/` keeps each plan's operations to
+  reverse them. When a document is encrypted, every record that carries its text (a note's body,
+  what OCR read from an image) is rewritten without it, the encrypting plan's own and earlier
+  ones; a record that lost the step which would write earlier text back says so
+  (`redacted: true`). `audit/released/` keeps what a client was given redacted: the texts of
+  requests that named the document are deleted, the records stay, and one more
+  (`tool: encryption`, `decision: text removed`) says how many went.
 - **`encryption.yaml`** holds the public key (`recipient`), `prf_salt`, and under `passkeys` one
   entry per passkey that unlocks: its credential id, the host it belongs to (`rp`), and the private
   key encrypted with AES-256-GCM under a key that only that passkey gives (the WebAuthn PRF
