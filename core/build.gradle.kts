@@ -2,8 +2,6 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ktlint)
-    // The IMAP test server and the invented mails, for this module's tests and the server's.
-    `java-test-fixtures`
 }
 
 kotlin {
@@ -24,15 +22,7 @@ dependencies {
     implementation(libs.jagged.framework)
     // chiro doctor: frontmatter and system files against the vault format's JSON schemas.
     implementation(libs.json.schema.validator)
-    // Mail intake: IMAP and MIME.
-    implementation(libs.angus.mail)
-    // A mail's HTML as text: parsed, never rendered.
-    implementation(libs.jsoup)
     testImplementation(kotlin("test"))
-    // An IMAP server in the test's own process, for the mail intake.
-    testFixturesApi(libs.greenmail)
-    testFixturesImplementation(libs.angus.mail)
-    testFixturesImplementation(libs.pdfbox)
 }
 
 testing {

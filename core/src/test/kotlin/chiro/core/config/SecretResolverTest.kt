@@ -83,6 +83,32 @@ class SecretResolverTest {
         assertNull(r.value("ANTHROPIC_API_KEY"))
     }
 
+    /**
+     * A store an earlier chiro wrote may hold a name this one does not keep. It is read without a
+     * complaint, used nowhere and shown nowhere, and a change to another value leaves it as it is.
+     */
+    @Test
+    fun `a value stored under a name chiro does not keep is not used and stops nothing`() {
+        val changed = "2031-01-02T03:04:05Z"
+        SecretStore(data.resolve(DataDir.STORED_SECRETS)).write(
+            MasterKey.Usable(key),
+            mapOf(
+                "CHIRO_GONE_PASSWORD" to StoredSecret("invented-left-behind", changed),
+                "ANTHROPIC_API_KEY" to StoredSecret(anthropic, changed),
+            ),
+        )
+        val r = resolver()
+        assertEquals(StoreStatus.READY, r.status().state)
+        assertEquals(anthropic, r.value("ANTHROPIC_API_KEY"))
+        assertNull(r.value("CHIRO_GONE_PASSWORD"))
+        assertFalse("CHIRO_GONE_PASSWORD" in r.environment().secrets)
+        assertFalse("invented-left-behind" in r.values())
+
+        r.set("CHIRO_BACKUP_PASSWORD", "invented-backup-password")
+        assertEquals(setOf("ANTHROPIC_API_KEY", "CHIRO_BACKUP_PASSWORD", "CHIRO_GONE_PASSWORD"), r.stored().keys)
+        assertNull(resolver().value("CHIRO_GONE_PASSWORD"))
+    }
+
     @Test
     fun `the environment comes first, a problem there does not fall back, and the app's value waits`() {
         resolver().set("ANTHROPIC_API_KEY", anthropic)
@@ -164,7 +190,6 @@ class SecretResolverTest {
             "CHIRO_BACKUP_PASSWORD",
             "AWS_SECRET_ACCESS_KEY",
             "CHIRO_NTFY_TOKEN",
-            "CHIRO_MAIL_HOME_PASSWORD",
             "RCLONE_CONFIG_PCLOUD_TOKEN",
             "RCLONE_CONFIG_PCLOUD_TYPE",
         )) {
@@ -181,8 +206,6 @@ class SecretResolverTest {
             assertFalse(SecretNames.storable(name), name)
             assertFailsWith<IllegalArgumentException> { r.set(name, "invented") }
         }
-        assertEquals("CHIRO_MAIL_HOME_BOX_PASSWORD", SecretNames.mailPassword("home-box"))
-        assertTrue(Environment.isSecret("CHIRO_MAIL_HOME_PASSWORD_FILE"), "a mail password also comes from a file")
         assertFailsWith<IllegalArgumentException> { r.set("ANTHROPIC_API_KEY", "  \n") }
         assertFailsWith<IllegalArgumentException> { r.set("ANTHROPIC_API_KEY", "sk-\u0000-invented") }
         assertFailsWith<IllegalArgumentException> { r.set("ANTHROPIC_API_KEY", "x".repeat(64 * 1024 + 1)) }

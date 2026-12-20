@@ -303,7 +303,7 @@ class InjectionScannerTest {
     /**
      * A megabyte written to be slow to read. The pattern for an image's address took six seconds
      * for 4,000 such characters and days for this; a page of letters in pairs ended in a stack
-     * overflow. Every stranger's file and mail is read by this code.
+     * overflow. Every stranger's file is read by this code.
      */
     @Test
     fun `a text written to be slow to read is read in the time of any text of its length`() {
