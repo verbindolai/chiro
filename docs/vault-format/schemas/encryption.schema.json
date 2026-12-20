@@ -33,7 +33,12 @@
             "description": "The host the passkey belongs to (its RP ID); it unlocks only when chiro is opened there."
           },
           "added": { "type": "string", "format": "date-time" },
-          "nonce": { "$ref": "#/$defs/base64url", "description": "The AES-256-GCM nonce, 12 bytes." },
+          "nonce": {
+            "$ref": "#/$defs/base64url",
+            "minLength": 16,
+            "maxLength": 16,
+            "description": "The AES-256-GCM nonce, 12 bytes."
+          },
           "wrapped": {
             "$ref": "#/$defs/base64url",
             "description": "The private key (AGE-SECRET-KEY-1…) encrypted with AES-256-GCM. The key is HKDF-SHA-256 of the passkey's PRF output, with prf_salt as salt and 'chiro encryption wrap v1' as info; the additional data is 'chiro:wrap:v1:<recipient>:<credential>'."

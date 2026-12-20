@@ -165,12 +165,20 @@ plain_sha256: 7c1d…   # of the document before it was encrypted
   with your key. Until then an encrypted document counts as the last tier wherever it lies. An
   age file that chiro did not make (no `encrypted: age` in its notes file) is a document like any
   other.
+- **The trash follows.** A document trashed from the last tier is encrypted where it lies, in
+  `.trash/<date>_<id>/`, and so is the earlier file of a document there: the scan that OCR
+  replaced holds the same pages, so it is encrypted and decrypted with its document.
+- **The logs hold no text of an encrypted note.** `undo/` keeps a plan's operations to reverse
+  them. Where a plan left a note encrypted, the record keeps the operation without the note's
+  text, and says so (`redacted`): undoing brings the document back, not the words it replaced.
 - **`encryption.yaml`** holds the public key (`recipient`), `prf_salt`, and under `passkeys` one
   entry per passkey that unlocks: its credential id, the host it belongs to (`rp`), and the private
   key encrypted with AES-256-GCM under a key that only that passkey gives (the WebAuthn PRF
   extension, through HKDF-SHA-256). Nothing in the file is secret, and it travels with the vault:
   a restored or moved vault opens with the recovery key, and with a passkey when the server has the
-  same host name.
+  same host name. Because the file lies where anything with the vault folder can write, chiro
+  notes the public key outside the vault (`encryption-key` in its data folder) when you turn
+  encryption on, and encrypts nothing while the file names another key, is gone or cannot be read.
 
 ## chiro's own files
 
