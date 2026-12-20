@@ -9,8 +9,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * Text chiro did not write, made fit for a notes file. A notes file is Markdown, and the program
  * that shows it (Obsidian, and the plugins its owner added) acts on what it reads there: it
  * fetches a picture a note embeds, runs a block of code or a query, fills in a template command.
- * What a scan shows, what a mail says, a file's name and a letterhead are a stranger's words.
- * Written through here, they stay the characters they are.
+ * What a scan shows, what a client writes, a file's name and a letterhead are a stranger's
+ * words. Written through here, they stay the characters they are.
  */
 object NoteText {
     private val RULE = Regex("""[-=]+""")

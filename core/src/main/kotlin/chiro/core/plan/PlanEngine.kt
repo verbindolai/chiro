@@ -374,13 +374,6 @@ class PlanEngine(
                             nameProblem(op.name, op.name)?.let { reasons += "operation $n: $it" }
                             before.getOrPut(source.toString()) { hashOrAbsent(source.toString()) }
                             val markdown = op.name.endsWith(".md", ignoreCase = true)
-                            when {
-                                op.text == null -> Unit
-                                markdown -> reasons += "operation $n: a Markdown document is its own text"
-                                op.text.length > ImportFile.MAX_TEXT ->
-                                    reasons +=
-                                        "operation $n: a notes file takes at most ${ImportFile.MAX_TEXT} characters of text"
-                            }
                             current[op.id!!] =
                                 Document(
                                     "$folder/${op.name}",
@@ -1187,9 +1180,11 @@ class PlanEngine(
                 if (markdown) {
                     writeText(target, FrontmatterWriter.write(Path.of(op.source).readText(), data), rollback)
                 } else {
-                    val notes = FrontmatterWriter.write("", data) + "![[$name]]\n\n## Notes\n"
-                    val text = op.text?.takeIf { it.isNotBlank() }
-                    writeText(root.resolve("$path.md"), if (text == null) notes else OcrText.set(notes, text), rollback)
+                    writeText(
+                        root.resolve("$path.md"),
+                        FrontmatterWriter.write("", data) + "![[$name]]\n\n## Notes\n",
+                        rollback,
+                    )
                 }
                 docs[id] =
                     Document(

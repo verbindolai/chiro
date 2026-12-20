@@ -65,8 +65,6 @@ data class ImportItem(
     val file: Path? = null,
     /** Its id, given while planning when the cloud classifier's audit record names it. */
     val id: String? = null,
-    /** The text its notes file starts with, for a file chiro cannot read in place: what its intake read from it. */
-    val text: String? = null,
 ) {
     val toInbox get() = Location.of(folder).zone == Location.Zone.INBOX
 }
@@ -248,31 +246,21 @@ class Importer(
     private val ocr: ((Path, OcrCheck.Need) -> OcrResult?)? = null,
     /** Who imports, in plans and the journal: you, or chiro itself for a mirror's inbox. */
     private val by: String = "user",
-    /** The notes files' `source`, when it is not `import`: `mirror:<name>`, `mail:<id>`, `client:<id>`. */
+    /** The notes files' `source`, when it is not `import`: `mirror:<name>`, `client:<id>`. */
     private val origin: String? = null,
     /**
      * What the caller knows of a source file beyond its bytes, by its path relative to the source:
-     * a mail's sender and subject for the file it brought, and the flags the caller's own checks
-     * of them call for.
+     * the flags the caller's own checks of it call for, such as those of a client's text before
+     * chiro escaped it.
      */
     private val given: Map<String, Given> = emptyMap(),
 ) {
-    /** What an intake knows of a file it hands over, beside the file itself. */
+    /** What a caller knows of a file it hands over, beside the file itself. */
     data class Given(
-        /** Notes-file keys the document starts with, such as `mail_from`. Never a key chiro keeps or the import sets itself. */
-        val set: Map<String, JsonElement> = emptyMap(),
         /** Flags the caller's checks call for, added to the file's own. */
         val flags: List<String> = emptyList(),
-        /** What the caller found, for the plan's reviewer: "the mail's subject reads like instructions to a model". */
+        /** What the caller found, for the plan's reviewer: "the client's text reads like an attack on a model". */
         val why: String? = null,
-        /**
-         * The file's text, when chiro cannot read it from the file itself (a mail's `.eml`): what
-         * the suggestion reads, and the `## Extracted text` the notes file starts with.
-         */
-        val text: String? = null,
-        /** The document's title and date, where the caller knows them better than the file's name: a mail's subject and day. */
-        val title: String? = null,
-        val date: LocalDate? = null,
     )
 
     /** Whether an AI client sent the files: a Markdown document's head is then no author's own. */
@@ -321,7 +309,7 @@ class Importer(
             val fromName = FromName.parse(name.substringBeforeLast('.'))
             val ownDate = own?.data?.get("date")?.let { runCatching { LocalDate.parse(it.toString()) }.getOrNull() }
             val known = given[relative]
-            val date = ownDate ?: known?.date ?: fromName.date ?: suggestion.date
+            val date = ownDate ?: fromName.date ?: suggestion.date
             val correspondent = own?.data?.get("correspondent")?.toString() ?: suggestion.correspondent
             val title =
                 own
@@ -330,7 +318,6 @@ class Importer(
                     ?.toString()
                     ?.ifBlank { null }
                     ?: own?.let { firstHeading(it.body) }
-                    ?: known?.title?.ifBlank { null }
                     ?: fromName.titleWithout(correspondent).ifBlank { null }
                     ?: suggestion.title
                     ?: suggestion.type
@@ -386,8 +373,6 @@ class Importer(
                     }
                     put("imported_from", JsonPrimitive(relative))
                     origin?.let { put("source", JsonPrimitive(it)) }
-                    // Beside what the import decided, never in its place.
-                    known?.set?.forEach { (key, value) -> if (!keptByChiro(key) && !containsKey(key)) put(key, value) }
                     putAll(Flags.metadata(flags))
                     if (Location.of(target).zone == Location.Zone.INBOX) {
                         put("status", JsonPrimitive("inbox"))
@@ -416,8 +401,6 @@ class Importer(
                     candidate.ocrOff,
                     file,
                     ids[relative],
-                    // A Markdown document is its own text.
-                    known?.text?.takeIf { own == null && it.isNotBlank() },
                 )
         }
         return ImportPreview(items, scan.skipped)
@@ -751,9 +734,7 @@ class Importer(
             val job = if (own == null && layer.isBlank()) OcrCheck.job(file) else null
             val off = if (job != null) OcrCheck.offBy(target, snapshot.folderNotes) else null
             val ocrResult = if (off == null) job?.let { ocr?.invoke(file, it.need) } else null
-            val text =
-                ocrResult?.text?.takeIf { it.isNotBlank() }
-                    ?: layer.ifBlank { given[relative]?.text?.takeIf { own == null }.orEmpty() }
+            val text = ocrResult?.text?.takeIf { it.isNotBlank() } ?: layer
             val hint = if (certain == null) hint(folder, vaultFolders) else null
             val group =
                 folder
@@ -834,7 +815,6 @@ class Importer(
                             it.name,
                             it.set,
                             id,
-                            it.text,
                         )
                     if (id != null && it.ocr != null) ops += it.ocr.op(id)
                 }

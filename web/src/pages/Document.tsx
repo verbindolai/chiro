@@ -518,9 +518,6 @@ const FACTS: Record<string, [string, (value: Json) => string]> = {
   added: ['Added', (v) => formatDate(plain(v))],
   filed: ['Filed', (v) => formatDate(plain(v))],
   source: ['Came in by', (v) => sourceName(plain(v))],
-  // The mail's own words, which nobody checked.
-  mail_from: ['The mail says it is from', plain],
-  mail_subject: ['The mail’s subject', plain],
   imported_from: ['Imported from', plain],
   pages: ['Pages', plain],
   lang: ['Language', (v) => (Array.isArray(v) ? v : [v]).map((l) => languageName(plain(l))).join(', ')],
@@ -539,7 +536,6 @@ function sourceName(source: string): string {
     cli: 'the command line',
     mirror: 'the mirror',
     client: 'the client',
-    mail: 'the mail account',
   }
   return name ? `${kinds[kind] ?? kind} ${name}` : (kinds[kind] ?? source)
 }
