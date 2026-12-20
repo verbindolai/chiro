@@ -6,6 +6,7 @@ import Chats, { ChatThread } from './pages/Chat.tsx'
 import Clients from './pages/Clients.tsx'
 import Connect from './pages/Connect.tsx'
 import Doctor from './pages/Doctor.tsx'
+import Encryption from './pages/Encryption.tsx'
 import Document from './pages/Document.tsx'
 import Enroll from './pages/Enroll.tsx'
 import Import from './pages/Import.tsx'
@@ -27,6 +28,7 @@ import Trash from './pages/Trash.tsx'
 import Vault from './pages/Vault.tsx'
 import type { Session } from './types.ts'
 import { Icon, Wordmark, type IconName } from './icons.tsx'
+import { lock } from './unlock.ts'
 import { PALETTE_KEY } from './format.ts'
 import { SearchPalette, type PageLink } from './palette.tsx'
 import { match, navigate, useLocation } from './router.ts'
@@ -80,6 +82,8 @@ const PAGES: Page[] = [
   { path: '/mirrors', label: 'Mirrors', icon: 'mirrors', group: 'Gate', render: () => <Mirrors /> },
   { path: '/policies', label: 'Policies', icon: 'policies', group: 'Gate', render: () => <Policies /> },
   { path: '/secrets', label: 'Known secrets', icon: 'secrets', group: 'Gate', render: () => <Secrets /> },
+  // The last tier as files the server cannot open; off until the owner turns it on.
+  { path: '/encryption', label: 'Encryption', icon: 'lock', group: 'Gate', render: () => <Encryption /> },
   { path: '/ocr', label: 'OCR', icon: 'ocr', group: 'Tools', render: () => <Ocr /> },
   { path: '/import', label: 'Import', icon: 'import', group: 'Tools', render: () => <Import /> },
   { path: '/backups', label: 'Backups', icon: 'backup', group: 'Tools', render: () => <Backups /> },
@@ -127,8 +131,16 @@ export default function App() {
   }, [])
 
   useEffect(load, [load])
-  // A 401 anywhere: ask the server again, which also says how to sign in.
-  useEffect(() => onSignedOut(load), [load])
+  // A 401 anywhere: ask the server again, which also says how to sign in. The vault's key goes
+  // with the session: whoever signs in next in this tab unlocks for themselves.
+  useEffect(
+    () =>
+      onSignedOut(() => {
+        lock()
+        load()
+      }),
+    [load],
+  )
 
   if (error) return <ErrorBox error={error} onRetry={load} />
   if (!session) return <Loading what="Connecting" />
@@ -158,6 +170,7 @@ export default function App() {
     <Shell
       session={session}
       signOut={() => {
+        lock()
         setCsrf(null)
         load()
         navigate('/')

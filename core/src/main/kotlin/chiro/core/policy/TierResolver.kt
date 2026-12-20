@@ -16,12 +16,18 @@ data class Resolution(
     val held: Boolean,
     /** False for the inbox, the trash and the System area: invisible whatever the tier. */
     val releasable: Boolean,
+    /**
+     * The tier without the rule that an encrypted document is in the last tier: what its folders,
+     * the rules, its own `tier` and its flags ask for. Equal to [effective] for a plain document.
+     */
+    val wanted: String = effective,
 )
 
 /**
  * Computes effective tiers and holds in deterministic code, never by a model:
  * folder tier (most restrictive set on the way down, else `default_tier`), tightened by rules,
- * by the document's own `tier` and by an `injection_suspect` flag.
+ * by the document's own `tier` and by an `injection_suspect` flag. A document chiro encrypted is in
+ * the last tier whatever else says: the server cannot read it, so it has nothing to release.
  */
 class TierResolver(
     private val policies: Policies,
@@ -54,6 +60,8 @@ class TierResolver(
         if ("injection_suspect" in document.meta.flags) {
             effective = policies.stricter(effective, policies.suspectTier)
         }
+        val wanted = effective
+        if (document.encrypted) effective = policies.serverOnly
 
         val held =
             document.meta.hold?.activeOn(today) == true ||
@@ -72,6 +80,7 @@ class TierResolver(
             matchedRules = matched.map { it.name },
             held = held,
             releasable = document.location.zone == Location.Zone.VAULT,
+            wanted = wanted,
         )
     }
 

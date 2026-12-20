@@ -78,13 +78,25 @@ class Capture(
         if (!Files.isRegularFile(file) || Files.size(file) == 0L) throw Refused(Reason.EMPTY, "The file is empty.")
         val hash = VaultScanner.sha256(file)
         val snapshot = service.snapshot ?: service.sync().let { service.snapshot!! }
-        snapshot.hashes.entries.firstOrNull { it.value == hash }?.let { (path, _) ->
-            val there = snapshot.documents.firstOrNull { it.path == path }
+        val known =
+            snapshot.hashes.entries
+                .firstOrNull { it.value == hash }
+                ?.key
+        val there = known?.let { path -> snapshot.documents.firstOrNull { it.path == path } } ?: snapshot.holding(hash)
+        // Only the owner hears which document it is: to a client or an upload link, the title of a
+        // document above its tier would be an answer to "does the archive hold this file, and as what?".
+        if ((there != null || known != null) && !(by == "user" && origin == null)) {
+            throw Refused(Reason.DUPLICATE, "chiro has this file already.")
+        }
+        there?.let {
             throw Refused(
                 Reason.DUPLICATE,
-                "chiro has this file already: ${there?.meta?.title ?: path.substringAfterLast('/')}" +
-                    if (there?.location?.zone == Location.Zone.INBOX) ", in the inbox." else ".",
+                "chiro has this file already: ${it.meta.title ?: it.plainName}" +
+                    if (it.location.zone == Location.Zone.INBOX) ", in the inbox." else ".",
             )
+        }
+        if (known != null) {
+            throw Refused(Reason.DUPLICATE, "chiro has this file already: ${known.substringAfterLast('/')}.")
         }
         // The import engine's way into the inbox: a suggestion from the text, flags from the check, a plan.
         val importer =

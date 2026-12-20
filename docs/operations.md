@@ -1,7 +1,7 @@
 # Running chiro
 
 What you do with a running chiro, after [install.md](install.md): passkeys, AI clients, approvals
-on your phone, the optional services, OCR, backups, restores and mirrors. Every setting is in
+on your phone, the optional services, OCR, encryption, backups, restores and mirrors. Every setting is in
 [configuration.md](configuration.md).
 
 The `chiro` command runs inside the container, next to the vault (`/vault`). The examples use
@@ -39,7 +39,10 @@ docker compose exec chiro chiro passkeys enroll /vault --name "Laptop"
 
 From then on, the app's Passkeys page adds passkeys on further devices, lists them and the
 signed-in sessions, and removes them; a session lasts at most 14 days, and ends after 3 days without
-use. To recover (a lost phone, no passkey left):
+use. A new passkey, on this device or by a link for another, takes the touch of one you have: a
+signed-in browser alone adds none, so a stolen session cannot make itself a way back in. Every
+new passkey sends a push, the one from the shell's link too. To recover (a lost phone, no passkey
+left):
 
 ```bash
 docker compose exec chiro chiro passkeys list /vault
@@ -48,7 +51,8 @@ docker compose exec chiro chiro passkeys sign-out /vault      # every browser
 ```
 
 Several instances on one server name each keep their own passkeys: a browser offers only the ones
-of the instance it is on.
+of the instance it is on. They do share the name the passkeys belong to, which matters for
+[encryption](#encryption): give an instance that encrypts a host name of its own.
 
 On a phone, open the https address and add it to the home screen: the app installs as a PWA. Its
 Inbox takes a photo of a letter or files from the phone, and chiro suggests where they go.
@@ -474,6 +478,156 @@ encrypted with the master key, and never shows one again: to change one, set it 
 - **A new master key** is not something chiro makes for you: with a new one, set every value in
   the web app again (and add the known-secrets list again, or move it with `chiro known-secrets
   export` and `import`).
+
+## Encryption
+
+Off unless you turn it on, on the web app's **Encryption** page. With it on, every document in the
+last tier (Sealed, unless `policies.yaml` names it otherwise) is an
+[age](https://age-encryption.org) file on disk, `… .pdf.age`. chiro holds only the public key: it
+encrypts a document and can never open one again. You open it in the browser, where a touch of
+your passkey unlocks the key for that tab, or anywhere with the recovery key and the `age` tool.
+The more open tiers stay plain files.
+
+**What it costs.** chiro cannot read an encrypted document, so it is found by title, sender,
+date, tags and folder, not by its text; it has no OCR, no thumbnail and no check for hidden text.
+File names, folders and notes files (title, date, sender, tags, your own notes) are not encrypted:
+nothing secret belongs in a sealed document's title or notes. And without the recovery key and
+without a passkey that can unlock, the documents are gone, for you as for everyone else.
+
+**Turning it on** takes four steps, and a browser signed in with a passkey:
+
+1. The page asks your passkey whether it can unlock (it must support the WebAuthn PRF extension:
+   current iCloud Keychain, Google Password Manager, Windows Hello and most security keys do). One
+   that cannot still signs you in; you then unlock with the recovery key.
+2. The browser makes the key and shows it once, as 24 words and as one line for the `age` tool,
+   to download or print. This is the recovery key. chiro never has it. Keep it off the server:
+   printed, or in a password manager.
+3. The page asks for three of the 24 words. There is no way past this step.
+4. A touch of your passkey turns encryption on. chiro checks that touch like a sign-in, and
+   checks that your key opens what it encrypts.
+
+Nothing is encrypted yet. The page says how many documents are in the last tier and offers
+**Encrypt them…**, a plan you review and apply like any other. From then on:
+
+- **Filing into the last tier encrypts.** A plan that takes a document there (filing from the
+  inbox, an import, a move, a restore from the trash, a `tier` set on the document) ends with an
+  `encrypt` operation. Until then the document was plain on the server: an upload, a share and a
+  scan all arrive readable. A file you put into an ID folder there yourself is encrypted at
+  chiro's next sync, when it gets its notes file.
+- **A tier that changes under documents** takes them into the last tier without a plan of their
+  own. Changed in the web app (a folder's settings, the policies), chiro makes the plan that
+  encrypts what the change took there and says so; it waits under Plans for your **Apply**. Changed outside
+  chiro (a folder note or `policies.yaml` edited by hand), the documents stay plain until you
+  apply **Encrypt them…**: the doctor lists each as a problem, and its daily check pushes it.
+- **The trash follows.** OCR keeps the scan it replaced in the trash, with the same pages: it is
+  encrypted with its document, and decrypted with it. A document trashed from the last tier
+  before it was encrypted is part of **Encrypt them…** and of the doctor's list.
+- **What chiro had read goes.** With the file, chiro deletes what its cache held of it: the text,
+  the thumbnails, a waiting OCR result, what the checks kept, and the texts a model was sent that
+  had some of it (the cloud classifier's and a chat's, in `.chiro/sent/`; the audit log keeps the
+  record of the call, and the client's activity shows that its text is no longer kept). The same
+  goes for what lies in the vault's own logs, which every backup carries. The text chiro once
+  gave a client about the document (redacted, kept in `audit/released/` so you can read what
+  left) is deleted; the audit log keeps every record and adds one that says so (`tool:
+  encryption`, `text removed`). The undo log loses the document's text from every plan that wrote
+  it: a note's text as it was created or rewritten, what OCR read from a photo. Those plans stay
+  listed, without the words; the step of an undo that would write earlier text back is gone, and
+  the undo says so.
+- **Viewing.** A document's page shows **Unlock to view**. After your passkey's touch the browser
+  fetches the age file, decrypts it and shows it: PDFs, images, text and Markdown on the page,
+  anything else as a download. The key stays in that tab's memory for 5 minutes after its last
+  use (a box in the dialog turns that off) and is gone on **Lock**, on signing out, a reload or a
+  closed tab. Reading counts as use; when the tab locks, the document leaves the page with it.
+- **Taking a document out of the last tier decrypts**, and needs your key: the plan's button reads
+  **Unlock and apply**. The browser decrypts the file and hands it to chiro, which checks it
+  against the hash it kept (`plain_sha256`). Undoing a plan that encrypted works the same way.
+  `chiro apply` cannot apply such a plan and says so. A plan of a client or a mirror that moves an
+  encrypted document somewhere more open leaves it encrypted, and it keeps counting as the last
+  tier; the Encryption page lists such documents under **Settle…**.
+- **Passkeys.** The page lists your passkeys and which can unlock. **Let this passkey unlock**
+  adds one that this device holds, once the tab is unlocked by another passkey or the recovery
+  key; it takes a touch of that passkey, which chiro checks like a sign-in. A passkey removed on
+  the Passkeys page no longer unlocks here. One that syncs unlocks on every device it syncs to.
+  **Stopping or removing a passkey does not change the vault's key**: chiro deletes the copy of
+  the key that was wrapped for it, but an older copy of the vault (a backup, a mirror's folder)
+  still holds that wrap, and whoever has the passkey can open it. After a theft, see the table
+  below.
+- **Every change** (on, off, a passkey let in or stopped) is in the journal and the audit log
+  (`tool: encryption`) and sends a push. One you did not expect means someone else has a signed-in
+  browser: sign out the browsers you do not know on the Passkeys page. A signed-in browser without
+  one of your passkeys can stop a passkey from unlocking, and nothing more. It cannot turn
+  encryption on, let a passkey in or decrypt, and it cannot make itself a passkey to do so: a new
+  passkey, on this device or by a link for another, takes the touch of one you have, and every
+  new passkey sends a push, however it was made.
+- **The key chiro encrypts to is the one you turned on.** `encryption.yaml` lies in the vault,
+  where a synced device or anything else with the folder could put another public key into it.
+  So chiro notes the public key in its data folder when you turn encryption on, and holds the
+  file against it before every plan. If the file names another key, is gone or cannot be read,
+  chiro encrypts nothing, refuses every plan that would file a document into the last tier (it
+  would lie there plain), sends an urgent push, and the doctor says what to do. A vault that
+  arrives with encryption on (restored, or moved to a new server) has no noted key there yet:
+  chiro notes the file's key at first sight and tells you by push. Without a data folder the
+  note lies in the vault's `.chiro/`, which only helps against what cannot write there. If chiro
+  cannot write the note at all, it does not turn encryption on; for a vault that arrives
+  encrypted it tells you by push, and the doctor lists it until the folder can be written.
+- **Turning it off** works once nothing is encrypted: **Decrypt all…** is a plan, applied with
+  your key, then the switch. Turning it on again makes a new key and a new recovery key.
+- **The doctor** lists, as problems, a document of the last tier that is not encrypted (the trash
+  included, and a file there that has no notes file yet), an `encryption.yaml` that is gone,
+  unreadable or names another key, a key chiro cannot note, and a plain file left under
+  `.chiro/encrypting/` by a plan that broke off; and, as a notice, a document that is
+  encrypted and no longer belongs in the last tier.
+
+**Without chiro**, with [age](https://age-encryption.org) or [rage](https://github.com/str4d/rage)
+and the file you downloaded:
+
+```bash
+age -d -i chiro-recovery-key.txt -o letter.pdf "2026-06-03 Dr. med. Sabine Roth - Arztbrief Blutbild.pdf.age"
+```
+
+**What it protects.** From the moment a document is encrypted: a copy of the disk or of a
+provider's snapshot, a backup at any target (even with the backups' password), a leak of the vault
+folder, and someone with a shell on the host who looks into files.
+
+**A host name of its own.** A passkey belongs to a host name, not to a port, and the salt chiro
+asks it with is in `encryption.yaml`, which is no secret. Another web application under the same
+host name (another port on the same machine) or under a subdomain of it can ask your passkey the
+same question, and with your touch there get the secret that unwraps the vault's key. Give chiro
+a host name of its own: nothing else under this host name or its subdomains. Or unlock with the
+recovery key only and let no passkey unlock.
+
+**What it does not protect:**
+
+- **Against whoever controls the running chiro.** The server hands your browser the code that
+  decrypts. Someone who can change that code, or the server's image, can make it send the key or
+  the document elsewhere the next time you unlock.
+- **What was plain before.** A document that lay on this disk unencrypted left traces that
+  encrypting does not wipe: the file system's free space; earlier backup snapshots, which hold
+  the plain file, and the logs as they were then, until restic prunes them; and the Chat page's
+  conversations in chiro's data folder (`chat/`), which hold the document text their models were
+  given, until you remove them or their days run out.
+- **Names**: file names, folders, titles, senders, dates, tags and your notes.
+- **Against changes.** Whoever can write the vault can swap an encrypted file for another.
+  Encryption keeps a document secret; it does not prove that it is untouched.
+- **An unlocked device** with a signed-in browser and a passkey that unlocks: that is you.
+
+**Another server.** A passkey belongs to the address it was made for, so on a server with another
+host name the old ones neither sign in nor unlock. `encryption.yaml` travels with the vault (and
+in every backup), so: enroll a passkey on the new server (`chiro passkeys enroll`), open
+Encryption, unlock with the recovery key, and choose **Let this passkey unlock**. A server that
+keeps the old host name keeps the old passkeys.
+
+| Lost | What still works | What to do |
+|---|---|---|
+| One device or passkey | Every other passkey that can unlock, and the recovery key | Remove the passkey on the Passkeys page. If someone else may be able to use it (a security key whose PIN they know, a phone they can unlock), the vault's key is no longer yours alone, since removing the passkey does not change it: decrypt all, turn encryption off and on again, and keep the new recovery key |
+| Every passkey | The recovery key | Enroll a passkey from the server's shell, unlock with the recovery key, let the new passkey unlock |
+| The recovery key | Every passkey that can unlock | Nothing shows the key again. Decrypt all, turn encryption off and on again: that makes a new key |
+| The recovery key and every passkey | Nothing | The encrypted documents are lost; the backups hold the same encrypted files |
+| The server | The backup, with the recovery key | Restore, then as for another server |
+
+`./gradlew :tools:sample-vault-gen:run --args="<folder> docs/vault-format/starter-scheme.yaml encrypted"`
+writes a sample vault with encryption on and prints its throwaway recovery key, for trying the
+viewer without the setup.
 
 ## Backups
 

@@ -12,6 +12,7 @@ import { ActionBar, ErrorBox, Flags, FolderPath, Link, Loading, Menu, Notice, Pa
 import { QuarantineBanner } from '../quarantine.tsx'
 import { Icon } from '../icons.tsx'
 import { navigate } from '../router.ts'
+import { EncryptedViewer } from '../encrypted.tsx'
 import { PdfView } from '../pdfview.tsx'
 import { Flight } from '../flight.ts'
 
@@ -142,13 +143,15 @@ export default function Document({ id }: { id: string }) {
               Ask in chat
             </button>
           )}
-          <a className="menu-item" href={file} target="_blank" rel="noopener">
-            <Icon name="external" size={16} />
-            Open file
-          </a>
+          {!d.doc.encrypted && (
+            <a className="menu-item" href={file} target="_blank" rel="noopener">
+              <Icon name="external" size={16} />
+              Open file
+            </a>
+          )}
           <a className="menu-item" href={`${file}?download=1`}>
             <Icon name="download" size={16} />
-            Download
+            {d.doc.encrypted ? 'Download the encrypted file' : 'Download'}
           </a>
           {d.doc.zone !== 'trash' && d.doc.id && (
             <button type="button" className="menu-item danger" disabled={busy} onClick={() => propose(`/api/documents/${id}/trash`)}>
@@ -190,6 +193,11 @@ export default function Document({ id }: { id: string }) {
         {d.doc.held && (
           <span className="flag" title="It cannot be trashed by a client, and no purge deletes it.">
             on hold
+          </span>
+        )}
+        {d.doc.encrypted && (
+          <span className="flag" title="An age file on the server, which cannot open it: your passkey or recovery key does, in this browser.">
+            encrypted
           </span>
         )}
         {d.doc.zone !== 'vault' && <span className="flag">{d.doc.zone}</span>}
@@ -273,6 +281,7 @@ export default function Document({ id }: { id: string }) {
 
 function Viewer({ detail, file, id }: { detail: DocDetail; file: string; id: string }) {
   const [broken, setBroken] = useState(false)
+  if (detail.doc.encrypted) return <EncryptedViewer detail={detail} id={id} />
   switch (detail.media) {
     case 'pdf':
       return <PdfView id={id} title={detail.doc.fileName} />

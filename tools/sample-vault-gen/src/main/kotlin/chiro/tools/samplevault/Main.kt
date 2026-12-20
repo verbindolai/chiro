@@ -1,6 +1,18 @@
 package chiro.tools.samplevault
 
+import chiro.core.encryption.Encryption
+import chiro.core.encryption.Sealed
+import chiro.core.journal.JournalEvent
+import chiro.core.knownsecrets.Age
+import chiro.core.plan.Encrypt
+import chiro.core.policy.Policies
+import chiro.core.service.VaultService
+import chiro.core.vault.VaultScanner
 import java.nio.file.Path
+import java.security.SecureRandom
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.Base64
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
@@ -12,7 +24,12 @@ private const val MARKER = ".chiro-sample"
  * Generates the synthetic sample vault: fictional people, companies and documents laid out
  * as vault format v0 describes. Everything in it is made up.
  *
- *   sample-vault-gen [output dir] [starter-scheme.yaml]
+ *   sample-vault-gen [output dir] [starter-scheme.yaml] [encrypted]
+ *
+ * With `encrypted`, the vault comes with encryption on and the documents of its last tier as age
+ * files, for trying the web app's viewer without the setup: the key is made here, thrown away,
+ * and printed once as the recovery key. No passkey unlocks such a vault until one is let in with
+ * that key. The sample vault in the repository stays plain.
  */
 fun main(args: Array<String>) {
     val output = Path.of(args.getOrElse(0) { "sample-vault" }).toAbsolutePath().normalize()
@@ -21,6 +38,45 @@ fun main(args: Array<String>) {
     prepare(output)
     val stats = VaultWriter(output, scheme).write(Catalogue.documents)
     println("Wrote ${stats.documents} documents (${stats.files} files) to $output")
+    if (args.getOrNull(2) == "encrypted") {
+        require(output != Path.of("sample-vault").toAbsolutePath().normalize()) {
+            "The sample vault in the repository stays plain: name another folder for an encrypted one"
+        }
+        encrypt(output)
+    }
+}
+
+/** Turns encryption on as the web app does, with a key nobody keeps, and encrypts the last tier by a plan. */
+private fun encrypt(output: Path) {
+    val identity = Age.generateIdentity()
+    val salt =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(
+            ByteArray(32).also { SecureRandom().nextBytes(it) },
+        )
+    val settings =
+        Encryption(
+            Age.recipientOf(identity),
+            Instant.now().truncatedTo(ChronoUnit.SECONDS).toString(),
+            salt,
+            emptyList(),
+        )
+    val service = VaultService(output)
+    service.sync()
+    service.changeSystemFile(Encryption.FILE) { _, _ ->
+        settings.yaml() to listOf(JournalEvent(type = JournalEvent.ENCRYPTION_CHANGED, by = "user", change = "on"))
+    }
+    service.sync()
+    val snapshot = VaultScanner(output, verifyHashes = false).scan()
+    val policies = checkNotNull(Policies.of(snapshot)) { "The sample vault has no policies.yaml" }
+    val plain = Sealed.of(snapshot, policies).plain
+    val plan = service.propose(plain.map { Encrypt(checkNotNull(it.meta.id)) }, "user")
+    service.applyPlan(plan.id)
+    // As a vault that was copied: no cache of this run.
+    output.resolve(".chiro").toFile().deleteRecursively()
+    println(
+        "Encrypted the ${plain.size} documents in ${policies.serverOnly}. This vault's recovery key, shown this once:",
+    )
+    println(identity)
 }
 
 private fun prepare(output: Path) {

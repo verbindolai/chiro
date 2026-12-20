@@ -1,9 +1,12 @@
 # Third-party software and models
 
 chiro itself is licensed under the AGPL-3.0-only ([LICENSE](LICENSE)). It is built on, and its
-images contain, the software below, each under its own licence. All of it may be combined with
-and distributed beside chiro under the AGPL. Checked 2026-12-02; Dependabot keeps the versions
-current, so check a component's own licence when it changes.
+images contain, the software below, each under its own licence. The libraries chiro's code is
+linked with (the server's and the web app's) have licences that allow combining them with a work
+under the AGPL. What chiro only ships beside its own code stays under its own licence and is not
+combined with chiro: the programs in the image, which chiro runs as programs, and the fonts,
+character maps and decoders that PDF.js loads as separate files. Checked 2026-12-20; Dependabot
+keeps the versions current, so check a component's own licence when it changes.
 
 ## The server and CLI (Kotlin, in `ghcr.io/verbindolai/chiro`)
 
@@ -25,6 +28,19 @@ The full list with versions: `./gradlew :server:dependencies --configuration run
 |---|---|
 | React, React DOM | MIT |
 | marked | MIT |
+| age-encryption (typage), which opens encrypted documents in the browser | BSD-3-Clause |
+| noble (hashes, curves, ciphers, post-quantum), scure (base, bip39) | MIT |
+| PDF.js (`pdfjs-dist`), which draws a decrypted PDF, with its character maps (Adobe, BSD-3-Clause) | Apache-2.0 |
+| PDF.js's standard fonts: Foxit's, and Liberation Sans | BSD-3-Clause, and GPL-2.0-only with Red Hat's font exception |
+| PDF.js's JBIG2 decoder (PDFium's) | BSD-3-Clause and Apache-2.0 |
+| PDF.js's JPEG 2000 decoder (OpenJPEG) | BSD-2-Clause |
+
+The fonts are separate files that PDF.js loads for a PDF that names a standard font without
+carrying it. chiro's code does not link them and they are not part of the work under the AGPL:
+the image carries them beside chiro, unchanged, as PDF.js distributes them (`standard_fonts/` of
+`pdfjs-dist`; in PDF.js's repository, `external/standard_fonts/`). The source of the Liberation
+fonts is Red Hat's project, <https://github.com/liberationfonts/liberation-fonts>. The licence
+texts of the fonts, the character maps and the decoders are served beside them, under `/pdfjs/`.
 
 ## Programs in the image
 

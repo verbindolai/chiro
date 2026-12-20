@@ -1,5 +1,6 @@
 package chiro.cli
 
+import chiro.core.encryption.KeyPin
 import chiro.core.init.StarterScheme
 import chiro.core.init.VaultFolder
 import chiro.core.init.VaultInitializer
@@ -44,7 +45,7 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.readText
 
 /** Commands that change the vault go through plans; the CLI acts as `user`, the vault's owner. */
-internal fun service(vault: Path) = VaultService(vault).also { it.sync() }
+internal fun service(vault: Path) = VaultService(vault, keyPin = KeyPin.of(vault)).also { it.sync() }
 
 /**
  * Why the engine refused a plan, without its "op 3: " prefixes: the CLI wrote the operations, not

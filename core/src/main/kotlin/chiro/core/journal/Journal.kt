@@ -58,6 +58,17 @@ data class JournalEvent(
         const val POLICY_CHANGED = "policy.changed"
         const val MIRROR_CHANGED = "mirror.changed"
         const val CLIENT_CHANGED = "client.changed"
+
+        /** A document's file encrypted to the vault's key (`from` plain, `to` the `.age` file), or back. */
+        const val DOCUMENT_ENCRYPTED = "document.encrypted"
+        const val DOCUMENT_DECRYPTED = "document.decrypted"
+
+        /**
+         * Encryption of the last tier: `change` is `on`, `off`, `passkey added <name>` or
+         * `passkey removed <name>`; for `encryption.yaml` changed outside chiro, `edited`, `created`
+         * or `removed`.
+         */
+        const val ENCRYPTION_CHANGED = "encryption.changed"
     }
 }
 

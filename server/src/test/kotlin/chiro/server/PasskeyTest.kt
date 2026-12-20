@@ -26,6 +26,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import java.nio.file.Path
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -211,7 +212,58 @@ class PasskeyTest {
                 HttpStatusCode.Forbidden,
                 browser.postJson("/api/passkeys/register/options", buildJsonObject {}).status,
             )
-            val o = browser.postJson("/api/passkeys/register/options", buildJsonObject {}, csrf).json()
+            // And the touch of a passkey that exists: a session alone adds none.
+            assertEquals(
+                HttpStatusCode.PreconditionRequired,
+                browser.postJson("/api/passkeys/register/options", buildJsonObject {}, csrf).status,
+            )
+
+            suspend fun touch(
+                purpose: String,
+                with: SoftAuthenticator = laptop,
+                known: Boolean = true,
+            ): JsonObject {
+                val asked =
+                    browser
+                        .postJson("/api/passkeys/confirm/options", buildJsonObject { put("purpose", purpose) }, csrf)
+                        .json()
+                val publicKey = asked["publicKey"]!!.jsonObject
+                // A browser offers only this chiro's passkeys; a forged answer does not ask the browser.
+                val answered = if (known) publicKey else buildJsonObject { put("challenge", publicKey["challenge"]!!) }
+                return buildJsonObject {
+                    putJsonObject("confirm") {
+                        put("ceremony", asked["ceremony"]!!)
+                        put("credential", with.get(answered))
+                    }
+                }
+            }
+            // A passkey this chiro does not know confirms nothing: whoever holds a stolen cookie has none of the owner's.
+            assertEquals(
+                HttpStatusCode.Unauthorized,
+                browser.postJson("/api/passkeys/register/options", touch("add", phone, known = false), csrf).status,
+            )
+            // A touch that was asked for a link adds no passkey, and no step is confirmed that chiro does not know.
+            assertEquals(
+                HttpStatusCode.Conflict,
+                browser.postJson("/api/passkeys/register/options", touch("link"), csrf).status,
+            )
+            assertEquals(
+                HttpStatusCode.BadRequest,
+                browser
+                    .postJson(
+                        "/api/passkeys/confirm/options",
+                        buildJsonObject { put("purpose", "encryption.on") },
+                        csrf,
+                    ).status,
+            )
+            val once = touch("add")
+            val o = browser.postJson("/api/passkeys/register/options", once, csrf).json()
+            // One touch adds one passkey.
+            assertEquals(
+                HttpStatusCode.Conflict,
+                browser.postJson("/api/passkeys/register/options", once, csrf).status,
+            )
+            assertEquals(1, store.all().size)
             // The new one may not be one this chiro has already.
             val excluded = o["publicKey"]!!.jsonObject["excludeCredentials"]!!.jsonArray
             assertEquals(1, excluded.size)

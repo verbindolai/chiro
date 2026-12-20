@@ -12,6 +12,7 @@ import { SETUP_STEPS } from '../setup.ts'
 import { navigate, useLocation } from '../router.ts'
 import type { ClientView, EnrollLink, PoliciesAnswer, ServerView, SetupService, SetupState, SetupStep } from '../types.ts'
 import { ActionBar, ConfirmDialog, Copy, ErrorBox, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
+import { confirmTouch, passkeyError } from '../webauthn.ts'
 
 
 /**
@@ -354,9 +355,11 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
     setError(null)
     await run(async () => {
       try {
-        setLink(await api.post<EnrollLink>('/api/passkeys/link', { name }))
+        // A link is a passkey for whoever opens it: chiro asks for one of yours before it makes one.
+        const confirm = await confirmTouch('link')
+        setLink(await api.post<EnrollLink>('/api/passkeys/link', { name, confirm }))
       } catch (e) {
-        setError(message(e))
+        setError(e instanceof DOMException ? passkeyError(e) : message(e))
       }
     })
   }

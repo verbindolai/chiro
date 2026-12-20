@@ -98,6 +98,9 @@ class OwnerContext(
     /** The WebAuthn ceremonies of the owner's sign-in. */
     val webAuthn: WebAuthn = WebAuthn(passkeys)
 
+    /** Turning encryption on: the steps that wait for their passkey. */
+    val encryptionSetups: EncryptionSetups = EncryptionSetups()
+
     /** Where passkeys work, from `CHIRO_PUBLIC_URL` (or localhost for local runs). */
     fun relyingParty(call: ApplicationCall): RelyingParty = RelyingParty.of(publicUrl, call)
 
@@ -266,6 +269,7 @@ fun Route.ownerApi(context: OwnerContext) {
         aiRoutes(context)
         chatRoutes(context)
         doctorRoutes(context)
+        encryptionRoutes(context)
         // A path the API does not have is a 404 in JSON, never the web app's page.
         route("{rest...}") {
             handle {
@@ -347,6 +351,8 @@ data class DocSummary(
     val added: String? = null,
     /** When a filed document was filed: its `filed`, else `added`; null outside the vault's folders. */
     val filed: String? = null,
+    /** chiro encrypted the file: the server cannot read it, the owner's browser decrypts it. */
+    val encrypted: Boolean = false,
 )
 
 internal fun summary(
@@ -360,7 +366,7 @@ internal fun summary(
         path = document.path,
         folder = document.location.folder,
         fileName = document.fileName,
-        title = meta.title ?: document.fileName.substringBeforeLast('.'),
+        title = meta.title ?: document.plainName.substringBeforeLast('.'),
         date = meta.date?.toString(),
         correspondent = meta.correspondent,
         type = meta.type,
@@ -377,6 +383,7 @@ internal fun summary(
             (meta.raw[Filed.KEY] ?: meta.raw["added"])
                 ?.toString()
                 ?.takeIf { document.location.zone == Location.Zone.VAULT },
+        encrypted = document.encrypted,
     )
 }
 

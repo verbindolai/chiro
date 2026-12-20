@@ -134,7 +134,7 @@ class MirrorInbox(
                 .createDirectories()
         try {
             val snapshot = vault.snapshot ?: run { vault.sync() }.let { vault.snapshot!! }
-            val known = snapshot.hashes.values.toSet()
+            val known = snapshot.contentHashes
             val staged = mutableMapOf<String, Path>()
             val duplicates = mutableListOf<Path>()
             for (file in ready) {

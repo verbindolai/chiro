@@ -1,6 +1,7 @@
 package chiro.cli
 
 import chiro.core.BuildInfo
+import chiro.core.encryption.KeyPin
 import chiro.core.init.StarterScheme
 import chiro.core.init.VaultFolder
 import chiro.core.init.VaultInitializer
@@ -226,7 +227,7 @@ class DoctorCommand : CliktCommand(name = "doctor") {
         val rot = FingerprintCache(vault.resolve(".chiro/fingerprints.json")).rot()
         val snapshot = VaultScanner(vault, verifyHashes = !noHashes).scan().let { it.copy(rot = rot) }
         val policies = loadPolicies(snapshot)
-        val result = Doctor(vault, snapshot, policies, pdfs = !noPdfs).check()
+        val result = Doctor(vault, snapshot, policies, pdfs = !noPdfs, keyPin = KeyPin.of(vault)).check()
         val problems = result.problems
         val notices = result.notices
         VaultFolder.refusal(vault)?.let {

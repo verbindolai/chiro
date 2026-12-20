@@ -9,7 +9,20 @@
     "chiro": { "const": 0 },
     "id": { "$ref": "#/$defs/ulid" },
     "file": { "type": "string", "minLength": 1 },
-    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "The SHA-256 of the file as it is on disk: of the encrypted file, for an encrypted document."
+    },
+    "encrypted": {
+      "const": "age",
+      "description": "chiro encrypted the document's file to the vault's public key (encryption.yaml): 'file' names '<name>.age', which the server cannot read. Only chiro sets and removes it."
+    },
+    "plain_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Only with 'encrypted': the SHA-256 the file had before chiro encrypted it. chiro takes a decrypted file back only when it has this hash, and knows the document when the same file comes in again."
+    },
     "title": { "type": "string", "minLength": 1 },
     "date": { "type": "string", "format": "date" },
     "date_source": { "enum": ["document", "received"] },
@@ -78,6 +91,8 @@
   "dependentRequired": {
     "file": ["sha256"],
     "sha256": ["file"],
+    "encrypted": ["file", "plain_sha256"],
+    "plain_sha256": ["encrypted"],
     "suggested_path": ["status"],
     "suggested_new_folder": ["status", "suggested_path"],
     "trashed_at": ["trashed_from", "trashed_by"],

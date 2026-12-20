@@ -1,9 +1,12 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { api, message } from './api.ts'
 import { byWhom, CLEARABLE, clearable, count, FLAG_NAMES, relative } from './format.ts'
-import type { FieldChange, InjectionWhy, Json, OpView, PlanView } from './types.ts'
+import type { EncryptionView, FieldChange, InjectionWhy, Json, OpView, PlanView } from './types.ts'
 import { ActionBar, ConfirmButton, ErrorBox, Link, TierBadge } from './ui.tsx'
 import { Icon } from './icons.tsx'
+import { encryptedFile } from './unlock.ts'
+import { UnlockDialog } from './unlockview.tsx'
+import { decrypt } from './vaultkey.ts'
 
 /**
  * A plan as chiro renders it: risks first, then each operation with chiro's own
@@ -23,6 +26,43 @@ export function PlanCard({
   const [error, setError] = useState<string | null>(null)
   /** "Not an attack" asked, and waiting for your answer. */
   const [clearing, setClearing] = useState(false)
+  /** A plan that decrypts: the encryption settings its unlock needs, loaded with the card. */
+  const [encryption, setEncryption] = useState<EncryptionView | null>(null)
+  const [unlocking, setUnlocking] = useState(false)
+  const [progress, setProgress] = useState<string | null>(null)
+  const needsKey = !!plan.needsKey
+
+  useEffect(() => {
+    if (!needsKey) return
+    let live = true
+    api.get<EncryptionView>('/api/encryption').then(
+      (v) => live && setEncryption(v),
+      (e: unknown) => live && setError(message(e)),
+    )
+    return () => {
+      live = false
+    }
+  }, [needsKey])
+
+  /** Decrypts the plan's documents here, hands each to chiro, then applies: null when done. */
+  async function applyWithKey(identity: string): Promise<string | null> {
+    const waiting = plan.ops.filter((op) => op.op === 'decrypt' && op.doc && !op.staged)
+    try {
+      for (const [i, op] of waiting.entries()) {
+        setProgress(`Decrypting ${i + 1} of ${waiting.length}…`)
+        const plain = await decrypt(await encryptedFile(op.doc!), identity)
+        await api.put(`/api/plans/${plan.id}/decrypted/${op.doc}`, new Blob([plain as Uint8Array<ArrayBuffer>]))
+      }
+      setProgress('Applying…')
+      const done = await api.post<{ ok: boolean; message?: string | null }>(`/api/plans/${plan.id}/apply`)
+      onDone?.('applied', done.message ?? undefined)
+      return null
+    } catch (e) {
+      return message(e)
+    } finally {
+      setProgress(null)
+    }
+  }
 
   async function act(action: 'apply' | 'reject' | 'not-an-attack') {
     setBusy(true)
@@ -77,7 +117,11 @@ export function PlanCard({
           <button type="button" disabled={busy} onClick={() => void act('reject')}>
             Reject
           </button>
-          {plan.risks.length > 0 ? (
+          {needsKey ? (
+            <button type="button" className="primary" disabled={busy || !encryption} onClick={() => setUnlocking(true)}>
+              Unlock and apply
+            </button>
+          ) : plan.risks.length > 0 ? (
             <ConfirmButton
               label="Apply"
               title="Apply despite the risks?"
@@ -100,6 +144,26 @@ export function PlanCard({
         </div>
       </header>
       {error && <ErrorBox error={error} />}
+      {unlocking && encryption && (
+        <UnlockDialog
+          title="Decrypt and apply?"
+          confirm="Unlock and apply"
+          view={encryption}
+          onKey={applyWithKey}
+          onClose={() => setUnlocking(false)}
+        >
+          <p>
+            chiro has no key for these documents. This browser decrypts them with yours and hands them to chiro, which checks each against the
+            hash it kept and puts it in place.
+          </p>
+          <ul className="risks">
+            {plan.risks.map((r, i) => (
+              <li key={i}>{r}</li>
+            ))}
+          </ul>
+          {progress && <p className="muted">{progress}</p>}
+        </UnlockDialog>
+      )}
       {plan.risks.length > 0 && (
         <ul className="risks" aria-label="Risks">
           {plan.risks.map((r, i) => (

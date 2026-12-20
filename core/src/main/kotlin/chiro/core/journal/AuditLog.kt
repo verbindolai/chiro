@@ -158,6 +158,30 @@ class AuditLog(
         return file
     }
 
+    /**
+     * Deletes the kept copies in `released/` of every request that named one of [documents]: they
+     * are encrypted now, and a text chiro once gave a client would be a plain copy of some of
+     * theirs, in the vault and in every backup of it. A list that named one among others goes
+     * whole: rather one text too many than one too few. The records stay as they are. Returns,
+     * for each document, how many texts went.
+     */
+    @Synchronized
+    fun forget(documents: Set<String>): Map<String, Int> {
+        val folder = dir.resolve(RELEASED)
+        if (documents.isEmpty() || !folder.isDirectory()) return emptyMap()
+        val kept = folder.listDirectoryEntries("*.txt").associateBy { it.name.removeSuffix(".txt") }
+        if (kept.isEmpty()) return emptyMap()
+        val gone = mutableSetOf<Pair<String, String>>()
+        for (record in read()) {
+            val file = kept[record.request] ?: continue
+            val named = (listOfNotNull(record.doc) + record.docs.orEmpty()).filter { it in documents }
+            if (named.isEmpty()) continue
+            Files.deleteIfExists(file)
+            named.forEach { gone += it to record.request }
+        }
+        return gone.groupingBy { it.first }.eachCount()
+    }
+
     /** The text [request] released, if a copy was kept. */
     fun released(request: String): String? =
         dir
@@ -247,8 +271,13 @@ class AuditLog(
             .firstOrNull { it.exists() }
     }
 
-    /** A call to a model, the cloud classifier's or a chat's, that sent something: its text was kept, at least for a while. */
-    private fun keepsCopy(record: AuditRecord): Boolean = record.tool in MODEL_CALLS && record.releasedSha256 != null
+    /**
+     * A request whose text was kept, at least for a while: a call to a model, the cloud
+     * classifier's or a chat's, that sent something, and a client's answer that was redacted or
+     * revealed, whose copy goes when its document is encrypted ([forget]).
+     */
+    private fun keepsCopy(record: AuditRecord): Boolean =
+        record.releasedSha256 != null && (record.tool in MODEL_CALLS || record.decision in KEPT_ANSWERS)
 
     /**
      * What came back for [record], an `answered` or `failed` record, checked against its
@@ -320,6 +349,13 @@ class AuditLog(
 
         /** The records of calls chiro makes to a model itself: the cloud classifier's and a chat's. */
         private val MODEL_CALLS = setOf(CLASSIFY, "chat")
+
+        /** The gateway's decisions whose answer is kept in `released/`: not the vault's own text. */
+        private val KEPT_ANSWERS = setOf("redacted", "revealed")
+
+        /** [AuditRecord.tool] and [AuditRecord.decision] of the note that a document's kept texts went. */
+        const val ENCRYPTION = "encryption"
+        const val TEXT_REMOVED = "text removed"
 
         /**
          * Removes texts in [dir] (`.chiro/sent/`, or a chat's folder in it), what was sent and what

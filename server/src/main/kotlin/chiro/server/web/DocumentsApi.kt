@@ -465,7 +465,8 @@ internal fun Route.documentRoutes(context: OwnerContext) {
         val document = context.document(snapshot, call.parameters["id"].orEmpty())
         val file = context.vault.vault.resolve(document.path)
         if (!file.exists()) throw ApiException(HttpStatusCode.NotFound, FILE_GONE)
-        val type = servedType(document.fileName)
+        // An encrypted file goes out as it is: the browser that asked decrypts it, or keeps the .age file.
+        val type = servedType(document.fileName).takeIf { !document.encrypted }
         val download = call.request.queryParameters["download"] != null || type == null
         call.response.header("X-Content-Type-Options", "nosniff")
         call.response.header(
@@ -786,11 +787,13 @@ private fun findNode(
 
 private fun media(document: Document): String {
     if (document.kind == Document.Kind.MARKDOWN) return "markdown"
-    val ext = document.fileName.substringAfterLast('.', "").lowercase()
+    // An encrypted file by the name it had: how the browser shows it once it has decrypted it.
+    val ext = document.plainName.substringAfterLast('.', "").lowercase()
     return when (ext) {
         "pdf" -> "pdf"
         in IMAGES -> "image"
-        "txt", "md", "csv" -> "text"
+        "md" -> if (document.encrypted) "markdown" else "text"
+        "txt", "csv" -> "text"
         else -> "other"
     }
 }

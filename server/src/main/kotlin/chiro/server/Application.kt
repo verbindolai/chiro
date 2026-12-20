@@ -18,6 +18,7 @@ import chiro.core.config.Environment
 import chiro.core.config.SecretResolver
 import chiro.core.config.SecretStore
 import chiro.core.config.StoreStatus
+import chiro.core.encryption.KeyPin
 import chiro.core.gateway.ClientInbox
 import chiro.core.gateway.Gateway
 import chiro.core.init.NotAVault
@@ -163,7 +164,9 @@ fun main() {
     // The server embeds in the background: the vault's changes never wait for it.
     val vault =
         System.getenv("CHIRO_VAULT")?.takeIf { it.isNotBlank() }?.let {
-            VaultService(Path.of(it), embedInBackground = true, indexInBackground = true)
+            val folder = Path.of(it)
+            // The key encryption was turned on with is noted in the data folder, where the vault's files cannot reach it.
+            VaultService(folder, embedInBackground = true, indexInBackground = true, keyPin = KeyPin.of(folder))
         }
     try {
         embeddedServer(Netty, port = port, host = "0.0.0.0") { chiroModule(vault, port = port) }.start(wait = true)
@@ -198,6 +201,8 @@ fun Application.chiroModule(
     onSetupLink: ((String) -> Unit)? = null,
     /** The port the server listens on, for the addresses the log names. */
     port: Int = LogLines.port(),
+    /** Where pushes go; by default the ntfy topic of the environment or the web app. Tests take them as they are sent. */
+    pushes: Notifier? = null,
     /** A folder on the server to import from without an upload: `/import`, read-only. */
     importFolder: java.nio.file.Path? =
         ImportSessions.folder(vault?.vault, warn = { LoggerFactory.getLogger("chiro.import").warn(it) }),
@@ -331,10 +336,14 @@ fun Application.chiroModule(
 
     val publicUrl = System.getenv("CHIRO_PUBLIC_URL")?.trim()?.ifEmpty { null }
     val notifier =
-        Notifier.fromEnvironment(
-            log = { LoggerFactory.getLogger("chiro.approvals").warn(it) },
-            secrets = { secretResolver.environment() },
-        )
+        pushes
+            ?: Notifier.fromEnvironment(
+                log = { LoggerFactory.getLogger("chiro.approvals").warn(it) },
+                secrets = { secretResolver.environment() },
+            )
+    // encryption.yaml is not the file encryption was turned on with, or chiro noted a key it did
+    // not see turned on: the owner hears of it at once, whatever page they have open.
+    vault?.onEncryptionAlert { notifier?.notice("chiro: encryption needs you", it, urgent = true) }
     // Where passkeys work, and whether approval requests reach the owner's phone.
     if (vault != null) {
         val log = LoggerFactory.getLogger("chiro.setup")

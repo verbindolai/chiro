@@ -37,7 +37,7 @@ data class VaultState(
     /** Folder → digest of its folder note's frontmatter. */
     val folderNotes: Map<String, String> = emptyMap(),
     /**
-     * `policies.yaml`, `mirrors.yaml` and `clients.yaml` in `00-09 System/01 …`: path → SHA-256 of
+     * `policies.yaml`, `mirrors.yaml`, `clients.yaml` and `encryption.yaml` in `00-09 System/01 …`: path → SHA-256 of
      * the file. Empty in a state saved before chiro kept them, which then journals no change.
      */
     val systemFiles: Map<String, String> = emptyMap(),
@@ -47,6 +47,9 @@ data class VaultState(
         path: String,
         sha256: String,
     ): VaultState = copy(systemFiles = systemFiles + (path to sha256))
+
+    /** This state without system file [path]: chiro removed it and journalled that itself. */
+    fun withoutSystemFile(path: String): VaultState = copy(systemFiles = systemFiles - path)
 
     fun save(file: Path) {
         file.parent.createDirectories()
@@ -85,8 +88,11 @@ data class VaultState(
                         }.toMap(),
             )
 
-        /** The system files whose changes are journalled: `policy.changed`, `mirror.changed`, `client.changed`. */
-        val WATCHED = listOf("policies.yaml", "mirrors.yaml", "clients.yaml")
+        /**
+         * The system files whose changes are journalled: `policy.changed`, `mirror.changed`,
+         * `client.changed`, `encryption.changed`.
+         */
+        val WATCHED = listOf("policies.yaml", "mirrors.yaml", "clients.yaml", "encryption.yaml")
 
         /** Whether [path] is one of [WATCHED], directly in `00-09 System/01 …`. */
         fun isWatched(path: String) = path.count { it == '/' } == 2 && path.substringAfterLast('/') in WATCHED

@@ -5,7 +5,8 @@ import { DeviceLink } from '../devicelink.tsx'
 import { useFlight, useLoad } from '../hooks.ts'
 import type { Done, PasskeyInfo, SessionView } from '../types.ts'
 import { ConfirmButton, ErrorBox, FormPage, Loading, Notice, PageHeader } from '../ui.tsx'
-import { createPasskey, passkeyError } from '../webauthn.ts'
+import { lock } from '../unlock.ts'
+import { confirmTouch, createPasskey, passkeyError } from '../webauthn.ts'
 
 type Options = { ceremony: string; publicKey: Record<string, unknown> }
 
@@ -24,7 +25,9 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
     setNotice(null)
     await run(async () => {
       try {
-        const options = await api.post<Options>('/api/passkeys/register/options')
+        // First a passkey that exists, then the new one: a signed-in browser alone adds none.
+        const confirm = await confirmTouch('add')
+        const options = await api.post<Options>('/api/passkeys/register/options', { confirm })
         const credential = await createPasskey(options.publicKey)
         const done = await api.post<Done>('/api/passkeys/register', { ceremony: options.ceremony, credential, name })
         setNotice(done.message ?? 'Added.')
@@ -52,6 +55,7 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
     setError(null)
     try {
       await api.del<Done>(`/api/sessions/${s.id}`)
+      if (s.current) lock()
       if (s.current) onSignedOut()
       else sessions.reload()
     } catch (e) {
@@ -60,6 +64,8 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
   }
 
   async function signOut() {
+    // The vault's key leaves this tab first, whatever the server answers.
+    lock()
     try {
       await api.post<Done>('/api/session/sign-out')
     } finally {
@@ -115,6 +121,10 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
             </tbody>
           </table>
         )}
+        <p className="muted">
+          A new passkey, here or by a link, takes a touch of one you have: a signed-in browser alone adds none. chiro tells your phone of
+          every new one.
+        </p>
         <form
           className="inline-form"
           onSubmit={(e) => {

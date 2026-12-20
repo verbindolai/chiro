@@ -47,6 +47,16 @@ internal class EmbeddingCache(
         Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
+    /** Forgets the vector kept under [key]. */
+    fun delete(key: String) {
+        runCatching { Files.deleteIfExists(file(key)) }
+    }
+
+    /** Forgets every vector: the next embedding makes them again. */
+    fun clear() {
+        runCatching { dir.toFile().deleteRecursively() }
+    }
+
     /** Two levels of fan-out, so a large vault does not put every file in one folder. */
     private fun file(key: String): Path = dir.resolve(key.take(2)).resolve("$key.f32")
 }

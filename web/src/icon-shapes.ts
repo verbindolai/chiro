@@ -77,6 +77,7 @@ export const ICONS = {
   ],
   // The doctor: a pulse line.
   doctor: [['p', 'M3 12.5h4l2-5.5 4 11 2.5-5.5H21']],
+  lock: lock(false),
   passkeys: [
     ['p', 'M5.2 17.5A9 9 0 0 1 4.5 14v-1.5a7.5 7.5 0 0 1 12.8-5.3'],
     ['p', 'M19.2 10a7.5 7.5 0 0 1 .3 2.5V14'],
