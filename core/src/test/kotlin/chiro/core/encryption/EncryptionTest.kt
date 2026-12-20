@@ -299,10 +299,16 @@ class EncryptionTest {
     @Test
     fun `a document filed from the inbox into the last tier is encrypted with the filing`() {
         turnOn()
-        val waiting = scan().documents.first { it.location.zone == Location.Zone.INBOX && it.path.endsWith("Rechnung_8817.pdf") }
+        val waiting =
+            scan().documents.first {
+                it.location.zone == Location.Zone.INBOX &&
+                    it.path.endsWith("Rechnung_8817.pdf")
+            }
         val id = waiting.meta.id!!
         val plan =
-            Inbox(service).file(id, Filing(folder = doctors, title = "Befund Belastungs-EKG", date = LocalDate.of(2031, 3, 4)))
+            Inbox(
+                service,
+            ).file(id, Filing(folder = doctors, title = "Befund Belastungs-EKG", date = LocalDate.of(2031, 3, 4)))
         assertEquals(Encrypt(id), plan.ops.last())
         assertTrue(plan.risks.isEmpty(), "the filing form was the review: " + plan.risks)
         service.applyPlan(plan.id)

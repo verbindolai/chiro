@@ -373,26 +373,62 @@ class EncryptionApiTest {
                     .map { it.jsonObject }
                     .single { it.text("name") == "Phone" }
             assertEquals("false", second.text("unlocks"))
-            val wrap =
-                buildJsonObject {
-                    put("credential", second.text("credential"))
-                    put("nonce", "cGhvbmUtbm9uY2U")
-                    put("wrapped", "cGhvbmUtd3JhcHBlZC1rZXk")
-                }
-            assertEquals(HttpStatusCode.OK, browser.post("/api/encryption/passkeys", wrap).status)
-            assertEquals(2, Encryption.parse(settings.readText()).passkeys.size)
-            assertEquals(
-                HttpStatusCode.Conflict,
-                browser.post("/api/encryption/passkeys", wrap).status,
-                "never replaced",
-            )
-            val unknown =
-                buildJsonObject {
-                    put("credential", "bm90LWEtcGFzc2tleQ")
-                    put("nonce", "cGhvbmUtbm9uY2U")
-                    put("wrapped", "cGhvbmUtd3JhcHBlZC1rZXk")
-                }
-            assertEquals(HttpStatusCode.NotFound, browser.post("/api/encryption/passkeys", unknown).status)
+
+            // What the browser sends to let a passkey in: that passkey's answer to chiro's challenge, and the wrap.
+            suspend fun letIn(
+                with: SoftAuthenticator,
+                answerTo: JsonObject? = null,
+                offered: Boolean = true,
+            ): HttpResponse {
+                val o = answerTo ?: browser.post("/api/encryption/passkeys/options", buildJsonObject {}).json()
+                val publicKey = o["publicKey"]!!.jsonObject
+                // A browser offers only the server's passkeys; a forged answer does not ask the browser.
+                val asked =
+                    if (offered) {
+                        publicKey
+                    } else {
+                        buildJsonObject {
+                            put(
+                                "challenge",
+                                publicKey.text("challenge"),
+                            )
+                        }
+                    }
+                return browser.post(
+                    "/api/encryption/passkeys",
+                    buildJsonObject {
+                        put("ceremony", o.text("ceremony"))
+                        put("credential", with.get(asked))
+                        put("nonce", "cGhvbmUtbm9uY2U")
+                        put("wrapped", "cGhvbmUtd3JhcHBlZC1rZXk")
+                    },
+                )
+            }
+
+            // A session alone lets no one in: without the passkey's own answer there is no wrap.
+            val bare =
+                browser.post(
+                    "/api/encryption/passkeys",
+                    buildJsonObject {
+                        put("credential", second.text("credential"))
+                        put("nonce", "cGhvbmUtbm9uY2U")
+                        put("wrapped", "cGhvbmUtd3JhcHBlZC1rZXk")
+                    },
+                )
+            assertEquals(HttpStatusCode.BadRequest, bare.status, bare.bodyAsText())
+            // Nor does a passkey this chiro does not know, or an answer to another session's challenge.
+            assertEquals(HttpStatusCode.Unauthorized, letIn(SoftAuthenticator(origin), offered = false).status)
+            val elsewhere = browser(phone, name = null)
+            val theirs = elsewhere.post("/api/encryption/passkeys/options", buildJsonObject {}).json()
+            assertEquals(HttpStatusCode.Conflict, letIn(phone, answerTo = theirs).status)
+            assertEquals(1, Encryption.parse(settings.readText()).passkeys.size)
+
+            val added = letIn(phone)
+            assertEquals(HttpStatusCode.OK, added.status, added.bodyAsText())
+            val wraps = Encryption.parse(settings.readText()).passkeys
+            assertEquals(listOf("Laptop", "Phone"), wraps.map { it.name })
+            assertEquals(second.text("credential"), wraps.last().credential)
+            assertEquals(HttpStatusCode.Conflict, letIn(phone).status, "never replaced")
 
             // Removed on the Passkeys page: its wrap goes with it.
             val removed =

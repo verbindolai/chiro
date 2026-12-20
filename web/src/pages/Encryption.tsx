@@ -429,12 +429,17 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
     act(async () => {
       const identity = heldKey(view.recipient)
       if (!identity) throw new Error('Unlock this tab first: the key is wrapped for the passkey here.')
-      const answer = await passkeySecret(view.rpId!, [p.credential], fromB64url(view.prfSalt!))
-      if (!answer.secret) {
+      // One touch does both: chiro checks it, so that a session alone lets no passkey in, and it gives the secret.
+      const start = await api.post<{ ceremony: string; publicKey: Record<string, unknown> }>('/api/encryption/passkeys/options', {})
+      const touch = await getPasskeyWithSecret(
+        { ...start.publicKey, allowCredentials: [{ type: 'public-key', id: p.credential }] },
+        fromB64url(view.prfSalt!),
+      )
+      if (!touch.secret) {
         throw new Error(`“${p.name}” gave no key: its authenticator or this browser lacks the PRF extension. It still signs you in.`)
       }
-      const wrapped = await wrap(identity, answer.secret, view.prfSalt!, view.recipient!, p.credential)
-      await api.post('/api/encryption/passkeys', { credential: p.credential, ...wrapped })
+      const wrapped = await wrap(identity, touch.secret, view.prfSalt!, view.recipient!, touch.credential.id as string)
+      await api.post('/api/encryption/passkeys', { ceremony: start.ceremony, credential: touch.credential, ...wrapped })
       return `“${p.name}” can unlock now.`
     })
 

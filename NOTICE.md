@@ -2,7 +2,7 @@
 
 chiro itself is licensed under the AGPL-3.0-only ([LICENSE](LICENSE)). It is built on, and its
 images contain, the software below, each under its own licence. All of it may be combined with
-and distributed beside chiro under the AGPL. Checked 2026-12-02; Dependabot keeps the versions
+and distributed beside chiro under the AGPL. Checked 2026-12-20; Dependabot keeps the versions
 current, so check a component's own licence when it changes.
 
 ## The server and CLI (Kotlin, in `ghcr.io/verbindolai/chiro`)
@@ -25,6 +25,15 @@ The full list with versions: `./gradlew :server:dependencies --configuration run
 |---|---|
 | React, React DOM | MIT |
 | marked | MIT |
+| age-encryption (typage), which opens encrypted documents in the browser | BSD-3-Clause |
+| noble (hashes, curves, ciphers, post-quantum), scure (base, bip39) | MIT |
+| PDF.js (`pdfjs-dist`), which draws a decrypted PDF, with its character maps (Adobe, BSD-3-Clause) | Apache-2.0 |
+| PDF.js's standard fonts: Foxit's, and Liberation Sans | BSD-3-Clause, and GPL-2.0 with Red Hat's font exception |
+| PDF.js's JBIG2 and JPEG 2000 decoders (PDFium's JBIG2, OpenJPEG) | BSD-3-Clause, and BSD-2-Clause |
+
+The fonts are separate files that PDF.js loads for a PDF that names a standard font without
+carrying it; chiro's code does not link them. The licence texts of the fonts, the character maps
+and the decoders are served beside them, under `/pdfjs/`.
 
 ## Programs in the image
 

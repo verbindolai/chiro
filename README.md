@@ -42,6 +42,9 @@ one gate that limits what it sees and turns every change it wants into a plan yo
 - **Backups and mirrors.** Nightly [restic](https://restic.net) backups to a disk, a server or a
   cloud through rclone, with regular test restores; mirrors carry your documents to other devices
   through Syncthing or rclone, and bring back what you drop into their inbox.
+- **Encryption for the last tier**, if you turn it on: Sealed documents are
+  [age](https://age-encryption.org) files that the server itself cannot open. You read them in the
+  browser after a touch of your passkey, and anywhere with your recovery key and the `age` tool.
 - **Prompt-injection defences.** Text a reader cannot see on the page is left out of what any model
   reads, and documents that look like instructions to a model are flagged and wait for you.
 

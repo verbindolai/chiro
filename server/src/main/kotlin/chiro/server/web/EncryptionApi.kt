@@ -108,10 +108,25 @@ data class SetupOptions(
     val probe: String,
 )
 
+/** The private key as the browser wrapped it for the passkey that was just touched. */
 @Serializable
 data class WrapRequest(
-    /** The passkey the key is wrapped for; at setup, the one that confirmed. */
-    val credential: String? = null,
+    val nonce: String,
+    val wrapped: String,
+)
+
+@Serializable
+data class WrapOptions(
+    val ceremony: String,
+    /** Options for `navigator.credentials.get()`: the touch of the passkey that is let in. */
+    val publicKey: JsonObject,
+)
+
+@Serializable
+data class WrapFinish(
+    val ceremony: String,
+    /** The passkey's answer to [WrapOptions.publicKey]; the wrap is recorded for the passkey that gave it. */
+    val credential: JsonObject,
     val nonce: String,
     val wrapped: String,
 )
@@ -234,17 +249,29 @@ internal fun Route.encryptionRoutes(context: OwnerContext) {
         }
         call.respond(view(context, call))
     }
-    // The key, wrapped in the browser for one more of this server's passkeys.
+    // One more passkey is let in by its own touch, which chiro checks as it checks a sign-in: a
+    // session alone adds no one. The same touch gives the browser the secret it wraps the key with.
+    post("/encryption/passkeys/options") {
+        val rp = readyParty(context, call)
+        if (Encryption.path(context.snapshot()) == null) throw ApiException(HttpStatusCode.Conflict, OFF)
+        val (ceremony, options) = context.webAuthn.requestOptions(rp, WebAuthn.Kind.CONFIRM, call.owner.device)
+        call.respond(WrapOptions(ceremony, options))
+    }
     post("/encryption/passkeys") {
         val rp = readyParty(context, call)
-        val request = call.receive<WrapRequest>()
+        val request = call.receive<WrapFinish>()
         val passkey =
-            context.passkeys.all().firstOrNull { it.id == request.credential }
-                ?: throw ApiException(HttpStatusCode.NotFound, "This passkey is not one of this chiro's.")
-        val wrap = wrapOf(request, passkey, rp, now())
+            context.webAuthn.authenticate(
+                rp,
+                request.ceremony,
+                request.credential,
+                WebAuthn.Kind.CONFIRM,
+                call.owner.device,
+            )
+        val wrap = wrapOf(WrapRequest(request.nonce, request.wrapped), passkey, rp, now())
         change(context, call, "passkey added ${passkey.name}", urgent = false) { text, _ ->
             val settings = settings(text)
-            // A wrap is never replaced: a session alone cannot swap a passkey's key for one that opens nothing.
+            // A wrap is never replaced, not even by its own passkey: what unlocks keeps unlocking until it is removed.
             if (settings.passkeys.any { it.credential == wrap.credential && it.rp == wrap.rp }) {
                 throw ApiException(HttpStatusCode.Conflict, "“${passkey.name}” can unlock already.")
             }
@@ -268,7 +295,7 @@ internal fun Route.encryptionRoutes(context: OwnerContext) {
     // recovery key would open what is left.
     post("/encryption/off") {
         change(context, call, "off", urgent = true) { text, snapshot ->
-            if (text == null) throw ApiException(HttpStatusCode.Conflict, "Encryption is off.")
+            if (text == null) throw ApiException(HttpStatusCode.Conflict, OFF)
             val left = snapshot.documents.count { it.encrypted }
             if (left > 0) {
                 throw ApiException(
@@ -405,7 +432,7 @@ private fun view(
 }
 
 private fun settings(text: String?): Encryption {
-    if (text == null) throw ApiException(HttpStatusCode.Conflict, "Encryption is off.")
+    if (text == null) throw ApiException(HttpStatusCode.Conflict, OFF)
     return try {
         Encryption.parse(text)
     } catch (e: IllegalArgumentException) {
@@ -495,6 +522,7 @@ private fun readyParty(
 private fun now(): String = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString()
 
 private const val ON_ALREADY = "Encryption is on already."
+private const val OFF = "Encryption is off."
 private const val MAX_WRAP = 512
 private val RANDOM = SecureRandom()
 private val B64 = Base64.getUrlDecoder()

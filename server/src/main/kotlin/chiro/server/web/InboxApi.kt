@@ -1,12 +1,11 @@
 package chiro.server.web
 
-import chiro.core.plan.Encrypt
-
 import chiro.core.approval.ApprovalRequest
 import chiro.core.clients.ClientRegistry
 import chiro.core.intake.Capture
 import chiro.core.intake.Filing
 import chiro.core.intake.Inbox
+import chiro.core.plan.Encrypt
 import chiro.core.vault.JohnnyDecimal
 import chiro.core.vault.Location
 import chiro.server.nextStep

@@ -5,7 +5,11 @@ without chiro: original documents, Markdown with YAML frontmatter, YAML and JSON
 chiro knows beyond that is a cache it rebuilds. Text is UTF-8 with LF line endings, and names
 are Unicode NFC, so macOS, Linux and Windows agree on them. The machine-readable part is in
 [vault-format/schemas/](vault-format/schemas/): JSON Schemas for notes files, folder notes,
-`policies.yaml`, `mirrors.yaml` and `clients.yaml`.
+`policies.yaml`, `mirrors.yaml`, `clients.yaml` and `encryption.yaml`.
+
+One kind of file is not plain, and only if you turn it on: with encryption on, the documents of
+the last tier are [age](https://age-encryption.org) files, which the `age` tool opens with your
+recovery key and nothing of chiro ([Encrypted documents](#encrypted-documents)).
 
 ## Layout
 
@@ -121,6 +125,53 @@ document's tier is the most restrictive of its folders' tiers, the rules in `pol
 match it, and its own `tier`; a setting below can tighten a tier, never loosen it. The last tier
 never leaves the server.
 
+## Encrypted documents
+
+Off unless you turn it on in the web app (**Encryption**). A vault without
+`00-09 System/01 Chiro/encryption.yaml` has no encrypted file, and everything on this page but
+this section describes it.
+
+With it on, a document in the last tier is an age file: its own name plus `.age`, encrypted to the
+public key in `encryption.yaml`. The private key is never on the server: it is your recovery key
+(24 words, and the same key as an `AGE-SECRET-KEY-1…` line), and each passkey you let unlock holds
+it wrapped. So chiro can encrypt a document and cannot read one again.
+
+```
+41.02 Hausarztpraxis/
+├── 2026-06-03 Dr. med. Sabine Roth - Arztbrief Blutbild.pdf.age
+└── 2026-06-03 Dr. med. Sabine Roth - Arztbrief Blutbild.pdf.age.md    notes file, not encrypted
+```
+
+```yaml
+file: "2026-06-03 Dr. med. Sabine Roth - Arztbrief Blutbild.pdf.age"
+sha256: 4be0…      # of the age file, as it is on disk
+encrypted: age
+plain_sha256: 7c1d…   # of the document before it was encrypted
+```
+
+- **Without chiro**: `age -d -i chiro-recovery-key.txt -o letter.pdf "… .pdf.age"`. The file
+  the web app lets you download when you turn encryption on is an age identity file as it is.
+- **What stays readable**: the file's name, its folders, and its notes file with the title, date,
+  sender, tags and your `## Notes`. chiro lists and finds the document by them. Its
+  `## Extracted text` is removed when the document is encrypted, as is everything `.chiro/` held of
+  its text and pages.
+- **`plain_sha256`** is how chiro checks a decrypted file before it takes it back, and how it knows
+  the document when the same file comes in again. Someone who has a file can thereby tell that
+  it is in the vault.
+- **A Markdown document** in the last tier becomes `Name.md.age` with a notes file
+  `Name.md.age.md` that carries its frontmatter; decrypted, it is one file again.
+- **Only chiro's plans encrypt and decrypt.** A plan that takes a document into the last tier
+  encrypts it in the same step; one of yours that takes it out decrypts it, in your browser,
+  with your key. Until then an encrypted document counts as the last tier wherever it lies. An
+  age file that chiro did not make (no `encrypted: age` in its notes file) is a document like any
+  other.
+- **`encryption.yaml`** holds the public key (`recipient`), `prf_salt`, and under `passkeys` one
+  entry per passkey that unlocks: its credential id, the host it belongs to (`rp`), and the private
+  key encrypted with AES-256-GCM under a key that only that passkey gives (the WebAuthn PRF
+  extension, through HKDF-SHA-256). Nothing in the file is secret, and it travels with the vault:
+  a restored or moved vault opens with the recovery key, and with a passkey when the server has the
+  same host name.
+
 ## chiro's own files
 
 ```
@@ -128,6 +179,7 @@ never leaves the server.
 ├── policies.yaml          tiers, rules, trash and limits
 ├── mirrors.yaml           sync targets and their limits
 ├── clients.yaml           AI clients and chats, their trust and limits (tokens only as SHA-256)
+├── encryption.yaml        only with encryption on: the public key, and who unlocks
 ├── backup.ignore          what backups leave out, in gitignore syntax
 ├── journal/2026-11.jsonl  every change to the vault, in order
 ├── undo/2026-11.jsonl     applied plans and how to reverse them

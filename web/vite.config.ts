@@ -18,7 +18,8 @@ function pdfjsData(): Plugin {
   const folders: Record<string, (name: string) => boolean> = {
     standard_fonts: () => true,
     cmaps: () => true,
-    wasm: (name) => name.endsWith('_nowasm_fallback.js') || name.startsWith('LICENSE'),
+    // The two decoders as JavaScript, and the licences of exactly those.
+    wasm: (name) => name.endsWith('_nowasm_fallback.js') || /^LICENSE_(PDFJS_)?(JBIG2|OPENJPEG)$/.test(name),
   }
   const files = () =>
     Object.entries(folders).flatMap(([folder, wanted]) =>
