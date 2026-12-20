@@ -71,7 +71,26 @@ jobs:
           rclone version
 
       - name: Server, CLI and core
-        run: ./gradlew build
+        run: ./gradlew build :server:installDist :cli:installDist
+
+      # The images package this build, the one just tested, instead of building it again in Docker:
+      # there Gradle has no cache and fetches every dependency from Maven Central, which answers
+      # with HTTP 429 (Too Many Requests) often enough to fail the image jobs. The JARs are the
+      # same for amd64 and arm64. A tar, as an artifact alone would lose the start scripts' mode.
+      - name: Distributions for the image
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp -r server/build/install/chiro-server "$RUNNER_TEMP/dist/server"
+          cp -r cli/build/install/chiro "$RUNNER_TEMP/dist/cli"
+          tar -C "$RUNNER_TEMP/dist" -cf "$RUNNER_TEMP/dist.tar" server cli
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: ${{ runner.temp }}/dist.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
   # Each architecture builds natively on its own runner. A pull request loads the image and checks
   # it there; a push sends it to ghcr.io by digest only, and the job below tags both as one image.
@@ -91,6 +110,17 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
+
+      # The server and the CLI as the build job built and tested them: the Dockerfile's dist stage.
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: ${{ runner.temp }}
+
+      - name: Distributions
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          tar -C "$RUNNER_TEMP/dist" -xf "$RUNNER_TEMP/dist.tar"
 
       - uses: docker/setup-buildx-action@v4
 
@@ -117,6 +147,8 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          # In place of the Dockerfile's web, build and dist stages, which then do not run.
+          build-contexts: dist=${{ runner.temp }}/dist
           platforms: linux/${{ matrix.arch }}
           # A pull request's image stays on the runner for the checks below; a push sends only
           # its layers and manifest, which "Publish image" tags.

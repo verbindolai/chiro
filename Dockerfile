@@ -23,8 +23,17 @@ COPY tools tools
 # The starter scheme for `chiro init` is bundled from the format docs.
 COPY docs/vault-format docs/vault-format
 COPY --from=web /src/web/dist web/dist
-# Tests and lint already ran in CI's build job; this stage only packages.
+# Tests and lint run in CI's build job, not here; this stage only packages.
 RUN ./gradlew :server:installDist :cli:installDist --no-daemon -x test
+
+# --- Distributions ----------------------------------------------------------
+# What the image runs: the server's and the CLI's installed distributions.
+# CI passes in the ones its build job built and tested, as a build context named dist that takes
+# this stage's place (`--build-context dist=DIR`, with DIR/server and DIR/cli); the stages above
+# are then skipped, and the image jobs fetch nothing from Maven Central.
+FROM scratch AS dist
+COPY --from=build /src/server/build/install/chiro-server/ /server/
+COPY --from=build /src/cli/build/install/chiro/ /cli/
 
 # --- Runtime ----------------------------------------------------------------
 FROM eclipse-temurin:25-jre
@@ -80,9 +89,9 @@ RUN apt-get update \
  && rclone version \
  && tini --version
 WORKDIR /app
-COPY --from=build /src/server/build/install/chiro-server/ /app/
+COPY --from=dist /server/ /app/
 # The admin CLI: docker exec <container> chiro doctor /vault
-COPY --from=build /src/cli/build/install/chiro/ /opt/chiro/
+COPY --from=dist /cli/ /opt/chiro/
 
 ARG CHIRO_VERSION=dev
 ARG CHIRO_COMMIT=unknown
