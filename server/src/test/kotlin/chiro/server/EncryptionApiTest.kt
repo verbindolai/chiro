@@ -275,7 +275,7 @@ class EncryptionApiTest {
         }
 
     @Test
-    fun `the documents of the last tier are encrypted by a plan, served as they are, and decrypted only with the owner's file`() =
+    fun `the last tier is encrypted by a plan, served as it is, and decrypted only with the owner's file`() =
         testApplication {
             start()
             val laptop = SoftAuthenticator(origin)
