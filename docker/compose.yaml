@@ -69,7 +69,7 @@ services:
   # closed: chiro may only write to the topic `chiro`, with its token; your phone may only read it,
   # with the account `phone`. Phones reach it at NTFY_BASE_URL.
   ntfy:
-    image: binwiederhier/ntfy:v2.38.3
+    image: binwiederhier/ntfy:v2.38.4
     profiles: [ntfy]
     command: serve
     restart: unless-stopped
