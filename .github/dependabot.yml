@@ -7,6 +7,12 @@ updates:
     groups:
       gradle-minor:
         update-types: [minor, patch]
+    # CodeQL's Kotlin analysis supports versions below 2.4.30 (see gradle/libs.versions.toml).
+    ignore:
+      - dependency-name: org.jetbrains.kotlin.jvm
+        versions: [">= 2.4.30"]
+      - dependency-name: org.jetbrains.kotlin.plugin.serialization
+        versions: [">= 2.4.30"]
 
   - package-ecosystem: npm
     directory: /web

@@ -1,5 +1,7 @@
 [versions]
-kotlin = "2.5.0"
+# CodeQL's Kotlin analysis supports versions below 2.4.30 and stops for anything newer: raise this
+# when it supports 2.5, and drop the matching ignore in .github/dependabot.yml.
+kotlin = "2.4.21"
 ktor = "3.6.2"
 kotlinx-serialization = "1.13.0"
 logback = "1.6.8"
