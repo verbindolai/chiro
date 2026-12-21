@@ -785,7 +785,7 @@ private fun findNode(
     return null
 }
 
-private fun media(document: Document): String {
+internal fun media(document: Document): String {
     if (document.kind == Document.Kind.MARKDOWN) return "markdown"
     // An encrypted file by the name it had: how the browser shows it once it has decrypted it.
     val ext = document.plainName.substringAfterLast('.', "").lowercase()

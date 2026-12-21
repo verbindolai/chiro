@@ -234,6 +234,7 @@ fun Route.ownerApi(context: OwnerContext) {
         call.respond(
             SessionInfo(
                 signedIn = session != null,
+                offlinePreview = session != null && context.offlinePreview,
                 device = session?.let { DeviceRef(it.device, it.name) },
                 csrf = session?.csrf,
                 passkeys =
@@ -264,6 +265,7 @@ fun Route.ownerApi(context: OwnerContext) {
         importRoutes(context)
         backupRoutes(context)
         mirrorRoutes(context)
+        if (context.offlinePreview) deviceMirrorRoutes(context)
         serverRoutes(context)
         keysRoutes(context)
         aiRoutes(context)
@@ -390,6 +392,7 @@ internal fun summary(
 @Serializable
 data class SessionInfo(
     val signedIn: Boolean,
+    val offlinePreview: Boolean = false,
     val device: DeviceRef? = null,
     val csrf: String? = null,
     /** Whether passkeys work here and one is enrolled: what the sign-in page offers. */

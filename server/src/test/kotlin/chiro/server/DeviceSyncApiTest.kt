@@ -1,0 +1,300 @@
+package chiro.server
+
+import chiro.core.config.Environment
+import chiro.core.knownsecrets.KnownSecretsSource
+import chiro.core.service.VaultService
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import java.nio.file.Files
+import java.nio.file.Path
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import java.util.UUID
+import kotlin.io.path.createDirectories
+import kotlin.io.path.createTempDirectory
+import kotlin.io.path.name
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+/** What a registered installation may fetch, and what ends it. */
+class DeviceSyncApiTest {
+    private val root = createTempDirectory("chiro-device-sync")
+    private val sample = Path.of(System.getProperty("chiro.sampleVault") ?: "../sample-vault")
+    private val vault: Path = root.resolve("vault").also { sample.toFile().copyRecursively(it.toFile()) }
+    private val data = root.resolve("data").createDirectories()
+    private val base = "/api/device-mirrors"
+    private val b64 = Base64.getUrlEncoder().withoutPadding()
+
+    @AfterTest
+    fun cleanUp() {
+        root.toFile().deleteRecursively()
+    }
+
+    private inner class Installation(
+        val owner: OwnerBrowser,
+        val auth: SoftAuthenticator,
+    ) {
+        val id: String = UUID.randomUUID().toString()
+        val keys: KeyPair =
+            KeyPairGenerator
+                .getInstance("EC")
+                .apply { initialize(ECGenParameterSpec("secp256r1")) }
+                .generateKeyPair()
+        var binding = ""
+        var version = 0L
+        var proof = ""
+
+        fun sign(
+            text: String,
+            with: KeyPair = keys,
+        ): String {
+            val signature = Signature.getInstance("SHA256withECDSAinP1363Format")
+            signature.initSign(with.private)
+            signature.update(text.toByteArray())
+            return b64.encodeToString(signature.sign())
+        }
+
+        suspend fun save(
+            areas: String,
+            tier: String,
+            originals: Boolean,
+        ) {
+            val key = b64.encodeToString(keys.public.encoded)
+            val bound = if (version == 0L) "" else ",\"vault\":\"$binding\""
+            val scope = """{"areas":[$areas],"tierLimit":"$tier","originals":$originals}"""
+            val change =
+                """{"id":"$id","name":"Phone","scope":$scope,"version":$version,"publicKey":"$key"$bound}"""
+            val asked = owner.postJson("$base/options", change).obj
+            binding = asked.str("vault")!!
+            val options = asked["options"]!!.obj
+            val ceremony = options.str("ceremony")!!
+            val signed = if (version == 0L) change.dropLast(1) + ",\"vault\":\"$binding\"}" else change
+            val confirm = """{"ceremony":"$ceremony","credential":${auth.get(options["publicKey"]!!.obj)}}"""
+            val body = """{"change":$signed,"confirm":$confirm,"proof":"${sign("chiro device v1 $ceremony")}"}"""
+            val saved = if (version == 0L) owner.post(base, body) else owner.put("$base/$id", body)
+            version = OwnerBrowser.parsed(saved).str("version")!!.toLong()
+        }
+
+        suspend fun challenge(): String = owner.postJson("$base/$id/challenge").str("challenge")!!
+
+        suspend fun answer(
+            challenge: String,
+            signature: String = sign("chiro device sync v1 $binding $id $challenge"),
+        ): HttpResponse = owner.post("$base/$id/proof", """{"challenge":"$challenge","signature":"$signature"}""")
+
+        suspend fun prove() {
+            proof = OwnerBrowser.parsed(answer(challenge())).str("proof")!!
+        }
+
+        suspend fun fetch(path: String): HttpResponse =
+            owner.client.get("$base/$id/$path") { header("X-Chiro-Device-Proof", proof) }
+
+        suspend fun manifest(): JsonObject = OwnerBrowser.parsed(fetch("manifest")).obj
+
+        suspend fun file(document: JsonElement): HttpResponse =
+            fetch("files/${document.str("id")}?sha256=${document.str("sha256")}")
+
+        suspend fun ack(generation: String): HttpResponse =
+            owner.client.post("$base/$id/ack") {
+                contentType(ContentType.Application.Json)
+                header("X-Chiro-CSRF", owner.csrf)
+                header("X-Chiro-Device-Proof", proof)
+                setBody("""{"generation":"$generation"}""")
+            }
+    }
+
+    private val JsonObject.documents get() = this["documents"]!!.jsonArray
+
+    private suspend fun ApplicationTestBuilder.installation(): Installation {
+        val service = VaultService(vault).also { it.sync() }
+        application {
+            chiroModule(
+                service,
+                data = data,
+                environment = Environment.of(mapOf("CHIRO_OFFLINE_PREVIEW" to "on")),
+                ocrTools = null,
+                piiDetector = null,
+                secrets = KnownSecretsSource.NONE,
+            )
+        }
+        val auth = SoftAuthenticator("http://localhost")
+        return Installation(signedInWith(auth, vault, data = data), auth)
+    }
+
+    private fun sha256(bytes: ByteArray) =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun vaultFile(suffix: String): Path =
+        Files.walk(vault).use { files -> files.filter { it.name.endsWith(suffix) }.findFirst().get() }
+
+    @Test
+    fun `an installation syncs only with its own signature, once per challenge`() =
+        testApplication {
+            val phone = installation()
+            assertEquals(HttpStatusCode.NotFound, phone.owner.post("$base/${phone.id}/challenge").status)
+            phone.save("\"10-19\"", "open", true)
+            for (path in listOf("manifest", "files/x")) {
+                assertEquals(HttpStatusCode.Unauthorized, client.get("$base/${phone.id}/$path").status)
+                assertEquals(HttpStatusCode.PreconditionFailed, phone.fetch(path).status)
+            }
+            assertEquals(HttpStatusCode.PreconditionFailed, phone.ack("x").status)
+            val first = phone.challenge()
+            val other =
+                KeyPairGenerator
+                    .getInstance("EC")
+                    .apply { initialize(ECGenParameterSpec("secp256r1")) }
+                    .generateKeyPair()
+            val text = "chiro device sync v1 ${phone.binding} ${phone.id} $first"
+            assertEquals(HttpStatusCode.Forbidden, phone.answer(first, phone.sign(text, other)).status)
+            // A wrong answer uses the challenge up, and the words for a change of the registration are no proof.
+            assertEquals(HttpStatusCode.PreconditionFailed, phone.answer(first).status)
+            val second = phone.challenge()
+            assertEquals(HttpStatusCode.Forbidden, phone.answer(second, phone.sign("chiro device v1 $second")).status)
+            phone.prove()
+            val answer = phone.fetch("manifest")
+            assertEquals(HttpStatusCode.OK, answer.status)
+            assertEquals("no-store", answer.headers["Cache-Control"])
+            // The proof belongs to the session that got it.
+            val elsewhere = signedIn(vault, data)
+            val foreign =
+                elsewhere.client.get("$base/${phone.id}/manifest") { header("X-Chiro-Device-Proof", phone.proof) }
+            assertEquals(HttpStatusCode.PreconditionFailed, foreign.status)
+        }
+
+    @Test
+    fun `the manifest names every selected file by its version, and an unchanged one is not sent again`() =
+        testApplication {
+            val phone = installation()
+            phone.save("\"10-19\",\"30-39\"", "ask", true)
+            phone.prove()
+            val manifest = phone.manifest()
+            val generation = manifest.str("generation")!!
+            assertEquals(phone.binding, manifest.str("vault"))
+            assertEquals(
+                listOf("open", "redacted", "ask"),
+                manifest["tiers"]!!.jsonArray.map { it.str("id") },
+            )
+            assertTrue(manifest.documents.size > 1)
+            for (document in manifest.documents) {
+                assertTrue(document.str("folder")!!.take(5) in setOf("10-19", "30-39"))
+                assertNotEquals("sealed", document.str("tier"))
+                assertFalse("path" in document.obj || "flags" in document.obj)
+                val response = phone.file(document)
+                assertEquals(HttpStatusCode.OK, response.status)
+                assertEquals("no-store", response.headers["Cache-Control"])
+                val bytes = response.bodyAsBytes()
+                assertEquals(document.str("sha256"), sha256(bytes))
+                assertEquals(document.str("size"), bytes.size.toString())
+            }
+            val again = OwnerBrowser.parsed(phone.fetch("manifest?generation=$generation")).obj
+            assertEquals(setOf("generation", "unchanged"), again.keys)
+            assertEquals(HttpStatusCode.Conflict, phone.ack("0".repeat(64)).status)
+            repeat(2) { assertEquals(HttpStatusCode.OK, phone.ack(generation).status) }
+            val listed =
+                phone.owner
+                    .json(base)
+                    .obj["devices"]!!
+                    .jsonArray
+                    .single()
+                    .obj
+            assertEquals(generation, listed["synced"]!!.str("generation"))
+            assertEquals(manifest.documents.size.toString(), listed["synced"]!!.str("files"))
+            // Another selection starts over: what was reported was the earlier one.
+            phone.save("\"10-19\"", "ask", true)
+            assertEquals(HttpStatusCode.PreconditionFailed, phone.fetch("manifest").status)
+            val changed =
+                phone.owner
+                    .json(base)
+                    .obj["devices"]!!
+                    .jsonArray
+                    .single()
+                    .obj
+            assertTrue(changed["synced"] in setOf(null, JsonNull))
+        }
+
+    @Test
+    fun `a catalog carries no notes, no file versions and no files`() =
+        testApplication {
+            val marker = "Beispielnotiz Leuchtturm"
+            val notes = vaultFile("Jahreslizenz Code-Editor.pdf.md")
+            val read = "Beispieltext Uhrwerk"
+            notes.writeText(
+                notes.readText().substringBefore("## Notes") + "## Notes\n$marker\n\n## Extracted text\n$read\n",
+            )
+            val phone = installation()
+            phone.save("\"30-39\"", "ask", true)
+            phone.prove()
+            val full = phone.manifest()
+            assertTrue(marker in full.toString())
+            assertFalse(read in full.toString())
+            phone.save("\"30-39\"", "ask", false)
+            phone.prove()
+            val catalog = phone.manifest()
+            assertEquals(full.documents.map { it.str("id") }, catalog.documents.map { it.str("id") })
+            assertFalse(marker in catalog.toString())
+            assertTrue(catalog.documents.none { it.str("sha256") != null })
+            assertEquals(HttpStatusCode.Conflict, phone.file(full.documents.first()).status)
+        }
+
+    @Test
+    fun `a file is checked again when it is fetched`() =
+        testApplication {
+            val phone = installation()
+            phone.save("\"30-39\"", "ask", true)
+            phone.prove()
+            val manifest = phone.manifest()
+            val document = manifest.documents.first { it.str("fileName")!!.endsWith("Code-Editor.pdf") }
+            assertEquals(HttpStatusCode.Conflict, phone.fetch("files/${document.str("id")}").status)
+            assertEquals(HttpStatusCode.Conflict, phone.fetch("files/unknown?sha256=${document.str("sha256")}").status)
+            // The folder becomes stricter between the manifest and the file.
+            val note = vault.resolve(document.str("folder")!!).let { it.resolve("${it.name}.md") }
+            val before = note.readText()
+            note.writeText(before.replaceFirst("---\n", "---\ntier: sealed\n"))
+            assertEquals(HttpStatusCode.Conflict, phone.file(document).status)
+            assertTrue(phone.manifest().documents.none { it.str("id") == document.str("id") })
+            note.writeText(before)
+            assertEquals(HttpStatusCode.OK, phone.file(document).status)
+            // Policies chiro cannot read are a refusal, never an empty selection.
+            val policies = vault.resolve("00-09 System/01 Chiro/policies.yaml")
+            policies.writeText("broken: [")
+            assertEquals(HttpStatusCode.Conflict, phone.fetch("manifest").status)
+            assertEquals(HttpStatusCode.Conflict, phone.file(document).status)
+        }
+
+    @Test
+    fun `retirement ends a sync between the manifest and a file`() =
+        testApplication {
+            val phone = installation()
+            phone.save("\"30-39\"", "ask", true)
+            phone.prove()
+            val manifest = phone.manifest()
+            phone.owner.postJson("$base/${phone.id}/retire", """{"version":${phone.version}}""")
+            assertEquals(HttpStatusCode.Gone, phone.file(manifest.documents.first()).status)
+            assertEquals(HttpStatusCode.Gone, phone.fetch("manifest").status)
+            assertEquals(HttpStatusCode.Gone, phone.ack(manifest.str("generation")!!).status)
+            assertEquals(HttpStatusCode.Gone, phone.owner.post("$base/${phone.id}/challenge").status)
+        }
+}
