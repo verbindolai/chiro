@@ -71,8 +71,8 @@ checks, and the page then shows chiro's suggestion for each, with a link to it i
   Inbox page says when shared files wait.
 - A browser that is not signed in keeps them through the passkey sign-in, and the page lists them
   after it. The upload is the signed-in owner's own; there is no other way in.
-- What receives a share is a service worker, which does only that: it caches nothing, neither pages
-  nor documents nor answers of the server. At most 50 files of up to 200 MB each wait at once.
+- At most 50 files of up to 200 MB each wait at once. They are stored unencrypted in this browser.
+  On a device with [offline access](#offline-access), chiro refuses new shares. Use **Inbox → Add files** there.
 - A share that came before the service worker was there (the first start, or after the browser's
   data for chiro was cleared) is not kept, and the page says so: share the files again.
 - A file chiro already has is refused, as with every upload. A name without an extension chiro
@@ -654,7 +654,76 @@ into an empty folder and point an instance at it, rather than over the live vaul
 the restored vault as it is, its notes files tell it every document's hash, and `chiro doctor`
 checks it.
 
+## Offline access
+
+Offline access keeps chosen documents on a phone or computer, encrypted, and opens them there without
+a connection. It is a preview and only reads: uploads, edits, approvals and chat need the server.
+Set `CHIRO_OFFLINE_PREVIEW=on` and open chiro at its HTTPS address. On a phone, install the app and
+use it from its icon. Each browser profile and each installed app has its own storage.
+
+### Set up a device
+
+1. Open **Offline access** from the archive menu (**More** on phones) on the device itself. Upload or
+   discard pending shares first.
+2. Choose **Set up this device** and pick the areas you need. **Include up to** sets the highest tier.
+   Documents of the last tier always stay on the server. Without **Keep the files here too** the
+   device gets titles and details only.
+3. **Download to this device** asks for your passkey and starts the download. Keep chiro open until
+   the page says **Ready offline**. An interrupted download goes on where it stopped.
+
+Later, open chiro as always. When the server does not answer, the app opens the offline documents
+instead; the address `/offline` opens them at any time. The passkey unlocks them. Search covers
+titles, senders, folders, tags, types and notes. A check marks a document that opens offline;
+**Older copy** and **Needs connection** mark the others.
+
+A passkey has to support PRF to unlock files. If yours does not, open **Unlock with** during setup and
+choose another one, or add one with a different provider on **Passkeys**. To find out beforehand,
+use **Test this device first**: it stores a made-up ticket that you can open in airplane mode.
+
+### Keep it current
+
+chiro syncs when you unlock the documents, every few minutes while they are open, and on **Sync
+now**. The documents' key is needed for that, so nothing syncs while chiro is closed or locked.
+A sync fetches changed files only. First it removes what left the selection: a document that moved
+to another area, a stricter tier, a quarantine. A device that has been offline still shows the older
+state until its next sync.
+
+**Change selection** needs your passkey again. A narrower selection applies on the device at once.
+After five idle minutes, on **Lock** and when you sign out, the documents lock. An expired
+sign-in does not keep you from reading what is stored; only the sync waits for you to sign in.
+
+### Remove or retire a device
+
+| Action | What it does |
+|---|---|
+| **Remove from this device** | Deletes the documents, their key and the registration here. Works offline; the device then stays in the list on **Mirrors** until you retire it. |
+| **Retire** on **Mirrors** | Ends the sync of a device from anywhere. The device deletes its copy the next time it reaches the server. |
+
+Retiring cannot reach a device that stays offline. If you lose one, retire it and remove its
+passkey on **Passkeys**; its copy stays protected by the passkey on that device.
+
+### What is stored
+
+- Files, titles, notes and folder names are encrypted with a random key of this device. The
+  passkey protects that key. Readable are only random names, sizes and what is needed to unlock.
+- Files are complete originals, including personal data that an AI client would get redacted.
+  An agent that controls your unlocked browser sees what you see.
+- The browser may clear its storage when space runs low; **Offline access** then offers the
+  download again. Your vault is never changed.
+- Shares from other apps would wait unencrypted in the browser, so chiro refuses them on a device
+  with offline data. Use **Inbox → Add files** there.
+- The server keeps each device's name, selection, public key and last complete sync in
+  `device-mirrors.json` in the data folder, outside the vault. If that file is lost or the vault's folder is replaced, devices stop
+  syncing until you set them up again.
+
 ## Mirrors
+
+**Who can read the files?** An AI agent with read access to a folder mirror, the vault or a
+download can read originals, names and notes directly. This bypasses chiro’s redaction, approval
+and audit log. A Redacted file still contains the original data. Opening an Ask file in a file
+manager needs no approval. Keep those folders, mounted shares and downloads out of reach of the
+agent’s account, shell and tools. Use MCP to give it access through chiro. An agent controlling
+an unlocked browser can also see what you see.
 
 A mirror is a folder that a sync tool carries to your devices:
 chiro fills it with the original files of the filed documents up to the mirror's tier and in its
