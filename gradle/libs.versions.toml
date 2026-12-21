@@ -11,7 +11,7 @@ bouncycastle = "1.87"
 snakeyaml-engine = "3.2"
 clikt = "5.2.1"
 lucene = "10.6.1"
-anthropic = "3.21.0"
+anthropic = "3.24.0"
 # age encryption for the known-secrets file.
 jagged = "1.0.0"
 # The SLF4J that logback brings; the server routes System.Logger and java.util.logging into it.
