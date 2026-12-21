@@ -321,7 +321,8 @@ class FolderRemovalTest {
     fun `emptying the trash takes the note of an empty folder deleted today`() {
         val (folder, _) = emptyFolder()
         service.apply(service.propose(listOf(RemoveFolder(folder)), "user").id)
-        assertEquals(emptyList(), service.purgeTrash(today), "not due yet")
+        // The sample vault's own trash has a fixed date and may be due by now; the folder's note is not.
+        assertTrue(service.purgeTrash(today).none { it.type == JournalEvent.FOLDER_PURGED }, "not due yet")
         val events = service.purgeTrash(today, by = "user", everything = true)
         assertEquals(
             listOf(JournalEvent.FOLDER_PURGED to folder),
