@@ -36,9 +36,9 @@ const answer: PoliciesAnswer = {
     searchModel: 'idle',
   },
   tiers: [
-    { id: 'open', name: 'Open', local: 'full', cloud: 'full', reveal: false },
-    { id: 'redacted', name: 'Redacted', local: 'full', cloud: 'redacted', reveal: true },
-    { id: 'sealed', name: 'Sealed', local: 'deny', cloud: 'deny', reveal: false },
+    { id: 'open', name: 'Open', local: 'full', cloud: 'full', reveal: false, encryption: false },
+    { id: 'redacted', name: 'Redacted', local: 'full', cloud: 'redacted', reveal: true, encryption: false },
+    { id: 'sealed', name: 'Sealed', local: 'deny', cloud: 'deny', reveal: false, encryption: true },
   ],
   rules: [
     { name: 'Verträge', match: '', tags: ['vertrag/*', '{a,b}'], types: [], correspondents: ['Nordlicht, Kiel'], paths: [], tier: 'redacted', holdYears: 4 },

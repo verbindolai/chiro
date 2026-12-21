@@ -82,7 +82,7 @@ const PAGES: Page[] = [
   { path: '/mirrors', label: 'Mirrors', icon: 'mirrors', group: 'Gate', render: () => <Mirrors /> },
   { path: '/policies', label: 'Policies', icon: 'policies', group: 'Gate', render: () => <Policies /> },
   { path: '/secrets', label: 'Known secrets', icon: 'secrets', group: 'Gate', render: () => <Secrets /> },
-  // The last tier as files the server cannot open; off until the owner turns it on.
+  // Documents as files the server cannot open: keys and passkeys. Turned on under Policies.
   { path: '/encryption', label: 'Encryption', icon: 'lock', group: 'Gate', render: () => <Encryption /> },
   { path: '/ocr', label: 'OCR', icon: 'ocr', group: 'Tools', render: () => <Ocr /> },
   { path: '/import', label: 'Import', icon: 'import', group: 'Tools', render: () => <Import /> },

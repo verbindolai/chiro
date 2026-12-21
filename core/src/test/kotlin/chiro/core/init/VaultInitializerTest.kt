@@ -114,7 +114,7 @@ class VaultInitializerTest {
 
         // Every comment starts in one column; no pointers to documents the owner does not have.
         val commented = policies.lines().filter { " # " in it }
-        assertEquals(12, commented.size, policies)
+        assertEquals(13, commented.size, policies)
         assertEquals(setOf(30), commented.map { it.indexOf(" # ") + 1 }.toSet(), policies)
         assertFalse("ADR" in policies)
         // Every setting that is not a tier's own has its comment.

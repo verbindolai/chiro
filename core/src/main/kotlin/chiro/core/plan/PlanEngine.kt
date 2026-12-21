@@ -60,12 +60,12 @@ class PlanEngine(
     private val clock: Clock = Clock.systemUTC(),
     /** Where "today" is, for holds and the dates written into notes files: the system's zone (`TZ`). */
     private val zone: ZoneId = ZoneId.systemDefault(),
-    /** The vault's `encryption.yaml`; null while the last tier is not encrypted. */
+    /** The vault's `encryption.yaml`; null while encryption is off. */
     private val encryption: Encryption? = null,
     /**
      * Why chiro encrypts nothing though encryption is on: `encryption.yaml` is gone, unreadable or
-     * names another key than the one chiro noted. A plan that would file a document into the last
-     * tier is refused with it, since the document would lie there plain.
+     * names another key than the one chiro noted. A plan that would file a document into a tier
+     * that is encrypted is refused with it, since the document would lie there plain.
      */
     private val encryptionRefused: String? = null,
 ) {
@@ -154,30 +154,30 @@ class PlanEngine(
         }
 
         /**
-         * `encrypt` operations whose document is not of the last tier yet when they come: the
+         * `encrypt` operations whose document is not of an encrypted tier yet when they come: the
          * plan's later operations may take it there (the undo of "take it out and decrypt it"
          * encrypts first and moves back after). Checked against what the whole plan leaves.
          */
         val encryptedEarly = mutableListOf<Pair<Int, String>>()
 
         /** Whether [doc], as the plan's operations so far leave it, is one that `encrypt` takes; else why not. */
-        fun notOfLastTier(doc: Document): String? {
+        fun notEncryptedThere(doc: Document): String? {
             val p = policies ?: return "encryption is off"
             val filed = resolverNow() ?: return "encryption is off"
             val trash = gone ?: filed
             return when (doc.location.zone) {
                 Location.Zone.VAULT ->
-                    filed.resolve(doc).wanted.takeIf { it != p.serverOnly }?.let {
-                        "${doc.fileName} is $it, not ${p.serverOnly}; only documents of the last tier are encrypted"
+                    filed.resolve(doc).wanted.takeIf { !p.encrypts(it) }?.let {
+                        "${doc.fileName} is $it, and policies.yaml does not allow encryption for that tier"
                     }
                 Location.Zone.TRASH ->
                     if (Sealed.belongs(doc, p, filed, trash) { current[it] ?: byId[it] }) {
                         null
                     } else {
-                        "${doc.fileName} is in the trash and was not in ${p.serverOnly}, nor is it an earlier " +
-                            "file of a document there; only documents of the last tier are encrypted"
+                        "${doc.fileName} is in the trash and was not in a tier that allows encryption, nor is it " +
+                            "an earlier file of a document there"
                     }
-                else -> "${doc.fileName} is not filed; only documents of the last tier are encrypted"
+                else -> "${doc.fileName} is not filed; only filed documents are encrypted"
             }
         }
 
@@ -1030,9 +1030,9 @@ class PlanEngine(
                             reasons += "operation $n: encryption is off"
                         doc.encrypted -> reasons += "operation $n: ${doc.fileName} is encrypted already"
                         zone != Location.Zone.VAULT && zone != Location.Zone.TRASH ->
-                            reasons += "operation $n: ${notOfLastTier(doc)}"
+                            reasons += "operation $n: ${notEncryptedThere(doc)}"
                         else -> {
-                            if (notOfLastTier(doc) != null) encryptedEarly += n to op.doc
+                            if (notEncryptedThere(doc) != null) encryptedEarly += n to op.doc
                             val after = encryptedForm(doc)
                             effects +=
                                 Effect(
@@ -1089,7 +1089,7 @@ class PlanEngine(
             // As the file would be when the plan is through: under its own name, for the tier and the reason.
             val end =
                 current[id]?.let { if (it.encrypted && it.meta.plainSha256 == null) plainForm(it) else it } ?: continue
-            notOfLastTier(end)?.let { reasons += "operation $n: $it" }
+            notEncryptedThere(end)?.let { reasons += "operation $n: $it" }
         }
         risks +=
             if (decrypting.size <= DECRYPTS_NAMED) {
@@ -1105,9 +1105,9 @@ class PlanEngine(
 
     /**
      * The `encrypt` and `decrypt` chiro adds to a plan whose operations leave the documents as
-     * [current]. A plain document the plan takes into the last tier is encrypted with it, while
-     * encryption is on; an encrypted one the owner's plan takes out of it is decrypted with it.
-     * Only what the plan itself changes: a document that was in the last tier and plain before
+     * [current]. A plain document the plan takes into a tier that allows encryption is encrypted
+     * with it, while encryption is on; an encrypted one the owner's plan takes out is decrypted
+     * with it. Only what the plan itself changes: a document that was in such a tier and plain before
      * stays for the owner's own plan, and one the plan names in an `encrypt` or `decrypt` is left
      * to that.
      */
@@ -1117,8 +1117,7 @@ class PlanEngine(
         current: Map<String, Document>,
         now: TierResolver?,
     ): List<Op> {
-        val last = policies?.serverOnly ?: return emptyList()
-        if (now == null || resolver == null) return emptyList()
+        if (policies == null || now == null || resolver == null) return emptyList()
         val named = ops.mapNotNull { (it as? Encrypt)?.doc ?: (it as? Decrypt)?.doc }.toSet()
         // On, also while chiro cannot encrypt: the `encrypt` it adds then refuses the plan, with the reason.
         val expected = encryption != null || encryptionRefused != null
@@ -1126,12 +1125,12 @@ class PlanEngine(
         for ((id, end) in current) {
             if (id in named || end.location.zone != Location.Zone.VAULT) continue
             val start = byId[id]?.takeIf { it.location.zone == Location.Zone.VAULT }
-            val wanted = now.resolve(end).wanted
+            val asked = policies.encrypts(now.resolve(end).wanted)
             if (!end.encrypted) {
-                val was = start != null && !start.encrypted && resolver.resolve(start).wanted == last
-                if (expected && wanted == last && !was) added += Encrypt(id)
-            } else if (wanted != last && by == "user") {
-                val was = start != null && start.encrypted && resolver.resolve(start).wanted != last
+                val was = start != null && !start.encrypted && policies.encrypts(resolver.resolve(start).wanted)
+                if (expected && asked && !was) added += Encrypt(id)
+            } else if (!asked && by == "user") {
+                val was = start != null && start.encrypted && !policies.encrypts(resolver.resolve(start).wanted)
                 if (!was) added += Decrypt(id)
             }
         }

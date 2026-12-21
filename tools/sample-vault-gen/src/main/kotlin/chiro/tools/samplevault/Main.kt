@@ -26,7 +26,7 @@ private const val MARKER = ".chiro-sample"
  *
  *   sample-vault-gen [output dir] [starter-scheme.yaml] [encrypted]
  *
- * With `encrypted`, the vault comes with encryption on and the documents of its last tier as age
+ * With `encrypted`, the vault comes with encryption on and the documents of its encrypted tiers as age
  * files, for trying the web app's viewer without the setup: the key is made here, thrown away,
  * and printed once as the recovery key. No passkey unlocks such a vault until one is let in with
  * that key. The sample vault in the repository stays plain.
@@ -46,7 +46,7 @@ fun main(args: Array<String>) {
     }
 }
 
-/** Turns encryption on as the web app does, with a key nobody keeps, and encrypts the last tier by a plan. */
+/** Turns encryption on as the web app does, with a key nobody keeps, and encrypts the tiers that allow it by a plan. */
 private fun encrypt(output: Path) {
     val identity = Age.generateIdentity()
     val salt =
@@ -74,7 +74,9 @@ private fun encrypt(output: Path) {
     // As a vault that was copied: no cache of this run.
     output.resolve(".chiro").toFile().deleteRecursively()
     println(
-        "Encrypted the ${plain.size} documents in ${policies.serverOnly}. This vault's recovery key, shown this once:",
+        "Encrypted the ${plain.size} documents in ${policies.encrypted.joinToString {
+            it.id
+        }}. This vault's recovery key, shown this once:",
     )
     println(identity)
 }

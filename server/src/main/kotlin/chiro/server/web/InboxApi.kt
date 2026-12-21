@@ -265,7 +265,7 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
         }
         val view = planView(context, context.snapshot(), plan)
         context.vault.apply(plan.id)
-        // Filed into the last tier with encryption on: the file is an age file now, and the answer says so.
+        // Filed into an encrypted tier: the file is an age file now, and the answer says so.
         val encrypted = if (plan.ops.any { it is Encrypt }) " It is encrypted: chiro can no longer read it." else ""
         call.respond(
             FileAnswer(

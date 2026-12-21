@@ -19,7 +19,8 @@
           "name": { "type": "string", "minLength": 1 },
           "local": { "$ref": "#/$defs/release" },
           "cloud": { "$ref": "#/$defs/release" },
-          "reveal": { "enum": ["none", "approve"] }
+          "reveal": { "enum": ["none", "approve"] },
+          "encryption": { "enum": ["none", "allow"] }
         },
         "additionalProperties": false
       }

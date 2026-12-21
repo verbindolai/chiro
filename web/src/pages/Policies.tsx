@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { api, message } from '../api.ts'
-import { count, RELEASE, tierName } from '../format.ts'
+import { cannotTurnOn, tierWords } from '../encryption.ts'
+import { EncryptionSetup } from '../encryptionsetup.tsx'
+import { count, formatDate, RELEASE, tierName } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { draftOf, emptyRule, redacts, requestOf, type PolicyDraft, type RuleDraft } from '../policyForm.ts'
-import type { Done, PoliciesAnswer, PolicySettings, TierImpact, TierView } from '../types.ts'
-import { ActionBar, ConfirmButton, ErrorBox, FormPage, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
+import type { Done, EncryptionView, PoliciesAnswer, PolicySettings, TierImpact, TierView } from '../types.ts'
+import { ActionBar, ConfirmButton, ErrorBox, FormPage, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
+import { passkeysAvailable } from '../webauthn.ts'
 
 /** The release words in the order of the selects, most open first. */
 const RELEASES = ['full', 'redacted', 'approve', 'approve_redacted', 'deny']
@@ -32,6 +35,8 @@ function Release({ value }: { value: string }) {
  */
 export default function Policies() {
   const policies = useLoad(() => api.get<PoliciesAnswer>('/api/policies'), [])
+  const encryption = useLoad(() => api.get<EncryptionView>('/api/encryption'), [])
+  const [turningOn, setTurningOn] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [textOpen, setTextOpen] = useState(false)
   const textRef = useRef<HTMLElement>(null)
@@ -39,6 +44,7 @@ export default function Policies() {
   function saved(msg: string) {
     setNotice(msg)
     policies.reload()
+    encryption.reload()
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -47,6 +53,18 @@ export default function Policies() {
     requestAnimationFrame(() => textRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
+  if (turningOn && encryption.data) {
+    return (
+      <EncryptionSetup
+        view={encryption.data}
+        onCancel={() => setTurningOn(false)}
+        onDone={(said) => {
+          setTurningOn(false)
+          saved(said)
+        }}
+      />
+    )
+  }
   return (
     <FormPage
       header={
@@ -58,7 +76,7 @@ export default function Policies() {
       {!policies.data && !policies.error && <Loading />}
       {policies.data && (
         <>
-          <PolicyForm key={policies.data.sha256} p={policies.data} onSaved={saved} onText={openText} />
+          <PolicyForm key={policies.data.sha256} p={policies.data} encryption={encryption} onTurnOn={() => setTurningOn(true)} onSaved={saved} onText={openText} />
           <TextEditor
             key={`text-${policies.data.sha256}`}
             ref={textRef}
@@ -73,7 +91,21 @@ export default function Policies() {
   )
 }
 
-function PolicyForm({ p, onSaved, onText }: { p: PoliciesAnswer; onSaved: (message: string) => void; onText: () => void }) {
+type EncryptionLoad = { data?: EncryptionView; error?: string; reload: () => void }
+
+function PolicyForm({
+  p,
+  encryption,
+  onTurnOn,
+  onSaved,
+  onText,
+}: {
+  p: PoliciesAnswer
+  encryption: EncryptionLoad
+  onTurnOn: () => void
+  onSaved: (message: string) => void
+  onText: () => void
+}) {
   const [initial] = useState(() => draftOf(p))
   const [d, setD] = useState<PolicyDraft>(initial)
   const [impact, setImpact] = useState<TierImpact | null>(null)
@@ -131,7 +163,9 @@ function PolicyForm({ p, onSaved, onText }: { p: PoliciesAnswer; onSaved: (messa
         ? 'Save, giving clients more'
         : reveals
           ? 'Save, allowing single values'
-          : null
+          : (impact?.encryption ?? []).some((c) => c.asks)
+            ? 'Save, changing what is encrypted'
+            : null
 
   return (
     <form
@@ -141,7 +175,9 @@ function PolicyForm({ p, onSaved, onText }: { p: PoliciesAnswer; onSaved: (messa
         if (changed && !busy) void review()
       }}
     >
-      <Tiers d={d} limit={limits.tiers} onChange={(tiers) => edit({ ...d, tiers })} onText={onText} />
+      <Tiers d={d} limit={limits.tiers} onChange={(tiers) => edit({ ...d, tiers })} onText={onText}>
+        <EncryptionSwitch load={encryption} changed={changed} onTurnOn={onTurnOn} />
+      </Tiers>
       <Rules d={d} p={p} limit={limits.rules} onChange={(rules) => edit({ ...d, rules })} onText={onText} />
       <Settings d={d} onChange={(settings) => edit({ ...d, settings })} />
       <div ref={reviewRef} className="policy-review" aria-live="polite">
@@ -193,11 +229,13 @@ function Tiers({
   limit,
   onChange,
   onText,
+  children,
 }: {
   d: PolicyDraft
   limit?: string
   onChange: (tiers: TierView[]) => void
   onText: () => void
+  children: ReactNode
 }) {
   const last = d.tiers.length - 1
 
@@ -223,6 +261,7 @@ function Tiers({
             <th scope="col">Local clients get</th>
             <th scope="col">Cloud clients get</th>
             <th scope="col">May ask for single values</th>
+            <th scope="col">Allow encryption</th>
           </tr>
         </thead>
         <tbody>
@@ -264,7 +303,7 @@ function Tiers({
                   <td data-label="Cloud clients get">
                     <ReleaseSelect label={`What cloud clients get at ${t.name}`} value={t.cloud} onChange={(cloud) => set(i, { cloud })} />
                   </td>
-                  <td data-label="May ask for single values" className={`policy-reveal${redacts(t) || t.reveal ? '' : ' none'}`}>
+                  <td data-label="May ask for single values" className={`policy-check policy-reveal${redacts(t) || t.reveal ? '' : ' none'}`}>
                     {redacts(t) || t.reveal ? (
                       <input
                         type="checkbox"
@@ -280,6 +319,18 @@ function Tiers({
                   </td>
                 </>
               )}
+              <td data-label="Allow encryption" className="policy-check">
+                {limit ? (
+                  t.encryption ? 'Yes' : 'No'
+                ) : (
+                  <input
+                    type="checkbox"
+                    aria-label={`Allow encryption for ${t.name}`}
+                    checked={t.encryption ?? false}
+                    onChange={(e) => set(i, { encryption: e.target.checked })}
+                  />
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -288,6 +339,7 @@ function Tiers({
         <b>May ask for single values:</b> a client that got redacted text may ask you to show one value, such as an IBAN. You
         approve each request, once.
       </p>
+      {children}
       <details className="setting-why">
         <summary>What clients get</summary>
         <ul>
@@ -314,6 +366,42 @@ function Tiers({
         </p>
       </details>
     </section>
+  )
+}
+
+/** Encryption itself, under the tiers that allow it: off until it is turned on here. */
+function EncryptionSwitch({ load, changed, onTurnOn }: { load: EncryptionLoad; changed: boolean; onTurnOn: () => void }) {
+  const v = load.data
+  if (!v) return load.error ? <ErrorBox error={load.error} onRetry={load.reload} /> : null
+  const tiers = tierWords(v.tiers)
+  const why = changed ? 'Save or discard your changes first.' : cannotTurnOn(v, passkeysAvailable())
+  return (
+    <div className="policy-encryption">
+      <div>
+        <h3>Encryption is {v.enabled ? 'on' : 'off'}</h3>
+        {v.problem ? (
+          <p>
+            {v.problem} See <Link to="/encryption">Encryption</Link>.
+          </p>
+        ) : v.enabled ? (
+          <p>
+            Since {formatDate(v.created)}, for documents in {tiers}. {v.plain > 0 && `${count(v.plain, 'document')} still to encrypt. `}
+            <Link to="/encryption">{v.plain > 0 ? 'Encrypt, keys and turning off' : 'Keys and turning off'}</Link>
+          </p>
+        ) : (
+          <p>
+            Allowing it for a tier encrypts nothing yet. Turned on, documents of the allowed tiers become files only you can open, with a passkey
+            or your recovery key. chiro and AI clients can no longer read them.
+          </p>
+        )}
+        {!v.enabled && !v.problem && why && <p className="muted">{why}</p>}
+      </div>
+      {!v.enabled && !v.problem && (
+        <button type="button" disabled={why !== null} onClick={onTurnOn}>
+          Turn on encryption…
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -779,11 +867,12 @@ export function Impact({ impact, tiers }: { impact: TierImpact; tiers?: TierView
   const name = (id: string) => tiers?.find((t) => t.id === id)?.name ?? tierName(id)
   const releases = impact.releases ?? []
   const reveal = impact.revealOn ?? []
+  const encryption = impact.encryption ?? []
   const entries = Object.entries(impact.changes)
   const more = impact.looser > 0 || reveal.length > 0 || releases.some((r) => r.looser)
-  const quiet = entries.length === 0 && releases.length === 0 && reveal.length === 0
+  const quiet = entries.length === 0 && releases.length === 0 && reveal.length === 0 && encryption.length === 0
   return (
-    <Notice kind={more ? 'warn' : quiet ? 'ok' : 'info'}>
+    <Notice kind={more || encryption.some((c) => c.asks) ? 'warn' : quiet ? 'ok' : 'info'}>
       {more && <strong>This gives clients more than before.</strong>}
       <ul className="impact-list">
         {releases.map((r) => (
@@ -795,6 +884,23 @@ export function Impact({ impact, tiers }: { impact: TierImpact; tiers?: TierView
           <li key={`reveal-${id}`}>
             {name(id)}: a client that got redacted text may ask you to show single values, such as an IBAN. You approve each request,
             once.
+          </li>
+        ))}
+        {encryption.map((c) => (
+          <li key={`encryption-${c.tier}`}>
+            {c.allowed ? (
+              <>
+                {name(c.tier)}: {c.on ? 'new documents are encrypted' : 'its documents can be encrypted once you turn encryption on'}.{' '}
+                {c.on && c.documents > 0 && `A plan to encrypt the ${count(c.documents, 'document')} there waits for you after saving. `}
+                {c.hides &&
+                  'AI clients no longer see an encrypted document, not even its title, whatever the tier gives them. It is not searched by its text, read by OCR or redacted.'}
+              </>
+            ) : (
+              <>
+                {name(c.tier)}: {c.on ? 'new documents stay plain on the server' : 'its documents stay plain when you turn encryption on'}.{' '}
+                {c.on && c.documents > 0 && `${count(c.documents, 'document')} stay encrypted until you apply the plan that decrypts them, with your key.`}
+              </>
+            )}
           </li>
         ))}
         {impact.looser > 0 && (

@@ -11,7 +11,10 @@ import chiro.core.knownsecrets.Age
 import chiro.core.owner.Passkey
 import chiro.core.plan.Decrypt
 import chiro.core.plan.Encrypt
+import chiro.core.plan.Op
+import chiro.core.policy.TierResolver
 import chiro.core.util.Ulid
+import chiro.core.vault.Location
 import chiro.core.vault.VaultSnapshot
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
@@ -85,15 +88,15 @@ data class EncryptionView(
     val rpId: String? = null,
     val wraps: List<WrapView> = emptyList(),
     val passkeys: List<UnlockPasskey> = emptyList(),
-    /** The last tier: the one that is encrypted. */
-    val tier: TierName,
-    /** Filed documents in the last tier. */
-    val inTier: Int,
-    /** What is of the last tier and not encrypted: those of them, and [plainInTrash]. */
+    /** The tiers that allow encryption (`policies.yaml`): their documents are encrypted while it is on. */
+    val tiers: List<TierName>,
+    /** Filed documents in those tiers. */
+    val inTiers: Int,
+    /** What belongs encrypted and is not: those of them, and [plainInTrash]. */
     val plain: Int,
-    /** In the trash and not encrypted: trashed from the last tier, or an earlier file of a document there. */
+    /** In the trash and not encrypted: trashed from such a tier, or an earlier file of a document there. */
     val plainInTrash: Int = 0,
-    /** Encrypted documents that only the encryption keeps in the last tier. */
+    /** Encrypted documents whose tier does not allow encryption. */
     val outside: Int,
     /** Every encrypted document, the inbox and the trash included. */
     val encrypted: Int,
@@ -148,7 +151,10 @@ data class SetupFinish(
 
 @Serializable
 data class SealPlanRequest(
-    /** `settle`: encrypt what the last tier holds plain, decrypt what left it. `decrypt`: every encrypted document. */
+    /**
+     * `settle`: encrypt what the tiers that allow it hold plain, decrypt what left them. `decrypt`:
+     * every encrypted document.
+     */
     val kind: String,
 )
 
@@ -198,7 +204,7 @@ class EncryptionSetups(
 }
 
 /**
- * Encryption of the last tier. The server only ever holds the public key: it
+ * Encryption of the tiers that allow it. The server only ever holds the public key: it
  * encrypts, lists and counts, and takes the wraps and the decrypted files the owner's browser
  * makes. The private key, the recovery key and what a passkey gives never come here.
  */
@@ -216,6 +222,7 @@ internal fun Route.encryptionRoutes(context: OwnerContext) {
         }
         val snapshot = context.snapshot()
         if (Encryption.path(snapshot) != null) throw ApiException(HttpStatusCode.Conflict, ON_ALREADY)
+        if (context.policies(snapshot).encrypted.isEmpty()) throw ApiException(HttpStatusCode.Conflict, NO_TIER)
         // A second key beside documents encrypted to a first would leave those to the recovery key alone.
         val left = snapshot.documents.count { it.encrypted }
         if (left > 0) {
@@ -402,7 +409,6 @@ private fun view(
             .sessions()
             .firstOrNull { it.id == call.owner.device }
             ?.passkey
-    val last = policies.tiers.last()
     return EncryptionView(
         enabled = file != null,
         problem = state.refused?.let(::sentence),
@@ -431,8 +437,8 @@ private fun view(
                     current = p.id == current,
                 )
             },
-        tier = TierName(last.id, last.name),
-        inTier = sealed.last.size,
+        tiers = policies.encrypted.map { TierName(it.id, it.name) },
+        inTiers = sealed.asked.size,
         plain = sealed.plain.size,
         plainInTrash = sealed.trashed.size,
         outside = sealed.outside.size,
@@ -521,7 +527,7 @@ private fun change(
     }.onFailure { log.warn("The audit log was not written: {}", it.message) }
     context.notifier?.notice(
         "chiro: encryption $change",
-        "Encryption of the last tier: $change, in the web app. If you did not do this, sign out every browser " +
+        "Encryption of documents: $change, in the web app. If you did not do this, sign out every browser " +
             "and check the Encryption page.",
         urgent = urgent,
     )
@@ -539,65 +545,98 @@ private fun changing(
     }
 }
 
-/**
- * The documents of the last tier that are not encrypted, by id: what [encryptAfterTierChange] is
- * told before a change, to know afterwards what the change took there. Empty while encryption is off.
- */
-internal fun plainOfLastTier(context: OwnerContext): Set<String> =
+/** What stood against its tier before a change, by document id: plain where it belongs encrypted, and the reverse. */
+internal class Unsettled(
+    val plain: Set<String> = emptySet(),
+    val outside: Set<String> = emptySet(),
+)
+
+/** For [settleAfterTierChange], from before a change. Empty while encryption is off. */
+internal fun unsettled(context: OwnerContext): Unsettled =
     runCatching {
         val snapshot = context.snapshot()
-        if (context.vault.encryptionState(snapshot).settings == null) return emptySet()
-        Sealed.of(snapshot, context.policies(snapshot)).plain.mapNotNullTo(mutableSetOf()) { it.meta.id }
-    }.getOrDefault(emptySet())
+        if (context.vault.encryptionState(snapshot).settings == null) return Unsettled()
+        val sealed = Sealed.of(snapshot, context.policies(snapshot))
+        Unsettled(
+            sealed.plain.mapNotNullTo(mutableSetOf()) { it.meta.id },
+            sealed.outside.mapNotNullTo(mutableSetOf()) { it.meta.id },
+        )
+    }.getOrDefault(Unsettled())
 
 /**
  * After the owner changed tiers in the app (a folder's settings, the policies): the plan that
- * encrypts what the change took into the last tier, waiting for them like any plan, and a
- * sentence about it for the answer. [before] is [plainOfLastTier] from before the change: a
- * document that was plain there already is not this change's, and one that a waiting plan
- * encrypts needs no second plan. So a save that changes no tier proposes nothing. Null when
- * encryption is off or the change took nothing there. The change itself is saved either way;
- * `chiro doctor` names what stays plain.
+ * encrypts what the change took into a tier that allows encryption, waiting for them like any
+ * plan, and a sentence about it for the answer. With [decrypt], for a change that stopped a tier's
+ * encryption, also the plan that decrypts what it left encrypted, which needs the owner's key.
+ * [before] is [unsettled] from before the change: a document that stood against its tier already
+ * is not this change's, and one that a waiting plan settles needs no second plan. So a save that
+ * changes nothing here proposes nothing. Null when encryption is off or there is nothing to do.
+ * The change itself is saved either way; `chiro doctor` names what is left.
  */
-internal fun encryptAfterTierChange(
+internal fun settleAfterTierChange(
     context: OwnerContext,
-    before: Set<String>,
+    before: Unsettled,
+    decrypt: Boolean = false,
 ): String? {
     val waiting =
         runCatching {
             context.vault.sync()
             val snapshot = context.snapshot()
             if (context.vault.encryptionState(snapshot).settings == null) return null
+            val policies = context.policies(snapshot)
             val planned =
                 context.vault.pendingPlans().flatMapTo(mutableSetOf()) { plan ->
-                    plan.ops.filterIsInstance<Encrypt>().map { it.doc }
+                    plan.ops.mapNotNull { (it as? Encrypt)?.doc ?: (it as? Decrypt)?.doc }
                 }
+            val sealed = Sealed.of(snapshot, policies)
             val took =
-                Sealed
-                    .of(snapshot, context.policies(snapshot))
-                    .plain
-                    .filter { it.meta.id !in before && it.meta.id !in planned }
-                    .sortedBy { it.path }
-            if (took.isEmpty()) return null
-            val tier =
-                context
-                    .policies(snapshot)
-                    .tiers
-                    .last()
-                    .name
-            val count = if (took.size == 1) "1 document is" else "${took.size} documents are"
-            runCatching { context.vault.propose(took.map { Encrypt(it.meta.id!!) }, by = "user") }
-                .fold(
-                    { "$count in $tier now and not encrypted: a plan that encrypts them waits for you under Plans." },
-                    {
-                        "$count in $tier now and not encrypted, and chiro could not plan it: ${sentence(
-                            it.message ?: "see Encryption.",
-                        )}"
-                    },
+                sealed.plain
+                    .filter {
+                        it.meta.id !in before.plain && it.meta.id !in planned
+                    }.sortedBy { it.path }
+            val left =
+                if (decrypt) {
+                    sealed.outside
+                        .filter {
+                            it.meta.id !in before.outside && it.meta.id !in planned
+                        }.sortedBy { it.path }
+                } else {
+                    emptyList()
+                }
+
+            fun plan(
+                ops: List<Op>,
+                state: String,
+                waits: String,
+            ): String? {
+                if (ops.isEmpty()) return null
+                val count = if (ops.size == 1) "1 document is" else "${ops.size} documents are"
+                return runCatching { context.vault.propose(ops, by = "user") }.fold(
+                    { "$count $state: $waits" },
+                    { "$count $state, and chiro could not plan it: ${sentence(it.message ?: "see Encryption.")}" },
                 )
+            }
+            // A document in the trash belongs with the tier it came from, which its place no longer says.
+            val resolver = TierResolver(policies, snapshot.folderNotes)
+            val filed = took.filter { it.location.zone == Location.Zone.VAULT }
+            val into = filed.map { resolver.resolve(it).wanted }.toSet()
+            val named = policies.encrypted.filter { into.isEmpty() || it.id in into }
+            val tiers = named.joinToString(" or ") { it.name }
+            listOfNotNull(
+                plan(
+                    took.map { Encrypt(it.meta.id!!) },
+                    "in $tiers now and not encrypted",
+                    "a plan that encrypts them waits for you under Plans.",
+                ),
+                plan(
+                    left.map { Decrypt(it.meta.id!!) },
+                    "still encrypted, though the tier no longer is",
+                    "a plan that decrypts them with your key waits for you under Plans.",
+                ),
+            ).joinToString(" ").ifEmpty { null }
         }
     return waiting.getOrElse {
-        log.warn("After a tier change: could not look for documents to encrypt: {}", it.message)
+        log.warn("After a tier change: could not look for documents to encrypt or decrypt: {}", it.message)
         null
     }
 }
@@ -616,6 +655,7 @@ private fun now(): String = Instant.now().truncatedTo(ChronoUnit.SECONDS).toStri
 
 private const val ON_ALREADY = "Encryption is on already."
 private const val OFF = "Encryption is off."
+private const val NO_TIER = "No tier allows encryption. Allow it for a tier under Policies first."
 private const val MAX_WRAP = 512
 private val RANDOM = SecureRandom()
 private val B64 = Base64.getUrlDecoder()

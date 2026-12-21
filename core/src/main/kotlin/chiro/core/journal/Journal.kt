@@ -64,7 +64,7 @@ data class JournalEvent(
         const val DOCUMENT_DECRYPTED = "document.decrypted"
 
         /**
-         * Encryption of the last tier: `change` is `on`, `off`, `passkey added <name>` or
+         * Encryption: `change` is `on`, `off`, `passkey added <name>` or
          * `passkey removed <name>`; for `encryption.yaml` changed outside chiro, `edited`, `created`
          * or `removed`.
          */

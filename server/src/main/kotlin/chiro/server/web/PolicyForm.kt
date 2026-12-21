@@ -74,7 +74,7 @@ internal object PolicyForm {
     const val TIERS = "tiers"
     const val RULES = "rules"
 
-    private val TIER_KEYS = setOf("id", "name", "local", "cloud", "reveal")
+    private val TIER_KEYS = setOf("id", "name", "local", "cloud", "reveal", "encryption")
     private val RULE_KEYS = setOf("name", "match", "tier", "hold_years")
     private val MATCH_KEYS = setOf("tags", "type", "correspondent", "path")
     private val REDACTING = setOf(Release.REDACTED, Release.APPROVE_REDACTED)
@@ -234,7 +234,10 @@ internal object PolicyForm {
                     errors += "tier ${t.id}: what a client gets is one of ${RELEASES.keys.joinToString()}"
                     return null
                 }
-                Tier(t.id, t.name.trim(), local, cloud, t.reveal)
+                // What the file leaves to the default stays unsaid until it differs.
+                val said = current.tiers.first { it.id == t.id }.encryption
+                val encryption = t.encryption?.takeIf { it != current.encrypts(t.id) } ?: said
+                Tier(t.id, t.name.trim(), local, cloud, t.reveal, encryption)
             }
         val changed = next.indices.filter { next[it] != current.tiers[it] }
         if (changed.isEmpty()) return null
@@ -245,7 +248,9 @@ internal object PolicyForm {
         changed.forEach { i ->
             val t = next[i]
             if (i == next.lastIndex) {
-                errors += "the last tier, ${t.id}, never leaves the server; the form does not change it"
+                if (t.copy(encryption = null) != current.tiers[i].copy(encryption = null)) {
+                    errors += "the last tier, ${t.id}, never leaves the server; the form changes only its encryption"
+                }
                 return@forEach
             }
             if (t.name.isEmpty()) errors += "tier ${t.id} needs a name"
@@ -301,6 +306,7 @@ internal object PolicyForm {
                     Triple("local", a.local != b.local, b.local.name.lowercase()),
                     Triple("cloud", a.cloud != b.cloud, b.cloud.name.lowercase()),
                     Triple("reveal", a.reveal != b.reveal, if (b.reveal) "approve" else "none"),
+                    Triple("encryption", a.encryption != b.encryption, if (b.encryption == true) "allow" else "none"),
                 ).filter { it.second }
             // A key the item lacks goes below its last line, indented like its first key.
             val missing = fields.filter { item.tuple(it.first) == null && !(it.first == "reveal" && !b.reveal) }

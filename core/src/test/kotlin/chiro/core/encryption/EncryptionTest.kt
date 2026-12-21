@@ -388,6 +388,86 @@ class EncryptionTest {
         assertEquals(listOf(id), Sealed.of(snapshot, policies).outside.map { it.meta.id })
     }
 
+    /** Writes `encryption: [value]` into the tier [tier] of policies.yaml, for what it says there or below its `cloud`. */
+    private fun allow(
+        tier: String,
+        value: String,
+    ) {
+        service.changeSystemFile("policies.yaml") { text, _ ->
+            val (before, rest) = text!!.split("  - id: $tier\n").let { it[0] to it[1] }
+            val item = rest.lines().takeWhile { it.startsWith("    ") }
+            val kept = item.filterNot { it.trim().startsWith("encryption:") } + "    encryption: $value"
+            val after = rest.lines().drop(item.size)
+            (before + "  - id: $tier\n" + (kept + after).joinToString("\n")) to emptyList()
+        }
+        service.sync()
+    }
+
+    @Test
+    fun `policies say which tiers are encrypted, by default the last one alone`() {
+        fun of(
+            sealed: String = "",
+            ask: String = "",
+        ) = Policies.parse(
+            "chiro: 0\ndefault_tier: ask\ntiers:\n" +
+                "  - { id: ask, name: Ask, local: approve, cloud: approve$ask }\n" +
+                "  - { id: vault, name: Vault, local: deny, cloud: deny$sealed }\n",
+        )
+        assertEquals(listOf("vault"), of().encrypted.map { it.id })
+        assertEquals(listOf("ask", "vault"), of(ask = ", encryption: allow").encrypted.map { it.id })
+        assertEquals(emptyList(), of(sealed = ", encryption: none").encrypted.map { it.id })
+        assertFalse(of().encrypts("nowhere"))
+        assertFailsWith<IllegalArgumentException> { of(ask = ", encryption: always") }
+    }
+
+    @Test
+    fun `a more open tier that allows encryption is encrypted too, and releases nothing of it`() {
+        allow("ask", "allow")
+        val id = id(bill)
+        val own = SetMetadata(id, mapOf("tier" to JsonPrimitive("ask")))
+        assertEquals(listOf<chiro.core.plan.Op>(own), service.propose(listOf(own), "user").ops, "encryption is off")
+
+        turnOn()
+        val plan = service.propose(listOf(own), "user")
+        assertEquals(listOf(own, Encrypt(id)), plan.ops)
+        service.applyPlan(plan.id)
+        val snapshot = scan()
+        val policies = Policies.of(snapshot)!!
+        val document = snapshot.documents.single { it.meta.id == id }
+        assertTrue(document.encrypted)
+        val resolution = TierResolver(policies, snapshot.folderNotes, LocalDate.of(2031, 4, 5)).resolve(document)
+        assertEquals("ask", resolution.wanted)
+        assertEquals(policies.serverOnly, resolution.effective, "no client and no mirror gets it")
+        assertEquals(emptyList(), Sealed.of(snapshot, policies).outside)
+
+        // From one encrypted tier to another it stays the file it is; out of both it is decrypted.
+        val further = SetMetadata(id, mapOf("tier" to JsonPrimitive("sealed")))
+        assertEquals(listOf<chiro.core.plan.Op>(further), service.propose(listOf(further), "user").ops)
+        val out = SetMetadata(id, mapOf("tier" to JsonPrimitive("open")))
+        assertEquals(listOf(out, Decrypt(id)), service.propose(listOf(out), "user").ops)
+    }
+
+    @Test
+    fun `the last tier stays plain where the policies do not allow its encryption`() {
+        turnOn()
+        val encrypted = id(letter)
+        apply(Encrypt(encrypted))
+        allow("sealed", "none")
+        val id = id(bill)
+        assertEquals(
+            listOf<chiro.core.plan.Op>(Move(id, doctors)),
+            service.propose(listOf(Move(id, doctors)), "user").ops,
+        )
+        assertFailsWith<PlanRejected> { service.propose(listOf(Encrypt(id(vaccination))), "user") }
+        val sealed = Sealed.of(scan(), Policies.of(scan())!!)
+        assertEquals(emptyList(), sealed.plain)
+        assertEquals(
+            listOf(encrypted),
+            sealed.outside.map { it.meta.id },
+            "what was encrypted waits for the owner's key",
+        )
+    }
+
     @Test
     fun `an encrypted document is renamed, moved within the tier and trashed as it is`() {
         turnOn()
