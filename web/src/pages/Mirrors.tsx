@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DeviceMirrors } from './OfflineAccess.tsx'
 import { api, message } from '../api.ts'
 import { bytes, count, formatDate, relative } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
@@ -35,7 +36,9 @@ export default function Mirrors() {
     <>
       <PageHeader
         title="Mirrors"
-        description="Folders a sync tool such as Syncthing or rclone carries to your devices, each with the documents up to its tier."
+        description={data?.offlinePreview
+          ? 'Manage registered devices and folder mirrors.'
+          : 'Folders a sync tool such as Syncthing or rclone carries to your devices, each with the documents up to its tier.'}
         more={
           <p>
             chiro fills each with the filed documents up to its tier, each with its notes file, and keeps it in step. Nothing a
@@ -47,7 +50,7 @@ export default function Mirrors() {
         {data && !adding && (
           <button type="button" className="primary" onClick={() => setAdding(true)}>
             <Icon name="plus" size={16} />
-            Add a mirror
+            Add a folder mirror
           </button>
         )}
       </PageHeader>
@@ -55,10 +58,12 @@ export default function Mirrors() {
       {note && <Notice kind="ok">{note}</Notice>}
       {mirrors.error && <ErrorBox error={mirrors.error} onRetry={mirrors.reload} />}
       {!data && !mirrors.error && <Loading />}
+      {data?.offlinePreview && <DeviceMirrors view={data} />}
       {data && !data.available && (
         <Notice kind="warn">
-          This chiro has no place for mirrors: mount its data folder at <code>/data</code>, or set{' '}
-          <code>CHIRO_MIRRORS</code> to a folder outside the vault.
+          <span>
+            To sync folders, mount the data folder at <code>/data</code> or set <code>CHIRO_MIRRORS</code> to a folder outside the vault.
+          </span>
         </Notice>
       )}
       {data && data.problems.length > 0 && (
@@ -71,7 +76,7 @@ export default function Mirrors() {
           </ul>
         </Notice>
       )}
-      {data && data.mirrors.length === 0 && !adding && <Empty icon="mirrors">No mirrors yet.</Empty>}
+      {data && data.mirrors.length === 0 && !adding && <Empty icon="mirrors">No folder mirrors yet.</Empty>}
       {data && adding && (
         <section className="mirror-new" aria-labelledby="mirror-new-title">
           <h2 id="mirror-new-title">A new mirror</h2>
@@ -249,6 +254,8 @@ function MirrorSection({
           <dd>
             up to <TierBadge tier={m.tierLimit} />
           </dd>
+          <dt>Protection</dt>
+          <dd>Plain files. Anyone with folder access can read names, originals and notes without chiro’s approval or audit log.</dd>
           <dt>Areas</dt>
           <dd>{m.areas ? m.areas.join(', ') : 'all'}</dd>
           <dt>Holds</dt>
@@ -433,6 +440,7 @@ function MirrorEditor({
 }) {
   const [name, setName] = useState(initial?.name ?? '')
   const [tier, setTier] = useState(initial?.tierLimit ?? view.tiers[0]?.id ?? '')
+  const included = view.tiers.slice(0, view.tiers.findIndex((t) => t.id === tier) + 1).map((t) => t.name)
   const [all, setAll] = useState(initial ? initial.areas == null : true)
   const [areas, setAreas] = useState<string[]>(initial?.areas ?? [])
   const [active, setActive] = useState(initial?.active ?? true)
@@ -544,6 +552,12 @@ function MirrorEditor({
         />
         <p className="setting-help">A note for you; the tool runs outside chiro.</p>
       </div>
+      {active && tier && (
+        <Notice kind="warn">
+          This folder exposes names, notes and complete originals for {included.join(', ') || tier}.
+          Anyone with file access, including an AI agent, can read them without redaction, approval or an audit entry.
+        </Notice>
+      )}
       {error && <ErrorBox error={error} />}
       <ActionBar
         sticky
@@ -611,7 +625,8 @@ function TextEditor({ view, onSaved }: { view: MirrorsView; onSaved: () => void 
           <p className="muted">
             One entry per folder, however many devices its sync tool reaches: its limit must fit the least trusted of them.
             A name is the folder’s and never comes back; retire a mirror with <code>revoked:</code> rather than deleting it.
-            A mirror that gets more asks you to confirm.
+            A mirror that gets more asks you to confirm. Folder mirrors expose names, notes and originals to
+            anyone with file access, including AI agents, without redaction, approval or an audit entry.
           </p>
           <textarea rows={18} spellCheck={false} aria-label="mirrors.yaml" value={text} onChange={(e) => setText(e.target.value)} />
           {error && <ErrorBox error={error} />}

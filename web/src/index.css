@@ -6731,3 +6731,107 @@ button.tile[aria-pressed='true'] .tile-icon {
     border: 1px solid #999;
   }
 }
+
+.offline-device {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.offline-device p {
+  margin: 0.25rem 0 0;
+}
+
+.offline-areas {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+.offline-areas .check {
+  min-height: 2.5rem;
+}
+
+/* The offline reader: a page of its own, without the navigation that needs the server. */
+.offline {
+  max-width: 60rem;
+  margin-inline: auto;
+  padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(3rem + env(safe-area-inset-bottom));
+}
+
+.offline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.offline-bar .wordmark {
+  font-size: 1.6rem;
+}
+
+.offline-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+button.doc-row {
+  width: 100%;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.offline-ready {
+  display: inline-flex;
+  color: var(--ok);
+}
+
+.offline-foot {
+  margin-top: 1.5rem;
+}
+
+.offline .filters select {
+  max-width: 16rem;
+}
+
+@media (max-width: 640px) {
+  .offline .filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .offline .filters select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .offline .filters .check {
+    grid-column: 1 / -1;
+  }
+}
+
+.copy-status progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.offline article h2 {
+  margin-top: 1.5rem;
+}
+
+.mirror-editor .settings-group > .check,
+.mirror-editor .settings-group > .setting-help + .setting-field {
+  margin-top: 1rem;
+}
+
+.panel > .action-bar + .setting-help {
+  margin-top: 1rem;
+}

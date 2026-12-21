@@ -12,6 +12,7 @@ import Enroll from './pages/Enroll.tsx'
 import Import from './pages/Import.tsx'
 import Inbox from './pages/Inbox.tsx'
 import Mirrors from './pages/Mirrors.tsx'
+import OfflineAccess from './pages/OfflineAccess.tsx'
 import Ocr from './pages/Ocr.tsx'
 import Overview from './pages/Overview.tsx'
 import Passkeys from './pages/Passkeys.tsx'
@@ -29,7 +30,10 @@ import Vault from './pages/Vault.tsx'
 import type { Session } from './types.ts'
 import { Icon, Wordmark, type IconName } from './icons.tsx'
 import { lock } from './unlock.ts'
+import { currentInstallation } from './deviceMirrors.ts'
+import { lockOtherReaders } from './offlineShell.ts'
 import { PALETTE_KEY } from './format.ts'
+import { useLoad } from './hooks.ts'
 import { SearchPalette, type PageLink } from './palette.tsx'
 import { match, navigate, useLocation } from './router.ts'
 import { ErrorBox, Link, Loading } from './ui.tsx'
@@ -61,6 +65,7 @@ const PAGES: Page[] = [
   { path: '/search', render: () => <Redirect to={`/vault${window.location.search}`} /> },
   { path: '/browse', render: () => <Redirect to={`/vault${window.location.search}`} /> },
   { path: '/documents/:id', render: (p) => <Document key={p.id} id={p.id} /> },
+  { path: '/offline-access', label: 'Offline access', icon: 'download', group: 'Archive', render: () => <OfflineAccess /> },
   { path: '/chat', label: 'Chat', icon: 'chat', group: 'Archive', render: () => <Chats /> },
   // One conversation; "new" is one that is made with its first question. Both are the same page, so
   // the first question goes on when the address gets the new conversation's id.
@@ -106,7 +111,7 @@ const PAGES: Page[] = [
 const GROUPS: Group[] = ['Archive', 'Gate', 'Tools']
 
 /** The pages the search palette can go to: those in the navigation. */
-const PAGE_LINKS: PageLink[] = PAGES.filter((p) => p.label && p.icon).map((p) => ({ label: p.label!, path: p.path, icon: p.icon! }))
+const pageLinks = (pages: Page[]): PageLink[] => pages.filter((p) => p.label && p.icon).map((p) => ({ label: p.label!, path: p.path, icon: p.icon! }))
 
 /** The phone's tab bar: what the owner does most from a phone; "More" opens the whole navigation. */
 const TABS = ['/', '/inbox', '/vault', '/requests']
@@ -137,12 +142,13 @@ export default function App() {
     () =>
       onSignedOut(() => {
         lock()
+        lockOtherReaders()
         load()
       }),
     [load],
   )
 
-  if (error) return <ErrorBox error={error} onRetry={load} />
+  if (error) return <Unreachable error={error} onRetry={load} />
   if (!session) return <Loading what="Connecting" />
   // The link from `chiro passkeys enroll` works before anyone is signed in.
   if (window.location.pathname === '/enroll') return <Enroll onSignedIn={load} />
@@ -171,11 +177,23 @@ export default function App() {
       session={session}
       signOut={() => {
         lock()
+        lockOtherReaders()
         setCsrf(null)
         load()
         navigate('/')
       }}
     />
+  )
+}
+
+/** No answer from the server: what this device keeps opens without it. */
+function Unreachable({ error, onRetry }: { error: string; onRetry: () => void }) {
+  const local = useLoad(currentInstallation, [])
+  return (
+    <>
+      <ErrorBox error={error} onRetry={onRetry} />
+      {local.data && <p><a className="button primary" href="/offline">Open offline documents</a></p>}
+    </>
   )
 }
 
@@ -210,8 +228,9 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const pages = session.offlinePreview ? PAGES : PAGES.filter((p) => p.path !== '/offline-access')
   let content: ReactNode = <NotFound />
-  for (const page of PAGES) {
+  for (const page of pages) {
     const params = match(page.path, path)
     if (params) {
       content = page.render(params, { signOut })
@@ -250,7 +269,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
           <div className="nav-group" key={group}>
             <h2 className="nav-group-title">{group}</h2>
             <ul>
-              {PAGES.filter((p) => p.label && p.group === group).map((p) => {
+              {pages.filter((p) => p.label && p.group === group).map((p) => {
                 const active = isActive(p.path, path)
                 const n = count(p)
                 return (
@@ -291,7 +310,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
           {content}
         </div>
       </main>
-      {palette && <SearchPalette pages={PAGE_LINKS} onClose={() => setPalette(false)} />}
+      {palette && <SearchPalette pages={pageLinks(pages)} onClose={() => setPalette(false)} />}
       <nav className="tabbar" aria-label="Shortcuts">
         {TABS.map((to) => {
           const p = PAGES.find((x) => x.path === to)!

@@ -1,6 +1,7 @@
 // The owner API's answers, as the server's DTOs in chiro.server.web define them.
 
 export type Session = {
+  offlinePreview?: boolean
   signedIn: boolean
   device?: { id: string; name: string } | null
   csrf?: string | null
@@ -1162,6 +1163,7 @@ export type MirrorInfo = {
 
 /** `/api/mirrors`: the mirrors, what is wrong with mirrors.yaml, and its text. */
 export type MirrorsView = {
+  offlinePreview: boolean
   available: boolean
   root?: string | null
   mirrors: MirrorInfo[]

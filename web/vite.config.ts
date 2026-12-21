@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
-import { readFileSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 
@@ -44,9 +45,33 @@ function pdfjsData(): Plugin {
   }
 }
 
+// Only emitted app files and these public icons are installable. A missing asset that
+// the server answers with the SPA fallback must fail the install, even with HTTP 200.
+function offlineBuild(): Plugin {
+  return {
+    name: 'chiro-offline-build',
+    apply: 'build',
+    writeBundle({ dir }, bundle) {
+      if (!dir) throw new Error('Missing output directory')
+      const names = Object.keys(bundle).filter((file) => file.startsWith('assets/') || file.startsWith('pdfjs/'))
+      names.push('index.html', 'manifest.webmanifest', 'apple-touch-icon.png', 'favicon-32.png', 'favicon.svg',
+        'icon-192.png', 'icon-512.png', 'icon-maskable-512.png')
+      let size = 0
+      const assets = names.sort().map((file) => {
+        const bytes = readFileSync(`${dir}/${file}`)
+        size += bytes.byteLength
+        return ['/' + file, 'sha256-' + createHash('sha256').update(bytes).digest('base64')]
+      })
+      const version = createHash('sha256').update(JSON.stringify(assets)).digest('hex')
+      const worker = readFileSync(new URL('./public/sw.js', import.meta.url), 'utf8')
+      writeFileSync(`${dir}/sw.js`, worker.replace('/* build */ null', JSON.stringify({ version, size, assets })))
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), pdfjsData()],
+  plugins: [react(), pdfjsData(), offlineBuild()],
   server: {
     proxy: {
       '/health': proxy,
