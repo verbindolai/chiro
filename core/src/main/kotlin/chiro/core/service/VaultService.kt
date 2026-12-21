@@ -281,6 +281,34 @@ class VaultService(
      */
     private fun current(): Boolean = watched && snapshot != null && noticed.get() == scannedAt
 
+    /** Read a selection and its policies together. A preview must never run repairs or publish a partial scan. */
+    fun <T> readComplete(read: (VaultSnapshot) -> T): T =
+        locked {
+            val before = noticed.get()
+            // A device fetches its files one by one: the scan is read again while the watcher vouches for it.
+            val known = complete?.takeIf { watched && it.noticed == before && it.basis === snapshot }
+            val scan =
+                known?.scan
+                    ?: VaultScanner(
+                        vault,
+                        cache = FingerprintCache(cacheDir.resolve("fingerprints.json")),
+                        requireComplete = true,
+                    ).scan()
+            val result = read(scan)
+            check(before == noticed.get()) { "The vault changed during the scan." }
+            complete = CompleteScan(before, snapshot, scan)
+            result
+        }
+
+    /** A complete scan, when it began ([noticed]) and chiro's own snapshot then: its changes replace that one. */
+    private class CompleteScan(
+        val noticed: Long,
+        val basis: VaultSnapshot?,
+        val scan: VaultSnapshot,
+    )
+
+    private var complete: CompleteScan? = null
+
     /** The snapshot, synced first unless the watcher vouches for it: outside changes are journalled before ours. */
     private fun currentLocked(): VaultSnapshot {
         if (!current()) syncLocked(false)
