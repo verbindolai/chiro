@@ -299,7 +299,8 @@ function VaultHeader({
           {node && p.folder && (
             <button className={open ? 'on' : ''} onClick={() => setSettings(open ? null : p.folder)} aria-expanded={open}>
               <Icon name="settings" size={16} />
-              {open ? 'Close settings' : 'Settings'}
+              {open && <span className="wide-only">Close settings</span>}
+              <span className={open ? 'narrow-only' : undefined}>Settings</span>
             </button>
           )}
           {(level || child || (askable && !wide)) && (
@@ -437,6 +438,7 @@ function SearchBar({ p, scopeName, go }: { p: VaultParams; scopeName: string; go
   const [text, setText] = useState(p.q)
   const [shown, setShown] = useState(p.q)
   const [filters, setFilters] = useState(filtered(p))
+  const phone = useMedia('(max-width: 640px)')
   // Back and forward change the query: the box follows.
   if (p.q !== shown) {
     setShown(p.q)
@@ -465,7 +467,7 @@ function SearchBar({ p, scopeName, go }: { p: VaultParams; scopeName: string; go
           id="vault-search"
           type="search"
           enterKeyHint="search"
-          placeholder={p.folder ? `Search in ${scopeName}` : 'Search the vault: words, a name, an amount, a question'}
+          placeholder={p.folder ? `Search in ${scopeName}` : phone ? 'Search the vault' : 'Search the vault: words, a name, an amount, a question'}
           aria-label={`Search ${scopeName}`}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -522,7 +524,7 @@ function Filters({ p, go }: { p: VaultParams; go: (c: Partial<VaultParams>, repl
         Type
         <input value={p.type} placeholder="invoice" onChange={(e) => go({ type: e.target.value }, true)} />
       </label>
-      <label>
+      <label className="wide">
         Tag
         <input value={p.tag} placeholder="tax" onChange={(e) => go({ tag: e.target.value }, true)} />
       </label>
@@ -684,7 +686,7 @@ function Below({ p, answer, loading, view }: { p: VaultParams; answer: SearchAns
     <>
       <div className="results-head">
         <h2 className="section-title">
-          Everything below, {sort === 'folders' ? 'by folder' : 'newest first'}
+          Everything below<span className="wide-only">, {sort === 'folders' ? 'by folder' : 'newest first'}</span>
           {total > docs.length && <span className="muted"> (the newest {docs.length} of {total})</span>}
         </h2>
         <SortSwitch p={p} sort={sort} relevance={false} go={(c) => navigate(vaultUrl({ ...p, ...c }), { replace: true })} />

@@ -23,6 +23,7 @@ export default function Document({ id }: { id: string }) {
   const [tab, setTab] = useState<Tab>('view')
   const [editing, setEditing] = useState<'meta' | 'notes' | null>(null)
   const wide = useMedia('(min-width: 761px)')
+  const phone = useMedia('(max-width: 640px)')
   const [plan, setPlan] = useState<PlanView | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -246,7 +247,7 @@ export default function Document({ id }: { id: string }) {
               [
                 ['view', 'Document'],
                 ['text', 'Text'],
-                ['client', 'What a client sees'],
+                ['client', phone ? 'Client view' : 'What a client sees'],
                 ['history', 'History'],
               ] as [Tab, string][]
             ).map(([key, label]) => (

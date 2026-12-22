@@ -216,7 +216,7 @@ function Applied() {
       {!history.data && !history.error && <Loading />}
       {history.data?.length === 0 && <Empty icon="history">Nothing applied yet.</Empty>}
       {history.data && history.data.length > 0 && (
-        <table className="list phone-cards">
+        <table className="list phone-cards one-action">
           <thead>
             <tr>
               <th>When</th>

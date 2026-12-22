@@ -102,7 +102,7 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
         {passkeys.error && <ErrorBox error={passkeys.error} onRetry={passkeys.reload} />}
         {!passkeys.data && !passkeys.error && <Loading />}
         {passkeys.data && (
-          <table className="list compact phone-cards">
+          <table className="list compact phone-cards one-action">
             <tbody>
               {passkeys.data.map((p) => (
                 <tr key={p.id}>
@@ -152,7 +152,7 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
         <h2>Signed-in sessions</h2>
         {sessions.error && <ErrorBox error={sessions.error} onRetry={sessions.reload} />}
         {sessions.data && (
-          <table className="list compact phone-cards">
+          <table className="list compact phone-cards one-action">
             <tbody>
               {sessions.data.map((s) => (
                 <tr key={s.id}>

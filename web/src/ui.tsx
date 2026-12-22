@@ -427,7 +427,7 @@ export function PageHeader({
 }) {
   return (
     <header className="page-header" hidden={hidden}>
-      <div className="page-title">
+      <div className={description ? 'page-title' : 'page-title brief'}>
         <h1>{title}</h1>
         {(description || docs) && (
           <p className="page-description">
