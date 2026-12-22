@@ -11,7 +11,7 @@ import { browserDisk } from '../offlineDisk.ts'
 import { adopt, sync, unlockCopy, useOffline } from '../offlineSession.ts'
 import { readerBytes, readerInstalled } from '../offlineShell.ts'
 import { prepareSample, type Sample } from '../offlineTest.ts'
-import { CopyStatus, Removed, RemoveDevice, StorageNote, SyncProblem } from '../offlineview.tsx'
+import { CopyStatus, LockedSync, Removed, RemoveDevice, StorageNote, SyncProblem } from '../offlineview.tsx'
 import { hasPendingShares, testRecord } from '../shared.ts'
 import type { MirrorsView } from '../types.ts'
 import { ActionBar, ConfirmButton, DocsLink, ErrorBox, FormPage, Link, Loading, Notice, PageHeader } from '../ui.tsx'
@@ -28,7 +28,7 @@ function Selection({ device, view }: { device: Device; view: Choices }) {
   return (
     <>
       <p>{areas.map((a) => view.areas.find((v) => v.number === a)?.folder ?? a).join(' · ')}</p>
-      <p className="muted">{originals ? 'With files' : 'Only titles and details'} · {held.length ? names(held) : 'No tier'}</p>
+      <p className="muted">{originals ? 'Files and details' : 'Only titles and details'} · {held.length ? names(held) : 'No tier'}</p>
       {stopped.length > 0 && <p>{names(stopped)}: no longer allowed offline. The next sync removes these documents.</p>}
       {waiting.length > 0 && <p>{names(waiting)}: allowed offline again. Save the selection on the device to add these documents.</p>}
     </>
@@ -105,7 +105,7 @@ async function checkDevice() {
   const free = storage?.quota == null || storage.usage == null ? undefined : Math.max(0, storage.quota - storage.usage)
   const size = await readerInstalled() ? 0 : await readerBytes()
   const preferred = [local?.credential, sample?.credential, key.credential].find((id) => key.passkeys.some((p) => p.credential === id))
-  return { sample, local, stored: !!local && head?.id === local.id, shares, key, free, size, preferred }
+  return { sample, local, stored: !!local && head?.id === local.id, shares: shares && !local, key, free, size, preferred }
 }
 
 /** A name to start from; the owner may change it. */
@@ -213,7 +213,7 @@ export default function OfflineAccess() {
               </ConfirmButton>
             </> : device ? <>
               <Selection device={device} view={data.key} />
-              {state.catalog ? <CopyStatus state={state} /> : <>
+              {state.catalog ? <CopyStatus state={state} /> : state.syncing ? <LockedSync state={state} /> : <>
                 {!data.stored ? <p role="status">{device.synced ? 'The browser deleted the documents on this device. You can download them again.' : 'Nothing is downloaded yet.'}</p>
                   : <div role="status"><Synced device={device} /></div>}
                 <SyncProblem problem={state.problem} />
@@ -316,10 +316,17 @@ function Setup({ view, device, busy, blocked, submit, free, cancel, passkey, unl
           </select>
           {skipped.length > 0 && <p className="setting-help">{skipped.map((t) => t.name).join(', ')} {skipped.length > 1 ? 'are' : 'is'} not allowed offline under <Link to="/policies">Policies</Link>.</p>}
         </div>
-        <label className="check">
-          <input type="checkbox" checked={originals} onChange={(e) => setScope({ ...scope, originals: e.target.checked })} />
-          Store the files too
-        </label>
+        <fieldset className="settings-group">
+          <legend>What should this device store?</legend>
+          <label className="check">
+            <input type="radio" name="offline-originals" checked={originals} onChange={() => setScope({ ...scope, originals: true })} />
+            Files and details
+          </label>
+          <label className="check">
+            <input type="radio" name="offline-originals" checked={!originals} onChange={() => setScope({ ...scope, originals: false })} />
+            Only titles and details
+          </label>
+        </fieldset>
         {!originals && <p className="setting-help">You need a connection to open a document.</p>}
         <div className="setting-field">
           <label htmlFor="offline-name">Device name</label>
@@ -339,7 +346,6 @@ function Setup({ view, device, busy, blocked, submit, free, cancel, passkey, unl
           </>}
       </div>
       {passkey}
-      <p className="setting-help">Other apps can no longer share files to chiro on this device. <DocsLink to={GUIDE.deviceMirrors} /></p>
       <ActionBar start={cancel}>
         <button type="button" className="primary" disabled={busy || blocked || !name.trim() || !estimate || (free != null && estimate.originalBytes > free)} onClick={() => submit(name.trim(), scope)}>
           {busy ? 'Confirm with your passkey…' : device ? 'Save selection' : 'Download to this device'}

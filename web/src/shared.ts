@@ -1,7 +1,8 @@
 // Files another app shared with chiro on this device. The service worker (public/sw.js) keeps them in
 // this browser's IndexedDB when the share arrives and opens SHARE_PATH, where the signed-in owner adds
 // them to the inbox or discards them. They leave this browser only into chiro's inbox, through the
-// owner's own upload. The names below are the service worker's too.
+// owner's own upload. On a device with offline documents they wait encrypted (shareKey.ts). The names
+// below are the service worker's too.
 
 const DB_NAME = 'chiro-shared'
 const STORE = 'files'
@@ -12,6 +13,12 @@ export const SHARE_PATH = '/inbox/shared'
 
 /** A file waiting in this browser: as it was shared, and when. */
 export type SharedFile = { id: string; name: string; type: string; size: number; added: number; file: Blob }
+
+/** … and as it waits on a device with offline documents: encrypted, with its name, for the share key [key]. */
+export type SealedFile = { id: string; added: number; sealed: { key: string; publicKey: ArrayBuffer; about: ArrayBuffer; content: Blob } }
+
+/** The key shared files are encrypted for. The private half is wrapped: only the unlocked offline copy uses it. */
+export type ShareKey = { id: string; publicKey: ArrayBuffer; iv: Uint8Array<ArrayBuffer>; wrapped: ArrayBuffer }
 
 /** The database, or null in a browser without IndexedDB (some private windows). */
 function open(): Promise<IDBDatabase | null> {
@@ -44,9 +51,9 @@ async function withStore<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore
 }
 
 /** What waits, the oldest first. */
-export async function sharedFiles(): Promise<SharedFile[]> {
-  const all = (await withStore<SharedFile[]>('readonly', (store) => store.getAll() as IDBRequest<SharedFile[]>)) ?? []
-  return all.sort((a, b) => a.added - b.added || a.name.localeCompare(b.name))
+export async function sharedFiles(): Promise<(SharedFile | SealedFile)[]> {
+  const all = (await withStore('readonly', (store) => store.getAll() as IDBRequest<(SharedFile | SealedFile)[]>)) ?? []
+  return all.sort((a, b) => a.added - b.added)
 }
 
 /** Setup needs a definite answer. Do not treat a failed read as an empty queue. */
@@ -119,13 +126,57 @@ export function registerShareTarget() {
 // Separate slots let a sample be removed without deleting a device registration.
 const SAMPLE = 1
 const INSTALLATION = 2
+const SHARE_KEY = 3
 
-export function installation<T>(change?: { add: T } | { update: T } | 'remove') {
+export function installation<T>(change?: { add: T } | { update: T }) {
   return offlineRecord<T>(INSTALLATION, change)
 }
 
 export function testRecord<T>(change?: { add: T } | 'remove') {
   return offlineRecord<T>(SAMPLE, change)
+}
+
+export function shareKeyRecord() {
+  return offlineRecord<ShareKey>(SHARE_KEY)
+}
+
+/** Makes [key] the one new shares are encrypted for. What waits for another key can never be opened again, and goes. */
+export async function replaceShareKey(key: ShareKey): Promise<void> {
+  await dropSealed((store) => store.put(key, SHARE_KEY), true)
+}
+
+/** With the device's registration go its share key and the files only that key opens. */
+export async function removeInstallation(): Promise<void> {
+  await dropSealed((store) => {
+    store.delete(INSTALLATION)
+    store.delete(SHARE_KEY)
+  })
+}
+
+async function dropSealed(change: (records: IDBObjectStore) => void, installed = false): Promise<void> {
+  const db = await open()
+  if (!db) throw new Error('This browser has no local database.')
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([STORE, TEST], 'readwrite')
+      const registered = tx.objectStore(TEST).count(INSTALLATION)
+      registered.onsuccess = () => {
+        // A tab that was still opening the copy while another one removed it leaves nothing behind.
+        if (installed && registered.result === 0) return tx.abort()
+        change(tx.objectStore(TEST))
+        const files = tx.objectStore(STORE).openCursor()
+        files.onsuccess = () => {
+          if (!files.result) return
+          if ('sealed' in files.result.value) files.result.delete()
+          files.result.continue()
+        }
+      }
+      tx.oncomplete = () => resolve()
+      tx.onabort = () => reject(tx.error ?? new Error('The local database refused the change.'))
+    })
+  } finally {
+    db.close()
+  }
 }
 
 /** The worker checks both slots before committing a shared file. */

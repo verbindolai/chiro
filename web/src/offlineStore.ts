@@ -7,9 +7,11 @@
 import { Decrypter, Encrypter } from 'age-encryption'
 import type { Bytes, Disk, Head } from './offlineDisk.ts'
 import type { Scope } from './deviceMirrors.ts'
+import type { ShareKey } from './shared.ts'
 import { decrypt, fromB64url, identityOf, recipientOf, unwrap, wrappingKey, type Wrapped } from './vaultkey.ts'
 
 const PURPOSE = 'chiro offline copy v1'
+const SHARE_CURVE = { name: 'ECDH', namedCurve: 'P-256' }
 
 /** A document as the server's manifest has it. */
 export type OfflineDocument = {
@@ -57,11 +59,11 @@ const EMPTY: Catalog = { generation: '', version: 0, scope: null, tiers: [], una
 const random = (length: number): Bytes => crypto.getRandomValues(new Uint8Array(length))
 const utf8 = (text: string): Bytes => new TextEncoder().encode(text)
 
-function gcm(origin: string, head: Pick<Head, 'id' | 'vault' | 'credential'>, part: 'wrap' | 'catalog', iv: Bytes) {
+function gcm(origin: string, head: Pick<Head, 'id' | 'vault' | 'credential'>, part: 'wrap' | 'catalog' | 'shares', iv: Bytes) {
   return { name: 'AES-GCM', iv, additionalData: utf8(JSON.stringify([PURPOSE, origin, head.vault, head.id, head.credential, part])) }
 }
 
-/** The installation's key as the two it is used as: one for the catalog, one for the files. */
+/** The installation's key as the three it is used as: for the catalog, for the files, and to wrap the share key. */
 async function keysOf(raw: Bytes) {
   const base = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey'])
   const catalog = await crypto.subtle.deriveKey(
@@ -71,7 +73,14 @@ async function keysOf(raw: Bytes) {
     false,
     ['encrypt', 'decrypt'],
   )
-  return { catalog, identity: identityOf(raw) }
+  const shares = await crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: utf8(PURPOSE + ' shares') },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['wrapKey', 'unwrapKey'],
+  )
+  return { catalog, shares, identity: identityOf(raw) }
 }
 
 type Keys = Awaited<ReturnType<typeof keysOf>>
@@ -216,6 +225,24 @@ export class OpenCopy {
     this.open()
     this.head = head
     this.shown = catalog
+  }
+
+  /** A new key for files other apps share, its private half wrapped with this copy's key. */
+  async newShareKey(): Promise<ShareKey> {
+    const pair = await crypto.subtle.generateKey(SHARE_CURVE, true, ['deriveBits'])
+    const iv = random(12)
+    const wrapped = await crypto.subtle.wrapKey('pkcs8', pair.privateKey, this.open().shares, gcm(this.origin, this.head, 'shares', iv))
+    return { id: crypto.randomUUID(), publicKey: await crypto.subtle.exportKey('raw', pair.publicKey), iv, wrapped }
+  }
+
+  /** The private half of [key]; undefined for one that another copy's key wrapped. */
+  async openShareKey({ iv, wrapped }: ShareKey): Promise<CryptoKey | undefined> {
+    const { shares } = this.open()
+    const key = await crypto.subtle
+      .unwrapKey('pkcs8', wrapped, shares, gcm(this.origin, this.head, 'shares', iv), SHARE_CURVE, false, ['deriveBits'])
+      .catch(() => undefined)
+    this.open()
+    return key
   }
 
   objects() {
