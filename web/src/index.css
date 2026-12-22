@@ -3250,17 +3250,6 @@ a.button.primary:hover {
   .setup-link {
     flex-direction: column;
   }
-
-  /* Three buttons do not fit side by side: the way forward on top, each as wide as the page. */
-  .setup-body .action-end:has(> :nth-child(3)) {
-    flex: 1;
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-
-  .setup-body .action-end:has(> :nth-child(3)) > * {
-    justify-content: center;
-  }
 }
 
 /* --- Plans --------------------------------------------------------------------------------- */
@@ -3361,6 +3350,12 @@ a.button.primary:hover {
   gap: 1rem;
   flex-wrap: wrap;
   align-items: flex-start;
+}
+
+/* A long word, such as an address or a model's name, breaks before it pushes the button out. */
+.plan-head > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .plan-actions,
@@ -5968,8 +5963,10 @@ button.tile[aria-pressed='true'] .tile-icon {
     min-height: 44px;
   }
 
-  /* An approval's three answers: full-width rows, Approve on top and Deny last, not three staggered
-     rows of different widths. */
+  /* Three buttons do not fit side by side (an approval's answers, a setup step): full-width rows, the
+     way forward on top, not staggered rows of different widths. */
+  .action-bar:not(.sticky):has(.action-end > :nth-child(3)),
+  .action-bar:not(.sticky) .action-end:has(> :nth-child(3)),
   .request-actions .action-bar,
   .request-actions .action-start,
   .request-actions .action-end {
@@ -5979,6 +5976,8 @@ button.tile[aria-pressed='true'] .tile-icon {
     margin-right: 0;
   }
 
+  .action-bar:not(.sticky):has(.action-end > :nth-child(3)) button,
+  .action-bar:not(.sticky):has(.action-end > :nth-child(3)) .button,
   .request-actions .action-bar button {
     width: 100%;
     justify-content: center;
