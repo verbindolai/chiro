@@ -38,7 +38,7 @@ export default function Trash() {
     <>
       <PageHeader
         title="Trash"
-        description="Trashing only moves a document here; the daily purge deletes it once its days have run out, unless it is on hold."
+        description="chiro deletes these documents for good when their time is up, except those on hold."
       >
         {due > 0 && (
           <ConfirmButton
@@ -47,7 +47,7 @@ export default function Trash() {
             confirm={`Delete ${due} for good`}
             onConfirm={() => run(() => api.post<Done>('/api/trash/purge-due'))}
           >
-            <p>Their days in the trash have run out; the daily purge would take them anyway. This cannot be undone.</p>
+            <p>Their time in the trash is up. This can’t be undone.</p>
           </ConfirmButton>
         )}
         {((trash.data?.length ?? 0) > 0 || (folders.data?.length ?? 0) > 0) && (
@@ -56,7 +56,7 @@ export default function Trash() {
             confirm="Delete all for good"
             onConfirm={() => run(() => api.post<Done>('/api/trash/empty', { confirm: true }))}
           >
-            <p>Every document in the trash is deleted for good, whatever its days; documents on hold stay. This cannot be undone.</p>
+            <p>This deletes every document in the trash, except those on hold. It can’t be undone.</p>
           </ConfirmButton>
         )}
       </PageHeader>
@@ -119,7 +119,7 @@ export default function Trash() {
                           className="ghost"
                           onConfirm={() => run(() => api.post<Done>(`/api/trash/${t.doc.id}/purge`, { confirm: true }))}
                         >
-                          <p>The file and its notes file are gone from the vault. This cannot be undone.</p>
+                          <p>The document and its notes are deleted from the vault. This can’t be undone.</p>
                         </ConfirmButton>
                       )}
                     </>
@@ -135,8 +135,7 @@ export default function Trash() {
         <>
           <h2 className="section-title">Deleted folders</h2>
           <p className="muted">
-            A deleted folder leaves its folder note here, with its tier and settings. Restoring a document from it, or the
-            folder itself, brings it back. The purge takes the note after the last document from the folder.
+            If you restore a folder or one of its documents, the folder comes back with its settings.
           </p>
           <table className="list phone-cards">
             <thead>
@@ -190,7 +189,7 @@ export default function Trash() {
       )}
       {trash.data?.some((t) => t.doc.tier) && (
         <p className="muted">
-          Tiers in the trash: <TierBadge tier="sealed" /> stays sealed there too; no client sees the trash.
+          AI clients can’t see anything in the trash.
         </p>
       )}
     </>

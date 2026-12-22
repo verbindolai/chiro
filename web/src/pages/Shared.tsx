@@ -74,7 +74,7 @@ export default function Shared() {
     <>
       <PageHeader
         title="Shared with chiro"
-        description="Files another app shared with chiro wait in this browser until you add them to the inbox or discard them."
+        description="Files from other apps wait here until you add them to the inbox or discard them."
       />
       {failed && (
         <ErrorBox error="This browser could not keep the shared files. Share them again, or add them with Add files on the Inbox page." />
@@ -84,8 +84,7 @@ export default function Shared() {
       )}
       {refused > 0 && (
         <Notice kind="warn">
-          {count(refused, 'shared file was', 'shared files were')} not kept: empty, larger than 200 MB, or past the 50 that may
-          wait here.
+          {count(refused, 'shared file was', 'shared files were')} not kept. Files must not be empty or larger than 200 MB, and no more than 50 can wait here.
         </Notice>
       )}
       {error && <ErrorBox error={error} />}
@@ -94,7 +93,7 @@ export default function Shared() {
       {!files.data && !files.error && <Loading />}
       {files.data && waiting.length === 0 && outcomes.length === 0 && (
         <Empty icon="inbox" action={<Link to="/inbox">Open the inbox</Link>}>
-          Nothing waits here. Share a scan, a PDF or a photo from another app and pick chiro: it waits here for you to add it.
+          Nothing is waiting. To add a PDF or a photo, share it from another app and choose chiro.
         </Empty>
       )}
       {waiting.length > 0 && (
@@ -132,7 +131,7 @@ export default function Shared() {
                 title={`Discard ${count(waiting.length, 'shared file')}?`}
                 onConfirm={() => discard(waiting.map((f) => f.id))}
               >
-                They go from this browser. The app you shared them from still has them.
+                They are removed from this browser. The app you shared them from still has them.
               </ConfirmButton>
             }
           >
@@ -174,7 +173,7 @@ function Outcomes({ outcomes }: { outcomes: Outcome[] }) {
                       chiro suggests <FolderName path={o.captured.folder} tab />
                     </>
                   ) : (
-                    'No suggested folder: pick one in the inbox.'
+                    'No suggested folder. Choose one in the inbox.'
                   )}
                 </span>
               ) : (

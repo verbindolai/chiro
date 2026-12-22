@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { DeviceMirrors } from './OfflineAccess.tsx'
 import { api, message } from '../api.ts'
+import { GUIDE } from '../docs.ts'
 import { bytes, count, formatDate, relative } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import type { Done, MirrorInfo, MirrorsView, WaitingChange } from '../types.ts'
 import { Icon } from '../icons.tsx'
-import { ActionBar, ConfirmButton, Empty, ErrorBox, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
+import { ActionBar, ConfirmButton, DocsLink, Empty, ErrorBox, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
 
 /** Mirrors: folders a sync tool carries away, one way, up to each one's tier. */
 export default function Mirrors() {
@@ -37,15 +38,9 @@ export default function Mirrors() {
       <PageHeader
         title="Mirrors"
         description={data?.offlinePreview
-          ? 'Manage registered devices and folder mirrors.'
-          : 'Folders a sync tool such as Syncthing or rclone carries to your devices, each with the documents up to its tier.'}
-        more={
-          <p>
-            chiro fills each with the filed documents up to its tier, each with its notes file, and keeps it in step. Nothing a
-            device does changes the vault by itself: with write-back on, a device’s edits, moves and deletes come back as plans
-            for you to review.
-          </p>
-        }
+          ? 'Copies of your documents on other devices.'
+          : 'Folders with a part of your documents, which you sync to your devices with Syncthing or rclone.'}
+        docs={GUIDE.mirrors}
       >
         {data && !adding && (
           <button type="button" className="primary" onClick={() => setAdding(true)}>
@@ -62,7 +57,7 @@ export default function Mirrors() {
       {data && !data.available && (
         <Notice kind="warn">
           <span>
-            To sync folders, mount the data folder at <code>/data</code> or set <code>CHIRO_MIRRORS</code> to a folder outside the vault.
+            To use folder mirrors, mount a data folder at <code>/data</code> in chiro’s container.
           </span>
         </Notice>
       )}
@@ -113,11 +108,11 @@ export default function Mirrors() {
 
 function stateOf(m: MirrorInfo, available: boolean): string {
   if (m.revoked) return `retired ${formatDate(m.revoked)}`
-  if (!m.active) return 'inactive: chiro leaves its folder as it is'
+  if (!m.active) return 'inactive'
   if (!available) return 'not kept'
   if (m.pause) return 'paused'
   if (m.error) return 'failed'
-  return m.lastSync ? `in step, ${relative(m.lastSync)}` : 'not filled yet'
+  return m.lastSync ? `up to date, ${relative(m.lastSync)}` : 'not filled yet'
 }
 
 function MirrorSection({
@@ -165,10 +160,9 @@ function MirrorSection({
         <>
           <Notice kind="warn">
             <strong>
-              {count(m.pause.count, 'file')} would go from this mirror at once; chiro waits for your word.
+              {count(m.pause.count, 'file')} would be removed from this mirror at once, so chiro stopped.
             </strong>{' '}
-            Its devices would lose them too. If the vault looks right, let them go; if not (a missing disk, a wrong limit),
-            fix that first.
+            If you expected this, remove them. If not, check first whether a disk is missing or the limit is wrong.
             {m.pause.sample.length > 0 && (
               <ul className="mirror-sample">
                 {m.pause.sample.map((p) => (
@@ -186,7 +180,7 @@ function MirrorSection({
               disabled={working}
               onConfirm={onResume}
             >
-              <p>Its devices lose them too at their next sync. The vault keeps them.</p>
+              <p>They are also removed from its devices at the next sync. The vault keeps them.</p>
             </ConfirmButton>
           </ActionBar>
         </>
@@ -194,12 +188,12 @@ function MirrorSection({
       {m.pause?.reason === 'vanished' && (
         <>
           <Notice kind="warn">
-            <strong>The mirror’s folder is gone</strong> since {formatDate(m.pause.since)}. chiro fills it again only when you
-            say so: a share that is not mounted would get the files in its stead.
+            <strong>The mirror’s folder is missing</strong> since {formatDate(m.pause.since)}. Check that the share is mounted before
+            you fill it again.
           </Notice>
           <ActionBar>
             <ConfirmButton label="Fill it again" title={`Fill ${m.name} again?`} confirm="Fill it" className="primary" disabled={working} onConfirm={onResume}>
-              <p>chiro writes its documents into the folder as it is now. Is the share mounted?</p>
+              <p>chiro copies the documents into the folder again.</p>
             </ConfirmButton>
           </ActionBar>
         </>
@@ -207,9 +201,8 @@ function MirrorSection({
       {m.devicePause && (
         <>
           <Notice kind="warn">
-            <strong>{count(m.devicePause.count, 'file')} changed on a device at once; chiro makes no plans until you say so.</strong>{' '}
-            The files stay as the device left them. If it was you, make a plan of each; if not (a tool that rewrote every
-            note), put the vault’s version back: the device’s go to <code>Changed/</code>.
+            <strong>{count(m.devicePause.count, 'file')} changed on a device at once.</strong> If you made these changes, create plans for them. If not,
+            restore the versions from the vault.
             {m.devicePause.sample.length > 0 && (
               <ul className="mirror-sample">
                 {m.devicePause.sample.map((p) => (
@@ -223,14 +216,14 @@ function MirrorSection({
           </Notice>
           <ActionBar>
             <ConfirmButton
-              label="Put the vault’s back"
-              title="Put the vault’s version back?"
-              confirm="Put it back"
+              label="Restore from the vault"
+              title="Restore the versions from the vault?"
+              confirm="Restore"
               disabled={working}
               onConfirm={() => onAnswer(false)}
             >
               <p>
-                The device’s files go to <code>Changed/</code>; the mirror gets the vault’s again.
+                The changed files are moved to <code>Changed/</code>.
               </p>
             </ConfirmButton>
             <ConfirmButton
@@ -241,12 +234,12 @@ function MirrorSection({
               disabled={working}
               onConfirm={() => onAnswer(true)}
             >
-              <p>Each change waits in Plans for you to apply or reject.</p>
+              <p>You can then apply or reject each change under Plans.</p>
             </ConfirmButton>
           </ActionBar>
         </>
       )}
-      {working && <p className="muted" role="status">chiro is at it; this page shows the result in a few seconds.</p>}
+      {working && <p className="muted" role="status">Working on it. This can take a few seconds.</p>}
       {m.error && <Notice kind="error">{m.error}</Notice>}
       <div className="surface facts-panel">
         <dl className="facts">
@@ -255,7 +248,7 @@ function MirrorSection({
             up to <TierBadge tier={m.tierLimit} />
           </dd>
           <dt>Protection</dt>
-          <dd>Plain files. Anyone with folder access can read names, originals and notes without chiro’s approval or audit log.</dd>
+          <dd>None. Anyone who can open the folder can read the original files, and so can an AI agent.</dd>
           <dt>Areas</dt>
           <dd>{m.areas ? m.areas.join(', ') : 'all'}</dd>
           <dt>Holds</dt>
@@ -272,7 +265,7 @@ function MirrorSection({
             <>
               <dt>Inbox</dt>
               <dd>
-                Files a device puts into <code>Inbox/</code> come into chiro’s inbox.
+                Files in <code>Inbox/</code> are added to chiro’s inbox.
                 {m.inboxTaken > 0 && (
                   <span className="muted">
                     {' '}
@@ -304,12 +297,11 @@ function MirrorSection({
             <>
               <dt>Changed</dt>
               <dd>
-                chiro put the vault’s version back
+                chiro restored the version from the vault
                 {m.edited > 0 && (
                   <>
                     {' '}
-                    of {count(m.edited, 'file')} a device changed; the device’s went to <code>Inbox/</code>, from where it came
-                    into chiro’s inbox
+                    of {count(m.edited, 'file')} that a device changed. You find the changed versions in chiro’s inbox
                   </>
                 )}
                 {m.edited > 0 && m.changed > 0 && ', and'}
@@ -327,11 +319,10 @@ function MirrorSection({
             <>
               <dt>Conflict copies</dt>
               <dd>
-                {count(m.conflicts, 'conflict copy', 'conflict copies')} a sync tool made of chiro’s files, when two devices
-                changed one at once.{' '}
+                {count(m.conflicts, 'conflict copy', 'conflict copies')} from the sync tool, because two devices changed the same file.{' '}
                 {m.writeBack
-                  ? 'Each waits as a plan; rejected, it goes to Changed/.'
-                  : 'chiro leaves them and never takes one in; with write-back on, they would become plans.'}
+                  ? 'You can review each one under Plans.'
+                  : 'chiro ignores them, because write-back is off.'}
               </dd>
             </>
           )}
@@ -339,7 +330,7 @@ function MirrorSection({
             <>
               <dt>Not chiro’s</dt>
               <dd>
-                {count(m.foreign, 'file')} chiro did not put there; it leaves them. New files belong in <code>Inbox/</code>.
+                {count(m.foreign, 'file')} that didn’t come from chiro. To add them to the vault, move them to <code>Inbox/</code>.
               </dd>
             </>
           )}
@@ -356,14 +347,14 @@ function WriteBack({ m }: { m: MirrorInfo }) {
     <>
       <dt>Write-back</dt>
       <dd>
-        A device’s edits to notes and Markdown, its moves and its deletes come back as plans.
+        Changes on a device become plans that you review.
         {planned.length > 0 ? (
           <>
             {' '}
             <Link to="/plans">
               {count(planned.length, 'change')} {planned.length === 1 ? 'waits' : 'wait'} for your review
             </Link>
-            ; the device keeps its version meanwhile.
+            .
             <ul className="mirror-sample">
               {planned.map((w) => (
                 <li key={w.path}>
@@ -489,7 +480,7 @@ function MirrorEditor({
             spellCheck={false}
             onChange={(e) => setName(e.target.value.toLowerCase())}
           />
-          <p className="setting-help">Also its folder’s name; small letters, digits and dashes. A name is never used twice.</p>
+          <p className="setting-help">Also the name of the folder. Use small letters, digits and dashes. You can’t use a name again later.</p>
         </div>
       )}
       <div className="setting-field">
@@ -501,7 +492,7 @@ function MirrorEditor({
             </option>
           ))}
         </select>
-        <p className="setting-help">The most open tier first; the least trusted device it reaches decides.</p>
+        <p className="setting-help">The mirror gets all documents up to this tier. Choose it for the device you trust least.</p>
       </div>
       <fieldset className="settings-group">
         <legend>Areas</legend>
@@ -531,16 +522,14 @@ function MirrorEditor({
         )}
       </fieldset>
       <label className="check">
-        <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> chiro keeps its folder in step
+        <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Active
       </label>
       <label className="check">
-        <input type="checkbox" checked={writeBack} onChange={(e) => setWriteBack(e.target.checked)} /> A device’s edits come
-        back as plans (write-back)
+        <input type="checkbox" checked={writeBack} onChange={(e) => setWriteBack(e.target.checked)} /> Write-back:
+        changes on a device become plans
       </label>
       <p className="muted small-print">
-        Edits to notes files and Markdown documents, moves, renames and deletes become plans for you to review; nothing
-        changes the vault by itself. The sync tool must carry changes back: in Syncthing, the mirror’s folder is Send &amp;
-        Receive.
+        Your sync tool has to send changes back to the server. <DocsLink to={GUIDE.writeBack} />
       </p>
       <div className="setting-field">
         <label htmlFor={`mirror-tool-${initial?.name ?? 'new'}`}>Carried by</label>
@@ -550,12 +539,12 @@ function MirrorEditor({
           placeholder="Syncthing"
           onChange={(e) => setTool(e.target.value)}
         />
-        <p className="setting-help">A note for you; the tool runs outside chiro.</p>
+        <p className="setting-help">Only a note for you. You set up the sync tool yourself.</p>
       </div>
       {active && tier && (
         <Notice kind="warn">
-          This folder exposes names, notes and complete originals for {included.join(', ') || tier}.
-          Anyone with file access, including an AI agent, can read them without redaction, approval or an audit entry.
+          The folder contains the original files from {included.join(', ') || tier}, not encrypted and not redacted. Anyone who can
+                    open it can read them without your approval, and so can an AI agent.
         </Notice>
       )}
       {error && <ErrorBox error={error} />}
@@ -564,7 +553,7 @@ function MirrorEditor({
         start={
           initial && (
             <ConfirmButton label="Retire" title={`Retire ${initial.name}?`} confirm="Retire it" onConfirm={() => retire()}>
-              <p>Retiring keeps its entry, so the logs still name it, and leaves its folder as it is; chiro no longer fills it.</p>
+              <p>chiro stops updating this mirror. Files that are already in the folder or on a device are not deleted.</p>
             </ConfirmButton>
           )
         }
@@ -574,7 +563,7 @@ function MirrorEditor({
         </button>
         {more ? (
           <ConfirmButton label="Save anyway" title="Let the mirror carry more?" confirm="Save anyway" className="primary" onConfirm={() => save(true)}>
-            <p>Its devices get documents they did not have before.</p>
+            <p>Its devices get more documents than before.</p>
           </ConfirmButton>
         ) : (
           <button
@@ -623,10 +612,8 @@ function TextEditor({ view, onSaved }: { view: MirrorsView; onSaved: () => void 
       {open && (
         <>
           <p className="muted">
-            One entry per folder, however many devices its sync tool reaches: its limit must fit the least trusted of them.
-            A name is the folder’s and never comes back; retire a mirror with <code>revoked:</code> rather than deleting it.
-            A mirror that gets more asks you to confirm. Folder mirrors expose names, notes and originals to
-            anyone with file access, including AI agents, without redaction, approval or an audit entry.
+            Each entry is one folder. To retire a mirror, set <code>revoked:</code> instead of deleting the entry, because its name
+                        can’t be used again.
           </p>
           <textarea rows={18} spellCheck={false} aria-label="mirrors.yaml" value={text} onChange={(e) => setText(e.target.value)} />
           {error && <ErrorBox error={error} />}
@@ -636,7 +623,7 @@ function TextEditor({ view, onSaved }: { view: MirrorsView; onSaved: () => void 
             </button>
             {more ? (
               <ConfirmButton label="Save anyway" title="Let a mirror carry more?" confirm="Save anyway" className="primary" onConfirm={() => save(true)}>
-                <p>A mirror’s devices get documents they did not have before.</p>
+                <p>Its devices get more documents than before.</p>
               </ConfirmButton>
             ) : (
               <button type="button" className="primary" disabled={busy || text === (view.text ?? '')} onClick={() => void save(false)}>

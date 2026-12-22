@@ -58,7 +58,7 @@ export function Unlock({
     <div className="unlock">
       {!withPasskey && (
         <p className="muted">
-          No passkey of this server can unlock here{view.rpId ? '' : ' (passkeys need chiro’s https address)'}: the recovery key does.
+          No passkey can unlock here{view.rpId ? '' : ', because passkeys need an https address'}. Use the recovery key.
         </p>
       )}
       {recovery && (
@@ -69,7 +69,7 @@ export function Unlock({
             void run(() => unlockWithRecoveryKey(text, view))
           }}
         >
-          <label htmlFor={id}>Recovery key: the 24 words, or the line that starts with AGE-SECRET-KEY-1</label>
+          <label htmlFor={id}>Recovery key (24 words, or the line that starts with AGE-SECRET-KEY-1)</label>
           <textarea
             id={id}
             rows={3}

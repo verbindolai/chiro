@@ -37,8 +37,7 @@ export function DeviceLink({ initialName = 'Phone', label = 'Make a link' }: { i
           <QrCode text={link.link} />
           <div>
             <p>
-              Scan it with the device’s camera, or open the link there. It makes the passkey “{link.name}” once, within{' '}
-              {link.minutes} minutes.
+              Scan it or open the link on the device within {link.minutes} minutes to create the passkey “{link.name}”.
             </p>
             <p className="break">
               <code>{link.link}</code> <Copy text={link.link} />

@@ -167,7 +167,7 @@ export default function Document({ id }: { id: string }) {
         <div ref={planBox} className="plan-shown" tabIndex={-1} aria-label="The plan to review">
           {earlier && (
             <Notice>
-              The plan shown here before still waits under <Link to="/plans">Plans</Link>.
+              The previous plan is still waiting under <Link to="/plans">Plans</Link>.
             </Notice>
           )}
           <PlanCard
@@ -233,7 +233,7 @@ export default function Document({ id }: { id: string }) {
       {!isQuarantined(d.doc) && d.injection && (
         <section className="flag-why" aria-label="Why chiro proposes quarantine">
           <p>
-            <Icon name="quarantine" size={16} /> chiro proposes to put it in quarantine; the plan waits in{' '}
+            <Icon name="quarantine" size={16} /> chiro suggests quarantine for this document. The plan is waiting under{' '}
             <Link to="/plans">Plans</Link>.
           </p>
           <WhyFlagged why={d.injection} />
@@ -288,7 +288,7 @@ function Viewer({ detail, file, id }: { detail: DocDetail; file: string; id: str
     case 'image':
       return broken ? (
         <Notice>
-          The browser cannot show this image ({detail.doc.fileName}). <a href={`${file}?download=1`}>Download it</a>.
+          Your browser can’t show this image ({detail.doc.fileName}). <a href={`${file}?download=1`}>Download it</a>.
         </Notice>
       ) : (
         <div className="image-frame">
@@ -302,7 +302,7 @@ function Viewer({ detail, file, id }: { detail: DocDetail; file: string; id: str
     default:
       return (
         <Notice>
-          chiro does not show {detail.doc.fileName} in the browser. <a href={`${file}?download=1`}>Download it</a>.
+          chiro can’t show {detail.doc.fileName} in the browser. <a href={`${file}?download=1`}>Download it</a>.
         </Notice>
       )
   }
@@ -678,7 +678,7 @@ function EditForm({
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <p className="muted wide">
-          A document’s own tier can only be stricter than its folder’s. Nothing changes until you apply the plan.
+          The tier can only be stricter than the folder’s tier. Nothing changes until you apply the plan.
         </p>
       </div>
       {/* Outside the grid: a grid item sticks only inside its own row. */}

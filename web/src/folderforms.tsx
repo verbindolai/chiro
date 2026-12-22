@@ -48,7 +48,7 @@ export function NewFolderForm({
         New {what} {parent.path ? <>in <FolderName path={parent.path} /></> : 'in the vault'}
       </h2>
       <p className="muted folder-form-lead">
-        {numberHint(parent)} chiro offers the next free number. Nothing changes until you apply the plan.
+        {numberHint(parent)} Nothing changes until you apply the plan.
       </p>
       <div className="folder-form-fields">
         <label className="folder-form-number">
@@ -114,8 +114,7 @@ export function RenameFolderForm({
     >
       <h2 id="rename-folder-title">Rename {LEVEL_NAMES[level]}</h2>
       <p className="muted folder-form-lead">
-        The number stays: chiro, the trash and mirrors know the folder by it. Everything below moves with the folder;
-        its folder note is renamed with it.
+        The number and everything in the folder stay the same.
       </p>
       <div className="folder-form-fields">
         <span className="folder-form-number">

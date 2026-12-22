@@ -181,7 +181,7 @@ test('a variable on the access step is named in words: an option by its own name
   assert.equal(labelOf('RCLONE_CONFIG_PCLOUD_HOSTNAME', 'pcloud'), 'Host name')
   assert.equal(labelOf('RCLONE_CONFIG_MY_BOX_CLIENT_ID', 'my_box'), 'Client id')
   assert.equal(labelOf('AWS_SECRET_ACCESS_KEY'), 'Secret access key')
-  assert.equal(labelOf('CHIRO_BACKUP_PASSWORD'), 'The backups’ password')
+  assert.equal(labelOf('CHIRO_BACKUP_PASSWORD'), 'Backup password')
 })
 
 test('changing an S3 target whose secret is missing starts at access, a complete one at its folder', () => {

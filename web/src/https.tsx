@@ -1,5 +1,5 @@
 import { HTTPS_GUIDE } from './docs.ts'
-import { Notice } from './ui.tsx'
+import { DocsLink, Notice } from './ui.tsx'
 
 /**
  * What a browser sees where passkeys cannot work: chiro opened by an IP address or on
@@ -12,37 +12,27 @@ export function HttpsHelp({ reason, setup = false }: { reason?: string | null; s
     <div className="https-help">
       <p className="lead">chiro needs an https address.</p>
       <p>
-        You sign in to chiro with a passkey, and browsers keep passkeys only for an https address with a name, such as{' '}
-        <code>https://chiro.example.org</code>, or for <code>localhost</code>. This address is neither.
+        You sign in with a passkey, and passkeys only work at an https address with a host name, such as{' '}
+        <code>https://chiro.example.org</code>, or on <code>localhost</code>.
       </p>
       {reason && <Notice kind="warn">{reason.endsWith('.') ? reason : `${reason}.`}</Notice>}
-      <h2>Three ways to one</h2>
+      <h2>How to get one</h2>
       <ul className="setup-how">
         <li>
-          <strong>A reverse proxy</strong> you already run, such as Caddy, Traefik or nginx: give chiro a name there and
-          point it at port {port} of this server.
+          <strong>With Tailscale:</strong> run <code>tailscale serve --bg --https=8443 http://127.0.0.1:{port}</code> on the
+          server.
         </li>
         <li>
-          <strong>Tailscale</strong>, for the devices in your tailnet: on the server,{' '}
-          <code>tailscale serve --bg --https=8443 http://127.0.0.1:{port}</code>.
-        </li>
-        <li>
-          <strong>A certificate of your own</strong> for a name in your network, made with mkcert for instance, in a
-          proxy in front of chiro; each device has to trust it.
+          <strong>With a reverse proxy</strong> you already have, such as Caddy, Traefik or nginx: give chiro a host name
+          there and point it to port {port} of this server.
         </li>
       </ul>
       <p>
-        Then set <code>CHIRO_PUBLIC_URL</code> to that address in chiro’s environment and restart chiro.
-        {setup ? ' Its log then shows the whole setup link; every start makes a new one.' : ' Sign in there.'}
+        Then set <code>CHIRO_PUBLIC_URL</code> to this address in <code>.env</code> and run <code>docker compose up -d</code>.
+        {setup ? ' You find the new setup link in chiro’s log.' : ' After that, sign in there.'}
       </p>
       <p>
-        <a href={HTTPS_GUIDE} target="_blank" rel="noopener">
-          The install guide, “An https address”
-        </a>
-      </p>
-      <p className="muted">
-        A passkey made on <code>localhost</code>, through an SSH tunnel for instance, works only there, not later on the
-        https address.
+        <DocsLink to={HTTPS_GUIDE}>All steps in the install guide</DocsLink>
       </p>
     </div>
   )

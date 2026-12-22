@@ -1,9 +1,10 @@
 import { useId, useState, type ReactNode } from 'react'
 import { api, message } from './api.ts'
+import { GUIDE } from './docs.ts'
 import { relative } from './format.ts'
 import { useFlight } from './hooks.ts'
 import type { Done, KeyState, StoreView } from './types.ts'
-import { ConfirmButton, Copy, ErrorBox, Notice } from './ui.tsx'
+import { ConfirmButton, Copy, DocsLink, ErrorBox, Notice } from './ui.tsx'
 
 /** The line that makes chiro's master key, run beside compose.yaml. */
 export const KEYGEN = 'docker compose exec -T chiro chiro keygen >> .env'
@@ -139,10 +140,10 @@ export function KeyField({
                 onConfirm={clear}
               >
                 <p>
-                  The web app forgets the value it holds for <code>{secret.name}</code>.{' '}
+                  The saved value for <code>{secret.name}</code> is deleted.{' '}
                   {fromEnv
-                    ? 'The environment’s value stays in use.'
-                    : 'What uses it stops working until it is set again.'}
+                    ? 'The value from the environment stays in use.'
+                    : 'Whatever uses it stops working until you enter it again.'}
                 </p>
                 {warning && !fromEnv && <p>{warning}</p>}
               </ConfirmButton>
@@ -152,7 +153,7 @@ export function KeyField({
       </div>
       {fromEnv && secret.shadowed && (
         <p className="muted key-note">
-          A value set here waits: it is used once <code>{secret.name}</code> is gone from the environment.
+          There is also a value saved here. chiro uses it when <code>{secret.name}</code> is no longer set in the environment.
         </p>
       )}
       {help && !editing && <p className="muted key-note">{help}</p>}
@@ -183,8 +184,8 @@ export function KeyField({
             Save
           </button>
           <p className="muted key-note">
-            {plain ? 'chiro keeps it encrypted.' : 'chiro keeps it encrypted and never shows it again.'}
-            {fromEnv && <> The environment’s value stays in use while it is set there.</>}
+            {plain ? 'It is stored encrypted.' : 'It is stored encrypted and not shown again.'}
+            {fromEnv && <> chiro uses the value from the environment as long as it is set there.</>}
             {note && <> {note}</>}
           </p>
           {warning && secret.source === 'app' && <p className="key-warning">{warning}</p>}
@@ -205,9 +206,9 @@ export function StoreNotice({ store }: { store?: StoreView | null }) {
     return (
       <Notice kind="warn">
         <span>
-          To set keys and passwords here, chiro needs its master key, the one secret in its environment. Beside{' '}
-          <code>compose.yaml</code>, run <code>{KEYGEN}</code> <Copy text={KEYGEN} />, then{' '}
-          <code>docker compose up -d</code>. Keep a copy of the key offline: what is set here cannot be read without it.
+          To save keys and passwords here, create the master key first. In the folder with <code>compose.yaml</code>, run{' '}
+          <code>{KEYGEN}</code> <Copy text={KEYGEN} />, then <code>docker compose up -d</code>. Keep a copy of the key outside
+          the server. <DocsLink to={GUIDE.masterKey} />
         </span>
       </Notice>
     )

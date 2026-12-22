@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError, message } from '../api.ts'
+import { GUIDE } from '../docs.ts'
 import { count } from '../format.ts'
 import { useLoad } from '../hooks.ts'
 import { Wordmark } from '../icons.tsx'
 import { useLocation } from '../router.ts'
 import type { Session } from '../types.ts'
-import { Loading, Notice, TierBadge } from '../ui.tsx'
+import { DocsLink, Loading, Notice, TierBadge } from '../ui.tsx'
 import { createPasskey, passkeyError, passkeysAvailable } from '../webauthn.ts'
 import { BrowserImport, ConnectForm, Picker, ServerFolderImport, type Picked } from './Import.tsx'
 import { SETUP_STEPS } from '../setup.ts'
@@ -100,8 +101,8 @@ function NoVault() {
     <>
       <p className="lead">chiro has no vault folder.</p>
       <p>
-        Set <code>CHIRO_VAULT</code> to the folder chiro keeps your documents in, and start chiro again. In Docker,
-        mount a folder at <code>/vault</code>: chiro’s image sets the variable to it.
+        With Docker, mount a folder for your documents at <code>/vault</code>. Without Docker, set <code>CHIRO_VAULT</code> to
+        the folder. Then start chiro again.
       </p>
     </>
   )
@@ -111,13 +112,12 @@ function NoVault() {
 function NotAVault() {
   return (
     <>
-      <p className="lead">This folder holds files but is no chiro vault.</p>
+      <p className="lead">This folder contains files, but it is not a chiro vault.</p>
       <p>
-        chiro writes nothing into it and serves no vault. Point chiro at an empty folder, or import this one with{' '}
-        <code>chiro import</code>, which only reads it. In Docker: mount an empty folder at <code>/vault</code>, and
-        this one read-only at <code>/import</code>, where the setup imports it from. Then start chiro again.
+        chiro didn’t change anything in it. Mount an empty folder at <code>/vault</code> instead and start chiro again. If you
+        want to import these files, also mount this folder read-only at <code>/import</code>.
       </p>
-      <p className="muted">chiro’s log names the folder and what it found in it.</p>
+      <p className="muted">You can see in chiro’s log which folder it is.</p>
     </>
   )
 }
@@ -199,8 +199,7 @@ function OwnerPasskey({ session, onSignedIn }: { session: Session; onSignedIn: (
       <>
         <p className="lead">Set chiro up at its own address.</p>
         <p>
-          Your passkey belongs to the address chiro has in <code>CHIRO_PUBLIC_URL</code>, <code>{elsewhere}</code>,
-          not to this one.
+          A passkey only works at the address where you create it, so continue at <code>{elsewhere}</code>.
         </p>
         <p>
           <a className="button primary" href={link}>
@@ -234,10 +233,9 @@ function OwnerPasskey({ session, onSignedIn }: { session: Session; onSignedIn: (
 
   return (
     <>
-      <p className="lead">Create your passkey: it makes you this chiro’s owner.</p>
+      <p className="lead">Create your passkey.</p>
       <p>
-        Your device creates it with Face ID, a fingerprint, Windows Hello or a security key; chiro keeps only its public
-        key. Once it exists, the setup link stops working.
+        You use it to sign in, for example with Face ID, a fingerprint, Windows Hello or a security key.
       </p>
       <form
         className="setup-form"
@@ -258,8 +256,7 @@ function OwnerPasskey({ session, onSignedIn }: { session: Session; onSignedIn: (
       </form>
       {error && <Notice kind="error">{error}</Notice>}
       <p className="muted">
-        A passkey that syncs (iCloud Keychain, Google Password Manager) is on your other devices too. Others can be
-        added later, on the Passkeys page.
+        You can add passkeys for other devices later.
       </p>
     </>
   )
@@ -269,18 +266,17 @@ function WhereTheLinkIs() {
   return (
     <>
       <p className="lead">This chiro is not set up yet.</p>
-      <p>To set it up, open the link from the server’s log. It holds a one-time setup code:</p>
+      <p>Open the setup link from the server’s log to continue:</p>
       <ul>
         <li>
-          In Docker: <code>docker logs chiro</code> (or your container’s name) shows a line that starts with{' '}
-          <code>Setup:</code>.
+          With Compose: <code>docker compose logs chiro</code> in the folder with <code>compose.yaml</code>
         </li>
         <li>
-          With Compose: <code>docker compose logs chiro</code>, beside its <code>compose.yaml</code>.
+          With Docker only: <code>docker logs chiro</code>, or the name of your container
         </li>
       </ul>
       <p className="muted">
-        The link works until the owner’s passkey exists. Every start of chiro makes a new one, so take the newest.
+        Look for the last line that starts with <code>Setup:</code>, because chiro creates a new link at every start.
       </p>
     </>
   )
@@ -288,18 +284,18 @@ function WhereTheLinkIs() {
 
 /** What the starter scheme's answers mean, in the words of the vault step. */
 const USES: Record<string, { label: string; hint: string }> = {
-  private: { label: 'Private papers', hint: 'Finance, health, home, official letters and more.' },
-  kids: { label: 'Children in the household', hint: 'Family benefits, childcare and school; IDs per person.' },
-  study: { label: 'Studies or training', hint: 'University or apprenticeship, and how it is paid for.' },
-  employee: { label: 'A job, now or in the past', hint: 'Employers, payslips and applications.' },
-  business: { label: 'A business of my own', hint: 'Self-employed, freelance, a trade or a company.' },
+  private: { label: 'Private papers', hint: 'Finance, health, home, official letters and more' },
+  kids: { label: 'Children in the household', hint: 'Family benefits, childcare and school' },
+  study: { label: 'Studies or training', hint: 'University or apprenticeship, and how you pay for it' },
+  employee: { label: 'A job, now or in the past', hint: 'Employers, payslips and applications' },
+  business: { label: 'A business of my own', hint: 'Self-employed, freelance, a trade or a company' },
 }
 /** Children and studies add folders to the private areas: without private papers they add nothing. */
 const UNDER_PRIVATE = ['kids', 'study']
 const FORMS: Record<string, { label: string; hint: string }> = {
-  small: { label: 'No VAT on its invoices', hint: 'A small business under the threshold (Kleinunternehmer).' },
-  vat: { label: 'Charges VAT', hint: 'Freelance or a sole trader.' },
-  company: { label: 'A company', hint: 'GmbH, UG, AG and the like: annual accounts and a register.' },
+  small: { label: 'No VAT on its invoices', hint: 'A small business (Kleinunternehmer)' },
+  vat: { label: 'Charges VAT', hint: 'Freelance or a sole trader' },
+  company: { label: 'A company', hint: 'For example GmbH, UG or AG' },
 }
 const COUNTRIES: Record<string, string> = { de: 'Germany', at: 'Austria', ch: 'Switzerland', other: 'Another country' }
 
@@ -397,11 +393,10 @@ function VaultStep({ onMade }: { onMade: (to?: string) => void }) {
 
   return (
     <>
-      <p className="lead">Your passkey is ready. Now the vault.</p>
+      <p className="lead">Choose how to start your vault.</p>
       <p>
-        chiro keeps your documents as plain files, in Johnny.Decimal folders: areas such as <code>10-19</code>,
-        categories such as <code>11</code>, and IDs such as <code>11.01</code>. Choose how to start; you can rename, add
-        and remove folders later.
+        chiro stores your documents as normal files in numbered folders. You can change the folders later.{' '}
+        <DocsLink to={GUIDE.folders}>How the folders work</DocsLink>
       </p>
       <fieldset className="setup-choices">
         <legend className="visually-hidden">Start with</legend>
@@ -415,8 +410,7 @@ function VaultStep({ onMade }: { onMade: (to?: string) => void }) {
           <span>
             <strong>The starter structure</strong>
             <span className="muted">
-              Folders for what you keep: private papers, a job, a business. A few questions below choose them. Folders
-              for sensitive papers start at a stricter tier.
+              Folders for private papers, a job or a business. You choose below what you need.
             </span>
           </span>
         </label>
@@ -429,7 +423,7 @@ function VaultStep({ onMade }: { onMade: (to?: string) => void }) {
           />
           <span>
             <strong>Only the System area</strong>
-            <span className="muted">chiro’s settings and the inbox. You make the areas yourself, in the Vault.</span>
+            <span className="muted">Only chiro’s settings and the inbox. You create all other folders yourself.</span>
           </span>
         </label>
         <label className="choice">
@@ -442,8 +436,7 @@ function VaultStep({ onMade }: { onMade: (to?: string) => void }) {
           <span>
             <strong>A folder you already have</strong>
             <span className="muted">
-              Its Johnny.Decimal folders become the vault’s, and the rest goes to the inbox with a suggestion.
-              Nothing is filed until you apply the plans the import proposes.
+              chiro keeps its numbered folders and puts everything else into the inbox. You review it before anything is filed.
             </span>
           </span>
         </label>
@@ -468,12 +461,12 @@ function VaultStep({ onMade }: { onMade: (to?: string) => void }) {
       {structure !== 'import' && (
         <>
           <p className="muted">
-            A folder without its own tier starts at Redacted: a cloud AI client sees its documents with personal data
-            replaced. Policies changes that.
+            Most folders start in the Redacted tier, where personal data is replaced before a cloud AI gets a document. You can
+            change this later. <DocsLink to={GUIDE.tiers} />
           </p>
           {nothing && (
             <p className="muted">
-              Choose what the vault is for, or start with only the System area and make the areas yourself.
+              Choose at least one, or start with only the System area.
             </p>
           )}
           <p>
@@ -542,7 +535,7 @@ function StarterQuestions({
     <div className="setup-questions">
       {use && (
         <fieldset className="setup-choices">
-          <legend>What is the vault for? Choose all that fit.</legend>
+          <legend>What do you want to use it for?</legend>
           {top.flatMap((option) => [
             choice(option, false),
             ...(option === 'private' ? under : []).map((o) => choice(o, true)),
@@ -575,7 +568,7 @@ function StarterQuestions({
               />
               <span>
                 <strong>It has employees</strong>
-                <span className="muted">A mini-job too. Their papers get a folder of their own, at Sealed.</span>
+                <span className="muted">Also for mini-jobs. Adds a folder for their papers in the Sealed tier.</span>
               </span>
             </label>
           )}
@@ -596,8 +589,7 @@ function StarterQuestions({
             ))}
           </select>
           <p className="muted">
-            It names a few folders, such as the broadcasting fee, and sets how long business records are kept. The
-            folder names’ language is chosen above.
+            Some folders and the retention time for business records depend on the country.
           </p>
         </div>
       )}
@@ -682,8 +674,7 @@ function ImportStart({ language, onMade }: { language: string; onMade: (to?: str
         <section className="panel">
           <h2>From the server’s folder</h2>
           <p>
-            The server has a folder for imports, <code>{path}</code>: its files come in from where they are, without an
-            upload.
+            You can import the files in <code>{path}</code> on the server without uploading them.
           </p>
           <button className="primary" onClick={() => setServer(true)}>
             Preview its import
@@ -719,8 +710,7 @@ function LaptopImport({ onMade }: { onMade: (to?: string) => void }) {
       <p>On the laptop, with the chiro command line installed:</p>
       <pre>chiro import ~/Documents/Archive --server {window.location.origin}</pre>
       <p className="muted">
-        It shows a code: type it here, and that laptop may import for 12 hours, nothing else. Once it starts the import,
-        this page goes on by itself.
+        It shows a code. Enter it here to let the laptop import for 12 hours. This page continues when the import starts.
       </p>
       <ConnectForm />
     </section>

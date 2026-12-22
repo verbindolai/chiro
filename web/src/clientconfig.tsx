@@ -51,8 +51,7 @@ export function ClientConfigs({ token }: { token: string }) {
       </div>
       {exposed && (
         <Notice kind="warn">
-          This page is on plain http, so the token would cross the network in clear. Use chiro’s https address for
-          clients.
+          This page uses http, so others on the network could read the token. Connect clients through chiro’s https address.
         </Notice>
       )}
       {tab === 'desktop' && (
@@ -64,12 +63,12 @@ export function ClientConfigs({ token }: { token: string }) {
           <li>
             If the file is empty, or has no <code>mcpServers</code>, make it this:
             <Snippet text={whole} />
-            If it has <code>mcpServers</code> already, add this entry inside it, with a comma after the one before:
+            If it already has <code>mcpServers</code>, add this entry inside it, separated by a comma:
             <Snippet text={partial} />
           </li>
           <li>
-            Quit Claude Desktop completely and start it again. It runs <code>mcp-remote</code> through <code>npx</code>, so
-            Node.js must be installed. On a Mac, allow it the local network when asked.
+            Quit Claude Desktop completely and start it again. Node.js must be installed. On a Mac, allow access to the local
+            network when asked.
           </li>
         </ol>
       )}
@@ -78,15 +77,15 @@ export function ClientConfigs({ token }: { token: string }) {
           <p>In a terminal on the computer that runs Claude Code:</p>
           <Snippet text={code} />
           <p className="muted">
-            Add <code>--scope user</code> to have it in every project, not only the current one.
+            Add <code>--scope user</code> to use it in all your projects.
           </p>
         </>
       )}
       {tab === 'other' && (
         <>
-          <p>MCP over streamable HTTP, at</p>
+          <p>Address (MCP over streamable HTTP):</p>
           <Snippet text={url} />
-          <p>with this header on every request:</p>
+          <p>Header for every request:</p>
           <Snippet text={`Authorization: Bearer ${token}`} />
         </>
       )}

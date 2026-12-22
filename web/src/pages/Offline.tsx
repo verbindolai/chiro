@@ -46,13 +46,13 @@ function Locked({ state }: { state: OfflineState }) {
       <SyncProblem problem={state.problem} />
       {local.error ? <ErrorBox error={local.error} onRetry={local.reload} /> : !data ? <Loading what="Checking this device" /> : <>
         {data.head ? <>
-          <p>Unlock with your passkey to open the documents on this device. No connection needed.</p>
+          <p>Unlock the documents on this device with your passkey. You don’t need a connection.</p>
           <p><button type="button" className="primary" disabled={busy} onClick={unlock}>
             <Icon name="passkeys" size={16} /> {busy ? 'Unlocking…' : 'Unlock'}
           </button></p>
-          {state.syncing && <p className="muted">The sync goes on in the background.</p>}
-        </> : data.device ? <p>No documents are stored on this device yet. Open <a href="/offline-access">Offline access</a> while online to download them.</p>
-          : !data.sample && removed === undefined && <p>Nothing is stored on this device. Set up <a href="/offline-access">Offline access</a> while online.</p>}
+          {state.syncing && <p className="muted">chiro is still syncing in the background.</p>}
+        </> : data.device ? <p>No documents are stored on this device yet. When you are online, download them under <a href="/offline-access">Offline access</a>.</p>
+          : !data.sample && removed === undefined && <p>Nothing is stored on this device. When you are online, you can set up <a href="/offline-access">Offline access</a>.</p>}
         {data.sample && <details open={!data.head}>
           <summary>Sample ticket</summary>
           <SampleTicket record={data.sample} />
@@ -63,7 +63,7 @@ function Locked({ state }: { state: OfflineState }) {
           <RemoveDevice onRemoved={setRemoved} />
         </details>}
       </>}
-      <p><a href="/vault">Full archive</a> <span className="muted">(needs a connection)</span></p>
+      <p><a href="/vault">All documents</a> <span className="muted">(needs a connection)</span></p>
     </main>
   )
 }
@@ -111,7 +111,7 @@ function Library({ state, catalog }: { state: OfflineState; catalog: Catalog }) 
       </header>
       {open !== null && (shown ? <Reader key={shown.id} entry={shown} tiers={catalog.tiers} /> : <>
         <Back />
-        <Notice>This document is no longer part of this device’s selection.</Notice>
+        <Notice>This document is no longer selected for this device.</Notice>
       </>)}
       {/* Kept while a document is open, so the list stands as it was on the way back. */}
       <div hidden={open !== null}>
@@ -137,15 +137,15 @@ function Library({ state, catalog }: { state: OfflineState; catalog: Catalog }) 
           </label>}
           <label className="check">
             <input type="checkbox" checked={here} onChange={(e) => setHere(e.target.checked)} />
-            Only what opens offline
+            Only documents that open offline
           </label>
         </div>
-        {found.length === 0 ? <Empty icon="search">{documents.length ? 'No document matches.' : state.syncing ? 'The first documents are on their way.' : 'No documents yet.'}</Empty> : <>
+        {found.length === 0 ? <Empty icon="search">{documents.length ? 'No document matches.' : state.syncing ? 'The first documents are being downloaded.' : 'No documents yet.'}</Empty> : <>
           <p className="muted" role="status">{count(found.length, 'document')}</p>
           <div className="doc-list">{found.slice(0, rows).map((d) => <Row key={d.id} entry={d} onOpen={show} />)}</div>
           {found.length > rows && <button type="button" onClick={() => setRows(rows + ROWS)}>Show more</button>}
         </>}
-        <p className="offline-foot"><a href="/offline-access">Offline access settings</a> · <a href="/vault">Full archive</a> <span className="muted">(both need a connection)</span></p>
+        <p className="offline-foot"><a href="/offline-access">Offline access settings</a> · <a href="/vault">All documents</a> <span className="muted">(both need a connection)</span></p>
       </div>
     </main>
   )
@@ -205,11 +205,11 @@ function Reader({ entry, tiers }: { entry: Entry; tiers: Catalog['tiers'] }) {
       <Back />
       <h1>{entry.title}</h1>
       <p className="muted">{[entry.correspondent, entry.date && formatDate(entry.date)].filter(Boolean).join(' · ')}</p>
-      {is === 'stale' && <Notice kind="warn">This is an older copy. A newer version is on the server and comes with the next sync.</Notice>}
-      {is === 'missing' && <Notice>{entry.sha256 ? 'This file is not on this device yet. It comes with the next complete sync.' : 'This device keeps the catalog only. The file is on the server.'} <a href={`/documents/${encodeURIComponent(entry.id)}`}>Open it in the full archive</a> when connected.</Notice>}
-      {is === 'unsupported' && <Notice>chiro cannot show this type of file offline. <a href={`/documents/${encodeURIComponent(entry.id)}`}>Open it in the full archive</a> when connected.</Notice>}
+      {is === 'stale' && <Notice kind="warn">This is an older version. You get the current one with the next sync.</Notice>}
+      {is === 'missing' && <Notice>{entry.sha256 ? 'This file is not on this device yet. You get it with the next sync.' : 'Only titles and details are stored on this device.'} <a href={`/documents/${encodeURIComponent(entry.id)}`}>Open it on the server</a> when you have a connection.</Notice>}
+      {is === 'unsupported' && <Notice>chiro can’t show this type of file offline. <a href={`/documents/${encodeURIComponent(entry.id)}`}>Open it on the server</a> when you have a connection.</Notice>}
       {error ? <ErrorBox error={error} onRetry={() => { setError(''); setTries(tries + 1) }} /> : opens && (plain
-        ? <Plain media={entry.media} name={entry.fileName} title={entry.title} bytes={plain} instead="Open it in the full archive when connected." />
+        ? <Plain media={entry.media} name={entry.fileName} title={entry.title} bytes={plain} instead="Open it on the server when you have a connection." />
         : <Loading what="Decrypting" />)}
       {entry.notes && <section className="panel"><h2>Notes</h2><Markdown source={entry.notes} /></section>}
       <h2>Details</h2>

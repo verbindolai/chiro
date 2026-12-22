@@ -23,6 +23,7 @@ import {
   type PlanState,
   type Turn,
 } from '../chat.ts'
+import { GUIDE } from '../docs.ts'
 import { count, relative, tierName } from '../format.ts'
 import { useFlight, useLoad, useMedia } from '../hooks.ts'
 import { Icon, type IconName } from '../icons.tsx'
@@ -89,14 +90,8 @@ export default function Chats() {
     <>
       <PageHeader
         title="Chat"
-        description="Ask a model about your archive. It searches and reads through the same gate as every client, within its limit."
-        more={
-          <p>
-            The model gets the tools a client that connects gets: it searches, browses and reads up to its chat’s limit, a
-            cloud model with personal data replaced. An Ask document waits for your approval, and a change it wants is a plan
-            you apply. What it asked for is in its activity under <Link to="/clients">Clients</Link>.
-          </p>
-        }
+        description="Ask an AI model about your documents."
+        docs={GUIDE.chat}
       >
         {chats.length > 0 && (
           <button type="button" className="primary" onClick={() => navigate('/chat/new')}>
@@ -117,7 +112,7 @@ export default function Chats() {
             </button>
           }
         >
-          No chat is set up yet. A chat is a model at one of your AI providers; you set what it may see.
+          No chat is set up yet. To add one, choose a model and what it may see.
         </Empty>
       )}
       {chats
@@ -125,7 +120,7 @@ export default function Chats() {
         .map((c) => (
           <Notice kind="warn" key={c.id}>
             <span>
-              <strong>{c.name} cannot answer now.</strong> {c.problem} <WhereToFix chat={c} />
+              <strong>{c.name} cannot answer now.</strong> {c.problem} <WhereToFix />
             </span>
           </Notice>
         ))}
@@ -171,8 +166,7 @@ export default function Chats() {
           onClose={() => setRemoving(null)}
         >
           <p>
-            “{removing.title || 'New conversation'}” and the document text it holds are removed from this server. This cannot be
-            undone.
+            “{removing.title || 'New conversation'}” and the document text in it are deleted from this server. This can’t be undone.
           </p>
         </ConfirmDialog>
       )}
@@ -191,8 +185,9 @@ function Keeping({ view, onChanged }: { view: ChatView; onChanged: (message: str
     <section className="panel chat-keeping" aria-labelledby="chat-keeping-title">
       <h2 id="chat-keeping-title">What a conversation keeps</h2>
       <p className="muted">
-        Your questions, the answers, and the document text chiro released to the model for them. Conversations lie on this
-        server only, outside the vault: no client and no mirror gets them. They are kept {keptFor(view.retentionDays)}.
+        Conversations contain your questions, the answers and the document text that the model received. They are stored on
+        this server only and kept{' '}
+        {keptFor(view.retentionDays)}.
       </p>
       {view.editable && (
         <div className="chat-keep">
@@ -211,8 +206,7 @@ function Keeping({ view, onChanged }: { view: ChatView; onChanged: (message: str
               // A shorter time removes at once what is older: that asks first.
               <ConfirmButton label="Save" title={`Keep conversations for ${count(days, 'day')} only?`} confirm="Save and remove older ones" onConfirm={save}>
                 <p>
-                  Conversations last written to more than {count(days, 'day')} ago are removed now, with the document text
-                  they hold. This cannot be undone.
+                  Conversations that were not used for more than {count(days, 'day')} are deleted now. This can’t be undone.
                 </p>
               </ConfirmButton>
             ) : (
@@ -241,8 +235,7 @@ function Keeping({ view, onChanged }: { view: ChatView; onChanged: (message: str
               onConfirm={() => change('/api/chat/conversations/remove-all', {}, onChanged)}
             >
               <p>
-                Every conversation and the document text it holds is removed from this server; one that is answering stops.
-                This cannot be undone.
+                All conversations and the document text in them are deleted from this server. This can’t be undone.
               </p>
             </ConfirmButton>
           }
@@ -397,7 +390,7 @@ export function ChatThread({ id }: { id: string | null }) {
             </button>
           }
         >
-          No chat is set up yet. A chat is a model at one of your AI providers; you set what it may see.
+          No chat is set up yet. To add one, choose a model and what it may see.
         </Empty>
       </>
     )
@@ -458,23 +451,23 @@ export function ChatThread({ id }: { id: string | null }) {
             danger
             onConfirm={() => change(`/api/chat/conversations/${conversation.id}/remove`, {}, () => navigate('/chat'))}
           >
-            <p>It and the document text it holds are removed from this server. This cannot be undone.</p>
+            <p>The conversation and the document text in it are deleted from this server. This can’t be undone.</p>
           </ConfirmButton>
         )}
       </PageHeader>
       {!conversation && closed && (
         <Notice kind="warn">
           <span>
-            <strong>{fresh?.name} cannot answer now.</strong> {closed} {fresh && <WhereToFix chat={fresh} />}
+            <strong>{fresh?.name} cannot answer now.</strong> {closed} {fresh && <WhereToFix />}
           </span>
         </Notice>
       )}
       {items.length === 0 && !busy && !closed && chat && (
         <p className="chat-hint muted">
-          Ask about what is in your archive: where something is filed, what a letter says, what is due.{' '}
+          For example, ask where something is filed, what a letter says or what is due.{' '}
           {chat.trust === 'cloud'
-            ? `What ${chat.name} reads leaves this server, with personal data replaced where the tier asks for it.`
-            : `${chat.name} is trusted as local: it gets text in clear up to its limit.`}
+            ? `${chat.name} runs at a cloud provider, so personal data is replaced where the tier requires it.`
+            : `${chat.name} runs locally and gets the full text of documents up to its limit.`}
         </p>
       )}
       <Items items={items} streamed={text} running={flying} conversation={shownId} />
@@ -520,7 +513,7 @@ export function ChatThread({ id }: { id: string | null }) {
           note={
             days === undefined
               ? null
-              : `This conversation holds the document text chiro releases to the model. It is kept ${keptFor(days).replace('their', 'its')}, on this server only.`
+              : `This conversation is stored on this server only and kept ${keptFor(days).replace('their', 'its').replace('them', 'it')}.`
           }
         />
       )}
@@ -529,13 +522,8 @@ export function ChatThread({ id }: { id: string | null }) {
 }
 
 /** Where what keeps a chat from answering is put right: a used-up budget names the page itself. */
-function WhereToFix({ chat }: { chat: ChatClientView }) {
-  if (chat.budget) return <Link to="/ai">Open AI providers</Link>
-  return (
-    <>
-      <Link to="/ai">AI providers</Link> says what is missing.
-    </>
-  )
+function WhereToFix() {
+  return <Link to="/ai">Open AI providers</Link>
 }
 
 /** The start of the first question, cut as the server cuts it: a conversation's title until the server gave it one. */
@@ -805,7 +793,7 @@ function ApprovalCard({ item, conversation }: { item: ChatItemView; conversation
       {request && clear && (
         <>
           <Notice kind="warn">
-            <strong>Clear text to {to}.</strong> Not redacted: exactly these values would leave, for one answer.
+            <strong>{to} would get these values unredacted.</strong> This is only for one answer.
           </Notice>
           <pre className="extracted">{request.payload ?? '(no values)'}</pre>
         </>
@@ -836,7 +824,7 @@ function ApprovalCard({ item, conversation }: { item: ChatItemView; conversation
             type="button"
             className="ghost"
             disabled={busy}
-            title="The answer goes on without this document; the request stays on Approvals."
+            title="The chat answers without this document. The request stays under Approvals."
             onClick={() => void answer('skip')}
           >
             Not now
@@ -1131,8 +1119,7 @@ function Composer({
         )}
         {unseen > 0 && chat && (
           <p className="chat-composer-note warn">
-            {chat.name} does not see {unseen === chips.length ? (unseen === 1 ? 'this' : 'these') : `${unseen} of these`}. Its model is
-            told only that something is attached that it may not see.
+            {chat.name} can’t see {unseen === chips.length ? (unseen === 1 ? 'this' : 'these') : `${unseen} of these`}. It is only told that something is attached.
           </p>
         )}
         <div className="chat-composer-row">

@@ -364,7 +364,7 @@ class Doctor(
                     Problem.Code.ENCRYPTED_OUTSIDE,
                     "This document is encrypted, though its folders, the rules and its own `tier` put it in a tier " +
                         "that is not encrypted. It counts as the last tier as long as it is encrypted.",
-                    "Encryption → Settle… makes a plan that decrypts it, which needs your passkey or recovery key " +
+                    "Encryption → Fix this… makes a plan that decrypts it, which needs your passkey or recovery key " +
                         "in the browser. Or leave it: nothing is released.",
                 ),
             ).associateBy { it.code }

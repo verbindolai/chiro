@@ -179,7 +179,7 @@ export function rowsOf(d: Draft, data: BackupView): Row[] {
       ...fromSecret(
         data.password,
         'recommended',
-        `Encrypts the copies: without it, whoever can read ${where} can read the vault. Keep it safe; the backups cannot be read without it.`,
+        `Without it, anyone with access to ${where} can read the vault.`,
         '',
       ),
       value: example('CHIRO_BACKUP_PASSWORD', d, ''),
@@ -200,7 +200,7 @@ export function blocks(r: Row): boolean {
 }
 
 const LABELS: Record<string, string> = {
-  CHIRO_BACKUP_PASSWORD: 'The backups’ password',
+  CHIRO_BACKUP_PASSWORD: 'Backup password',
   AWS_ACCESS_KEY_ID: 'Access key ID',
   AWS_SECRET_ACCESS_KEY: 'Secret access key',
   RESTIC_REST_USERNAME: 'User',
@@ -220,4 +220,4 @@ export function labelOf(name: string, remote?: string): string {
 
 /** What replacing or clearing the backups' password breaks. */
 export const PASSWORD_WARNING =
-  'restic opens a repository only with the password it was made with: after a change, every target made with the old one fails until it is back.'
+  'Existing backups only open with the password they were created with. If you change it, backups to those targets fail until you set the old one again.'
