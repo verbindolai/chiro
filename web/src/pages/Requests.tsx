@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, CHANGED, message } from '../api.ts'
+import { GUIDE } from '../docs.ts'
 import { relative } from '../format.ts'
 import { useLoad } from '../hooks.ts'
 import type { ApprovalView } from '../types.ts'
@@ -43,14 +44,8 @@ export default function Requests() {
     <>
       <PageHeader
         title="Approvals"
-        description="A client asked for something that waits for you; you see exactly what it would get."
-        moreLabel="Why things wait"
-        more={
-          <p>
-            An Ask document, one in quarantine, or one past its hourly limit (Policies); or a request to see single redacted
-            values in clear. Once you approve, the client gets it when it asks again.
-          </p>
-        }
+        description="AI clients need your approval for these requests. You see exactly what they would get."
+        docs={GUIDE.approvals}
       />
       {notice && <Notice kind="ok">{notice}</Notice>}
       {requests.error && <ErrorBox error={requests.error} onRetry={requests.reload} />}
@@ -182,7 +177,7 @@ function Reveal({
         {relative(r.created)} · {(r.placeholders ?? []).join(', ')}
       </p>
       <Notice kind="warn">
-        <strong>Clear text to {to}.</strong> Not redacted: exactly these values would leave, for one answer.
+        <strong>{to} would get these values unredacted.</strong> This is only for one answer.
       </Notice>
       <pre className="extracted">{r.payload ?? '(no values)'}</pre>
       {error && <ErrorBox error={error} />}

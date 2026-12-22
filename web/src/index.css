@@ -629,25 +629,6 @@ kbd {
 }
 
 /* What the description leaves out, folded. */
-.page-more {
-  max-width: 52rem;
-  color: var(--muted);
-}
-
-.page-more summary {
-  font-size: var(--fs-small);
-  cursor: pointer;
-  width: fit-content;
-}
-
-.page-more-body {
-  margin-top: 0.4rem;
-}
-
-.page-more-body p {
-  margin: 0 0 0.4rem;
-}
-
 .page-header h1 {
   display: flex;
   align-items: center;

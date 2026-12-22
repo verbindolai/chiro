@@ -51,15 +51,7 @@ export default function Doctor() {
     <>
       <PageHeader
         title="Doctor"
-        description="chiro checks the vault against its format; it only reads."
-        moreLabel="What it checks"
-        more={
-          <p>
-            Folder and file names, notes files and hashes, the schemas, tiers, hidden content in PDFs, and gaps in the numbers.
-            {current?.scheduled &&
-              ' It also checks by itself once a day after the full scan, and pushes new problems to your phone when pushes are set up.'}
-          </p>
-        }
+        description="Checks the vault for problems, such as damaged files or missing notes. It doesn’t change anything."
       >
         {current && !running && (
           <button type="button" className="primary" disabled={busy} onClick={() => void act('/api/doctor/run')}>
@@ -79,7 +71,7 @@ export default function Doctor() {
             Last checked <span title={last.finished}>{relative(last.finished)}</span>
             {last.trigger === 'schedule' ? ' (daily check)' : ''} in {seconds(last.millis)}:{' '}
             {count(last.documents, 'document')}, {count(last.folderNotes, 'folder note')}.
-            {!last.tiers && ' No policies.yaml chiro can read: tiers were not checked.'}
+            {!last.tiers && ' Tiers were not checked, because chiro can’t read policies.yaml.'}
           </p>
           {last.problems === 0 ? (
             <Notice kind="ok">No problems.{last.notices > 0 && ` ${count(last.notices, 'notice')}, valid but worth a look.`}</Notice>
@@ -100,7 +92,7 @@ export default function Doctor() {
           {notices.length > 0 && (
             <section className="panel" aria-labelledby="doctor-notices">
               <h2 id="doctor-notices">Notices</h2>
-              <p className="muted">Valid by the vault format; they do not fail the check.</p>
+              <p className="muted">These are not errors, but worth a look.</p>
               {notices.map((k) => (
                 <Kind key={k.code} kind={k} />
               ))}
@@ -108,8 +100,8 @@ export default function Doctor() {
           )}
           {last.repairs.length > 0 && (
             <section className="panel" aria-labelledby="doctor-repairs">
-              <h2 id="doctor-repairs">chiro repairs these itself</h2>
-              <p className="muted">At its next sync, as one plan of its own.</p>
+              <h2 id="doctor-repairs">chiro repairs these by itself</h2>
+              <p className="muted">This happens at the next sync.</p>
               <ul>
                 {last.repairs.map((r) => (
                   <li key={r} className="break">

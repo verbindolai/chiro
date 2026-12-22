@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, message } from '../api.ts'
+import { GUIDE } from '../docs.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { ServiceHow } from '../services.tsx'
 import type { Done, SecretsAnswer } from '../types.ts'
@@ -28,8 +29,8 @@ export default function Secrets() {
       header={
         <PageHeader
           title="Known secrets"
-          description="Your own and your family’s names, address, IBANs, tax and ID numbers, which chiro replaces first in everything a cloud client gets."
-          more={<p>It replaces them before any other detection. The list is encrypted outside the vault; its key lives in the server’s environment.</p>}
+          description="Names, addresses, IBANs and other details that chiro always replaces before a cloud client gets a document."
+          docs={GUIDE.redaction}
         />
       }
     >
@@ -39,7 +40,7 @@ export default function Secrets() {
       {!s && !secrets.error && <Loading />}
       {s && !s.configured && (
         <Notice kind="warn">
-          <span>The list is off: it needs a key, which never goes into the vault or a browser.</span>
+          <span>You need the master key to use this list, because chiro stores it encrypted.</span>
           <details className="setup">
             <summary>How to turn it on</summary>
             <ServiceHow id="secrets" />
@@ -77,7 +78,7 @@ export default function Secrets() {
                         className="ghost"
                         onConfirm={() => remove(e.id)}
                       >
-                        <p>chiro no longer replaces it first; personal-data detection may still find it.</p>
+                        <p>chiro no longer always replaces it. Personal-data detection may still find it.</p>
                       </ConfirmButton>
                     </td>
                   </tr>
@@ -194,7 +195,7 @@ function TestText() {
       {error && <ErrorBox error={error} />}
       {result && (
         <>
-          <p className="muted">{result.found} found. Personal-data detection finds more on top, in real documents.</p>
+          <p className="muted">{result.found} found. In your documents, personal-data detection finds more.</p>
           <pre className="extracted">{result.text}</pre>
         </>
       )}

@@ -556,7 +556,7 @@ offers **Encrypt them…**, a plan you review and apply like any other. From the
   against the hash it kept (`plain_sha256`). Undoing a plan that encrypted works the same way.
   `chiro apply` cannot apply such a plan and says so. A plan of a client or a mirror that moves an
   encrypted document to a tier that is not encrypted leaves it as it is, and it keeps counting as
-  the last tier; the Encryption page lists such documents under **Settle…**.
+  the last tier; the Encryption page lists such documents under **Fix this…**.
 - **Passkeys.** The page lists your passkeys and which can unlock. **Let this passkey unlock**
   adds one that this device holds, once the tab is unlocked by another passkey or the recovery
   key; it takes a touch of that passkey, which chiro checks like a sign-in. A passkey removed on
@@ -679,8 +679,8 @@ use it from its icon. Each browser profile and each installed app has its own st
 1. Open **Offline access** from the archive menu (**More** on phones) on the device itself. Upload or
    discard pending shares first.
 2. Choose **Set up this device** and pick the areas you need. **Include up to** sets the highest tier.
-   Tiers without **Allow offline** under **Policies** are left out; the last tier always is. Without **Keep the files here too** the
-   device gets titles and details only.
+   Tiers without **Allow offline** under **Policies** are left out; the last tier always is. Without
+   **Store the files too** the device gets titles and details only.
 3. **Download to this device** asks for your passkey and starts the download. Keep chiro open until
    the page says **Ready offline**. An interrupted download goes on where it stopped.
 

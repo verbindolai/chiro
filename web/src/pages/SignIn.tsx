@@ -42,7 +42,7 @@ export default function SignIn({ session, onSignedIn }: { session: Session; onSi
       </h1>
       {elsewhere ? (
         <p className="lead">
-          Sign in at chiro’s own address: <a href={elsewhere}>{elsewhere}</a>. Passkeys belong to that address.
+          Your passkey only works at chiro’s own address. Sign in at <a href={elsewhere}>{elsewhere}</a>.
         </p>
       ) : !state?.ready ? (
         <HttpsHelp reason={state?.message} />
@@ -52,20 +52,18 @@ export default function SignIn({ session, onSignedIn }: { session: Session; onSi
         <p className="lead">{browserProblem}</p>
       ) : !state.enrolled ? (
         <>
-          <p className="lead">No passkey has been created yet.</p>
-          <p>The first one comes from the server. In the folder of <code>compose.yaml</code>, run:</p>
+          <p className="lead">There is no passkey yet.</p>
+          <p>Run this on the server, in the folder with <code>compose.yaml</code>:</p>
           <pre>docker compose exec chiro chiro passkeys enroll /vault --name "Laptop"</pre>
           <p>
-            (with <code>docker run</code>: <code>docker exec -it NAME chiro passkeys enroll /vault --name "Laptop"</code>)
-            and open the link it prints in this browser within ten minutes.
+            Then open the link it prints in this browser within ten minutes.
           </p>
         </>
       ) : (
         <>
-          <p className="lead">This chiro’s owner signs in with a passkey.</p>
           {shared > 0 && (
             <p>
-              {count(shared, 'shared file waits', 'shared files wait')} in this browser: after the sign-in you add{' '}
+              {count(shared, 'shared file waits', 'shared files wait')} in this browser. After you sign in, you can add{' '}
               {shared === 1 ? 'it' : 'them'} to the inbox.
             </p>
           )}
@@ -76,7 +74,7 @@ export default function SignIn({ session, onSignedIn }: { session: Session; onSi
           </p>
           {error && <p className="notice error">{error}</p>}
           <p className="muted">
-            Lost every passkey? On the server, <code>chiro passkeys enroll /vault</code> makes a link for a new one.
+            Lost all your passkeys? Run <code>chiro passkeys enroll /vault</code> on the server to create a new one.
           </p>
         </>
       )}

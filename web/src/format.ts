@@ -148,17 +148,17 @@ export const FOLDER_PROCESSING = {
   ocrOff: {
     label: 'No OCR',
     chip: 'no OCR',
-    help: 'Scans stay as they are, without a text layer. For long scans nobody needs to search.',
+    help: 'You can’t search the text of scans. Useful for long scans that you don’t need to search.',
   },
   searchMetadata: {
     label: 'Search titles and tags only',
     chip: 'search: titles and tags',
-    help: 'Pages stay out of search; documents are found by title, correspondent, type, folders and tags. For books and long texts.',
+    help: 'You find documents by title, sender, type, folder and tags, but not by their text. Useful for books.',
   },
   injectionPatterns: {
     label: 'Quick injection check only',
     chip: 'quick injection check',
-    help: 'Patterns read every page, the slower classifier none. For texts you trust, such as books you bought.',
+    help: 'Faster, but finds less. Useful for documents you trust, such as books you bought.',
   },
 } as const
 

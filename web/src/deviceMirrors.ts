@@ -99,7 +99,7 @@ export async function saveDevice(name: string, scope: Scope, credential: string,
     )
     try {
       if (assertion.id !== credential || secret?.byteLength !== 32) {
-        throw new Error('This passkey cannot unlock files here. Choose a different passkey with PRF support.')
+        throw new Error('This passkey can’t unlock documents offline. Choose one that supports PRF.')
       }
       // Before the server learns of the change: a passkey that does not open the copy changes nothing.
       const open = stored ? await openCopy(browserDisk, location.origin, secret) : undefined

@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { api } from '../api.ts'
+import { GUIDE } from '../docs.ts'
 import { failure, tierWords } from '../encryption.ts'
-import { Costs, Threats } from '../encryptionsetup.tsx'
 import { count, formatDate } from '../format.ts'
 import { useLoad } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { PlanCard } from '../planview.tsx'
 import type { EncryptionView, PlanView, UnlockPasskey, WrapView } from '../types.ts'
-import { ActionBar, ConfirmButton, Copy, ErrorBox, FormPage, Link, Loading, Notice, PageHeader } from '../ui.tsx'
+import { ActionBar, ConfirmButton, Copy, DocsLink, ErrorBox, FormPage, Link, Loading, Notice, PageHeader } from '../ui.tsx'
 import { UNLOCK_MINUTES, heldKey, lock, useUnlocked } from '../unlock.ts'
 import { Unlock } from '../unlockview.tsx'
 import { fromB64url, wrap } from '../vaultkey.ts'
@@ -25,14 +25,20 @@ export default function Encryption() {
       header={
         <PageHeader
           title="Encryption"
-          description="Documents as age files the server itself cannot open. Which tiers are encrypted is set under Policies."
+          description={
+            <>
+              Encrypted documents can only be opened by you, not by the server. You set it up under{' '}
+              <Link to="/policies">Policies</Link>.
+            </>
+          }
+          docs={GUIDE.encryption}
         />
       }
     >
       {v.problem && (
         <Notice kind="error">
-          {v.problem} The recovery key still opens every encrypted file. A file that changed on its own was changed by something that can write
-          the vault folder: see <Link to="/doctor">Doctor</Link> for what to do.
+          {v.problem} You can still open every encrypted file with the recovery key. <Link to="/doctor">Doctor</Link> shows what to
+          do.
         </Notice>
       )}
       {v.enabled ? <On view={v} reload={view.reload} /> : <Off view={v} />}
@@ -46,25 +52,15 @@ function Off({ view }: { view: EncryptionView }) {
     <section className="panel">
       <h2>Off</h2>
       <p>
-        Every document lies on the server’s disk as it is. Turned on, the {count(view.inTiers, 'document')} in {tiers} can become{' '}
-        <a href="https://age-encryption.org" target="_blank" rel="noopener noreferrer">
-          age
-        </a>{' '}
-        files. The server keeps only the public key: it can encrypt a document and never open one again. You open them in this browser, with a
-        touch of your passkey or with a recovery key that is shown once.
-      </p>
-      <h3>What it costs</h3>
-      <Costs tier={tiers} />
-      <Threats />
+        Your documents are normal files on the server’s disk. If you turn encryption on, the {count(view.inTiers, 'document')} in{' '}
+        {tiers} can only be opened with your passkey or a recovery key. <DocsLink to={GUIDE.encryptionBefore}>What to know before</DocsLink>
+        </p>
       {view.encrypted > 0 && (
         <Notice kind="warn">
-          {count(view.encrypted, 'document')} of this vault {view.encrypted === 1 ? 'is' : 'are'} encrypted, and its encryption settings are gone.
-          Bring encryption.yaml back from a backup before you turn encryption on again: a new key does not open them.
+          {count(view.encrypted, 'document')} {view.encrypted === 1 ? 'is' : 'are'} encrypted, but the encryption settings are missing.
+          Restore encryption.yaml from a backup before you turn encryption on again, because a new key can’t open them.
         </Notice>
       )}
-      <p>
-        You choose the tiers and turn encryption on under <Link to="/policies">Policies</Link>.
-      </p>
     </section>
   )
 }
@@ -101,7 +97,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
   const letUnlock = (p: UnlockPasskey) =>
     act(async () => {
       const identity = heldKey(view.recipient)
-      if (!identity) throw new Error('Unlock this tab first: the key is wrapped for the passkey here.')
+      if (!identity) throw new Error('Unlock this tab first.')
       // One touch does both: chiro checks it, so that a session alone lets no passkey in, and it gives the secret.
       const start = await api.post<{ ceremony: string; publicKey: Record<string, unknown> }>('/api/encryption/passkeys/options', {})
       const touch = await getPasskeyWithSecret(
@@ -109,7 +105,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
         fromB64url(view.prfSalt!),
       )
       if (!touch.secret) {
-        throw new Error(`“${p.name}” gave no key: its authenticator or this browser lacks the PRF extension. It still signs you in.`)
+        throw new Error(`“${p.name}” can’t unlock documents in this browser. You can still sign in with it.`)
       }
       const wrapped = await wrap(identity, touch.secret, view.prfSalt!, view.recipient!, touch.credential.id as string)
       await api.post('/api/encryption/passkeys', { ceremony: start.ceremony, credential: touch.credential, ...wrapped })
@@ -139,18 +135,17 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
               ? `All ${count(view.inTiers, 'document')} in ${tiers} ${view.inTiers === 1 ? 'is' : 'are'} encrypted.`
               : `${filedPlain} of ${count(view.inTiers, 'document')} in ${tiers} ${filedPlain === 1 ? 'is' : 'are'} not encrypted yet.`}
           {inTrash > 0 &&
-            ` ${count(inTrash, 'document')} of ${tiers} in the trash ${inTrash === 1 ? 'is' : 'are'} not encrypted: trashed from there, or the earlier file of a document there (the scan OCR replaced).`}
+            ` ${count(inTrash, 'document')} of ${tiers} in the trash ${inTrash === 1 ? 'is' : 'are'} not encrypted.`}
           {view.outside > 0 &&
-            ` ${count(view.outside, 'encrypted document')} ${view.outside === 1 ? 'is' : 'are'} in a tier that is not encrypted. AI clients see nothing of ${view.outside === 1 ? 'it' : 'them'} until decrypted.`}
+            ` ${count(view.outside, 'encrypted document')} ${view.outside === 1 ? 'is' : 'are'} in a tier that is not encrypted. AI clients can’t see ${view.outside === 1 ? 'it' : 'them'} until you decrypt ${view.outside === 1 ? 'it' : 'them'}.`}
         </p>
         <p>
-          A document filed into {tiers} is encrypted with the filing: the plan that moves it there says so. One taken out is decrypted by its plan,
-          in this browser, with your key. The tiers are set under <Link to="/policies">Policies</Link>.
+          New documents in {tiers} are encrypted when you file them. To move one to a tier without encryption, you have to unlock it.
         </p>
         {(view.plain > 0 || view.outside > 0) && !plan && (
           <ActionBar>
             <button type="button" className="primary" disabled={busy} onClick={() => void propose('settle')}>
-              {view.outside === 0 ? 'Encrypt them…' : 'Settle…'}
+              {view.outside === 0 ? 'Encrypt them…' : 'Fix this…'}
             </button>
           </ActionBar>
         )}
@@ -174,8 +169,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
         {unlocked ? (
           <>
             <p>
-              <Icon name="tierOpen" size={16} /> Unlocked. The key is in this tab’s memory until {UNLOCK_MINUTES} minutes after its last use, a
-              reload, or:
+              <Icon name="tierOpen" size={16} /> Unlocked. This tab locks again {UNLOCK_MINUTES} minutes after the last use, or when you reload it.
             </p>
             <button type="button" onClick={lock}>
               <Icon name="tierSealed" size={16} />
@@ -184,8 +178,8 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
           </>
         ) : (
           <>
-            <p>Locked. Unlock here to try your passkey or your recovery key, or to let another passkey unlock.</p>
-            <Unlock view={view} onKey={() => setNotice('That key opens this vault’s documents.')} />
+            <p>Locked. Unlock it to test your key or to change which passkeys can unlock.</p>
+            <Unlock view={view} onKey={() => setNotice('Your key works.')} />
           </>
         )}
       </section>
@@ -194,7 +188,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
         <h2>Passkeys that unlock</h2>
         {none && (
           <Notice kind="warn">
-            No passkey of this server can unlock here: only the recovery key opens the documents. Unlock with it above, then let a passkey unlock.
+            No passkey can unlock at the moment. Unlock with the recovery key above, then allow a passkey here.
           </Notice>
         )}
         <table className="list compact phone-cards">
@@ -202,9 +196,9 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
             {view.passkeys.map((p) => (
               <tr key={p.credential}>
                 <td>
-                  {p.name} {p.current && <span className="flag">used for this sign-in</span>}
+                  {p.name} {p.current && <span className="flag">signed in with this</span>}
                 </td>
-                <td>{p.unlocks ? 'can unlock' : 'cannot unlock yet'}</td>
+                <td>{p.unlocks ? 'can unlock' : 'can’t unlock yet'}</td>
                 <td className="actions">
                   {p.unlocks ? (
                     <ConfirmButton
@@ -214,10 +208,10 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
                       className="ghost"
                       onConfirm={() => stop(p)}
                     >
-                      <p>It still signs you in. To unlock with it again, unlock with another passkey or the recovery key and add it here.</p>
+                      <p>You can still sign in with it.</p>
                       <p>
-                        This removes chiro’s copy of the key that was wrapped for it; the vault’s key stays the same. Whoever has this passkey and
-                        an older copy of the vault (a backup, a mirror’s folder) can still unwrap the key from that copy.
+                        Someone who has this passkey and an old backup could still open documents from that backup.{' '}
+                        <DocsLink to={GUIDE.lostDevice}>If it was lost or stolen</DocsLink>
                       </p>
                     </ConfirmButton>
                   ) : (
@@ -239,11 +233,11 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
                 <tr key={`${w.rp}:${w.credential}`}>
                   <td>{w.name}</td>
                   <td>
-                    a passkey of {w.rp}, added {formatDate(w.added)}: it does not work at this address
+                    added {formatDate(w.added)} for {w.rp}, doesn’t work at this address
                   </td>
                   <td className="actions">
                     <ConfirmButton label="Remove" title={`Remove ${w.name}?`} confirm="Remove it" className="ghost" onConfirm={() => stop(w)}>
-                      <p>If chiro is reached at {w.rp} again, this passkey no longer unlocks there.</p>
+                      <p>This passkey can no longer unlock at {w.rp}.</p>
                     </ConfirmButton>
                   </td>
                 </tr>
@@ -251,25 +245,16 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
           </tbody>
         </table>
         <p className="muted">
-          A passkey that syncs (iCloud Keychain, Google Password Manager) unlocks on every device it syncs to. One removed on the{' '}
-          <Link to="/passkeys">Passkeys</Link> page can no longer unlock here. A passkey belongs to chiro’s address: on a server with another host
-          name, unlock with the recovery key and let a passkey of that server unlock.
-        </p>
-        <p className="muted">
-          Stopping or removing a passkey does not change the vault’s key. If a device or security key that could unlock is lost or stolen, stop it
-          here, and to be rid of what it could still open from an old backup, decrypt everything, turn encryption off here and on again under Policies: that makes a
-          new key and a new recovery key.
+          If you lost a device, stop its passkey here. <DocsLink to={GUIDE.lostDevice}>What else to do</DocsLink>
         </p>
       </section>
 
       <section className="panel">
         <h2>Recovery key</h2>
         <p>
-          The 24 words, or the line that starts with AGE-SECRET-KEY-1, that were shown when encryption was turned on. chiro has no copy and cannot
-          show it again. It opens every encrypted document without chiro (<code>age -d -i chiro-recovery-key.txt file.pdf.age</code>), and it
-          unlocks here when no passkey does. To get a new one, turn encryption off here and on again under Policies.
+          You saved it as 24 words or as a file when you turned encryption on. chiro has no copy and can’t show it again. You can
+          use it to unlock here, or to <DocsLink to={GUIDE.withoutChiro}>open your documents without chiro</DocsLink>.
         </p>
-        <Threats />
       </section>
 
       <section className="panel">
@@ -277,8 +262,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
         {view.encrypted > 0 ? (
           <>
             <p>
-              {count(view.encrypted, 'document')} {view.encrypted === 1 ? 'is' : 'are'} encrypted, the trash included. Decrypt them first, with
-              your key: a plan you review, after which the files are plain on the server again.
+              {count(view.encrypted, 'document')} {view.encrypted === 1 ? 'is' : 'are'} encrypted, including the trash. You have to decrypt them before you can turn encryption off.
             </p>
             {!plan && (
               <button type="button" disabled={busy} onClick={() => void propose('decrypt')}>
@@ -288,7 +272,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
           </>
         ) : (
           <>
-            <p>Nothing is encrypted. Turning it off forgets the public key and the wrapped keys; turning it on again, under Policies, makes a new key.</p>
+            <p>No document is encrypted. If you turn encryption on again later, you get a new recovery key.</p>
             <ConfirmButton
               label="Turn encryption off"
               title="Turn encryption off?"
@@ -300,7 +284,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
                 })
               }
             >
-              <p>Documents filed into {tiers} are plain on the server from then on. Your recovery key no longer belongs to anything.</p>
+              <p>New documents in {tiers} are no longer encrypted. Keep your recovery key if you have backups with encrypted documents.</p>
             </ConfirmButton>
           </>
         )}

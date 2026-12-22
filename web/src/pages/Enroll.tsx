@@ -38,16 +38,15 @@ export default function Enroll({ onSignedIn }: { onSignedIn: () => void }) {
       <h1>
         <Wordmark />
       </h1>
-      <p className="lead">Create a passkey for this chiro’s owner.</p>
+      <p className="lead">Create a passkey for this device.</p>
       {problem ? (
         <p className="notice error">{problem}</p>
       ) : !code ? (
-        <p className="notice error">This link has no code. Make a new one on the server: <code>chiro passkeys enroll /vault</code>.</p>
+        <p className="notice error">This link has no code. Create a new one on the server: <code>chiro passkeys enroll /vault</code>.</p>
       ) : (
         <>
           <p>
-            Your device creates it with Face ID, a fingerprint, Windows Hello or a security key; chiro keeps only its public
-            key. This browser is signed in afterwards.
+            You use it to sign in, for example with Face ID, a fingerprint, Windows Hello or a security key.
           </p>
           <p>
             <button className="primary" disabled={busy} onClick={() => void enroll()}>

@@ -41,7 +41,7 @@ export function foldersOf(documents: Entry[]): string[] {
 /** What stands beside a document that does not simply open here. */
 export const AVAILABILITY: Record<ReturnType<typeof availability>, { label: string; help: string }> = {
   ready: { label: 'On this device', help: 'Opens without a connection.' },
-  stale: { label: 'Older copy', help: 'Opens without a connection. A newer version is on the server.' },
+  stale: { label: 'Older copy', help: 'Opens without a connection, but there is a newer version on the server.' },
   missing: { label: 'Needs connection', help: 'The file is not on this device.' },
   unsupported: { label: 'No preview', help: 'The file is on this device, but chiro cannot show this type.' },
 }

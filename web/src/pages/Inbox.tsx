@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { api, message } from '../api.ts'
+import { GUIDE } from '../docs.ts'
 import { bytes, clearable, count, fileKind, folderName, isQuarantined, tierName } from '../format.ts'
 import { useLoad, useMedia } from '../hooks.ts'
 import { NotAnAttackChecklist, NotAnAttackPanel, PlanCard } from '../planview.tsx'
@@ -154,7 +155,7 @@ export default function Inbox() {
     try {
       const { plan } = await api.post<{ plan?: PlanView | null }>('/api/inbox/accept-all')
       if (plan) setReview(plan)
-      else setNotice('No document has a suggested folder; file them one by one.')
+      else setNotice('No document has a suggested folder. File them one by one.')
     } catch (e) {
       // The server names each document whose filing it refused.
       setError(`Nothing was filed. ${message(e)}`)
@@ -192,7 +193,8 @@ export default function Inbox() {
       )}
       <PageHeader
         title={`Inbox${all.length ? ` (${all.length})` : ''}`}
-        description="New files wait here until you file them; chiro suggests where each belongs."
+        description="New files wait here until you file them. chiro suggests a folder for each one."
+        docs={GUIDE.documentsAdd}
         hidden={single}
       >
         <Capture
@@ -278,7 +280,7 @@ export default function Inbox() {
       {inbox.error && <ErrorBox error={inbox.error} onRetry={inbox.reload} />}
       {!inbox.data && !inbox.error && <Loading />}
       {inbox.data && docs.length === 0 && (
-        <Empty icon="inbox">The inbox is empty. New files in the inbox share, a mirror’s inbox or an import land here.</Empty>
+        <Empty icon="inbox">The inbox is empty.</Empty>
       )}
       {docs.length > 0 && (
         <div className="inbox">
@@ -336,7 +338,7 @@ export default function Inbox() {
                       ) : (
                         <span className="doc-meta inbox-folder">
                           {!d.adopted ? (
-                            'new: chiro reads it in a moment'
+                            'new, will be read in a moment'
                           ) : d.suggestion?.folder ? (
                             <FolderName path={d.suggestion.folder} tab />
                           ) : (
@@ -510,7 +512,7 @@ function FileForm({
               </button>
             )}
             <ConfirmButton label="Move to trash" title="Move it to the trash?" confirm="Move to trash" danger={false} disabled={busy || pageBusy} onConfirm={onTrash}>
-              <p>It stays in the trash until its days run out; you can restore it until then.</p>
+              <p>You can restore it until its time in the trash is up.</p>
             </ConfirmButton>
             {clearing && clearable(item.doc.flags).length > 0 && (
               <NotAnAttackPanel
@@ -572,7 +574,7 @@ function FileForm({
                 </select>
                 {setAbove && (
                   <span className="setting-help">
-                    {`${folderName(newCategory ? area : category)} gives it ${tierName(inherited ?? '')}; a tier here can only be stricter.`}
+                    {`${folderName(newCategory ? area : category)} sets ${tierName(inherited ?? '')}. You can only choose a stricter tier here.`}
                   </span>
                 )}
               </div>
@@ -581,8 +583,7 @@ function FileForm({
           {isNew && badCategory && (
             <div className="wide">
               <Notice kind="warn">
-                “{area}” is not an area of the vault. A new folder goes in an existing area: “AREA/CATEGORY/NN.NN
-                Name”, its category new or not.
+                The area “{area}” doesn’t exist. Enter the folder as “AREA/CATEGORY/NN.NN Name” with an area from your vault.
               </Notice>
             </div>
           )}
@@ -626,8 +627,8 @@ function FileForm({
             </div>
           )}
           <p className="muted wide">
-            Moves it to the folder as “{date} {correspondent ? `${correspondent} - ` : ''}
-            {title}”. Undo it under <Link to="/plans?tab=applied">Plans, Applied</Link>.
+            It is filed as “{date} {correspondent ? `${correspondent} - ` : ''}
+            {title}”. You can undo this under <Link to="/plans?tab=applied">Plans, Applied</Link>.
           </p>
         </div>
         {/* Outside the grid: a grid item sticks only inside its own row. */}
@@ -635,7 +636,7 @@ function FileForm({
           sticky
           start={
             <ConfirmButton label="Move to trash" title="Move it to the trash?" confirm="Move to trash" danger={false} disabled={busy || pageBusy} onConfirm={onTrash}>
-              <p>It stays in the trash until its days run out; you can restore it until then.</p>
+              <p>You can restore it until its time in the trash is up.</p>
             </ConfirmButton>
           }
         >
@@ -744,8 +745,8 @@ function FieldSource({
   return (
     <p className="field-source">
       {field === 'type'
-        ? `The rules’: the classifier’s “${said}” would get a looser tier or a shorter hold from your policies.`
-        : `The rules’; the classifier said “${said}”.`}
+        ? `From your rules. The classifier suggested “${said}”, which would be less strict.`
+        : `From your rules. The classifier suggested “${said}”.`}
       {use(said)}
     </p>
   )

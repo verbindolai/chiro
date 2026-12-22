@@ -4,6 +4,7 @@ import {
   currentInstallation, devicesPath, findDevice, forgetInstallation, offlineTiers, registeredDevices, saveDevice, startCopy, tierState,
   type Device, type Scope, type TierChoice,
 } from '../deviceMirrors.ts'
+import { GUIDE } from '../docs.ts'
 import { bytes, count, formatDate, relative } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { browserDisk } from '../offlineDisk.ts'
@@ -13,7 +14,7 @@ import { prepareSample, type Sample } from '../offlineTest.ts'
 import { CopyStatus, Removed, RemoveDevice, StorageNote, SyncProblem } from '../offlineview.tsx'
 import { hasPendingShares, testRecord } from '../shared.ts'
 import type { MirrorsView } from '../types.ts'
-import { ActionBar, ConfirmButton, ErrorBox, FormPage, Link, Loading, Notice, PageHeader } from '../ui.tsx'
+import { ActionBar, ConfirmButton, DocsLink, ErrorBox, FormPage, Link, Loading, Notice, PageHeader } from '../ui.tsx'
 import { passkeyError, passkeysAvailable } from '../webauthn.ts'
 
 type Preview = { documents: number; originals: number; originalBytes: number; unavailable: number }
@@ -27,16 +28,16 @@ function Selection({ device, view }: { device: Device; view: Choices }) {
   return (
     <>
       <p>{areas.map((a) => view.areas.find((v) => v.number === a)?.folder ?? a).join(' · ')}</p>
-      <p className="muted">{originals ? 'With files' : 'Catalog only, without files'} · {held.length ? names(held) : 'No tier'}</p>
-      {stopped.length > 0 && <p>{names(stopped)}: no longer allowed offline. The device removes these documents at its next sync.</p>}
-      {waiting.length > 0 && <p>{names(waiting)}: allowed offline now. To add these documents, choose Change selection on the device and save.</p>}
+      <p className="muted">{originals ? 'With files' : 'Only titles and details'} · {held.length ? names(held) : 'No tier'}</p>
+      {stopped.length > 0 && <p>{names(stopped)}: no longer allowed offline. The next sync removes these documents.</p>}
+      {waiting.length > 0 && <p>{names(waiting)}: allowed offline again. Save the selection on the device to add these documents.</p>}
     </>
   )
 }
 
 /** What the device last reported. It says nothing about what the device holds since. */
 function Synced({ device: { synced, scope } }: { device: Device }) {
-  if (!synced) return <p>Not completely synced yet</p>
+  if (!synced) return <p>Not fully synced yet</p>
   return (
     <p title={formatDate(synced.at)}>
       {scope.originals ? `${count(synced.files, 'document')} (${bytes(synced.bytes)})` : count(synced.documents, 'catalog entry', 'catalog entries')} · Synced {relative(synced.at)}
@@ -76,11 +77,11 @@ export function DeviceMirrors({ view }: { view: MirrorsView }) {
                 <Synced device={device} />
               </div>
               <ConfirmButton label="Retire" title={'Retire ' + device.name + '?'} confirm="Retire device" onConfirm={() => retire(device)}>
-                <p>Stop future sync for this registration. This cannot erase offline copies remotely. The vault stays unchanged.</p>
+                <p>The device stops syncing and deletes its documents the next time it reaches chiro. While it stays offline, they remain on it.</p>
               </ConfirmButton>
             </article>
           ))}
-          <p className="setting-help">A device syncs while chiro is open and unlocked on it. Offline copies require a passkey. Anyone controlling the unlocked app, including an AI agent, can read what you see.</p>
+          <p className="setting-help">A device only syncs while chiro is open and unlocked on it. <DocsLink to={GUIDE.deviceMirrors} /></p>
         </>}
       {!!retired?.length && <details>
         <summary>Retired devices ({retired.length})</summary>
@@ -95,7 +96,7 @@ async function checkDevice() {
   if (problem) throw new Error(problem)
   if (!navigator.serviceWorker || !navigator.storage?.getDirectory || !navigator.locks || !window.BroadcastChannel || !window.caches
     || !('any' in AbortSignal) || !window.FileSystemFileHandle || !('createWritable' in FileSystemFileHandle.prototype)) {
-    throw new Error('This browser cannot keep offline documents. You can still use chiro online.')
+    throw new Error('This browser can’t store documents offline. You can still use chiro online.')
   }
   const [sample, local, head, shares, key, storage] = await Promise.all([
     testRecord<Sample>(), currentInstallation(), browserDisk.head(), hasPendingShares(), api.get<Passkeys>(devicesPath + '/test-passkey'),
@@ -190,30 +191,30 @@ export default function OfflineAccess() {
         }}>
           {choices.map((p, i) => <option key={p.credential} value={i}>{p.name}{data?.sample?.credential === p.credential ? ' (sample ticket)' : ''}</option>)}
         </select>
-        <p className="setting-help">Not every passkey works offline. If this one does not, <Link to="/passkeys">add one with another provider</Link>.</p>
+        <p className="setting-help">Not every passkey works offline. If this one doesn’t, <Link to="/passkeys">add one from another provider</Link>.</p>
       </div>
     </details>
   )
   const cancel = <button type="button" className="ghost" disabled={busy} onClick={refresh}>Cancel</button>
   const blocked = data?.shares || low || !choice
   return (
-    <FormPage header={<PageHeader title="Offline access" description="Keep chosen documents on this device, encrypted, and open them without a connection." />}>
+    <FormPage header={<PageHeader title="Offline access" description="Open your documents on this device without a connection." docs={GUIDE.deviceMirrors} />}>
       {removed !== undefined && <Removed told={removed} />}
       {check.error && !data ? <ErrorBox error={check.error} onRetry={refresh} /> : !data || (devices.loading && !devices.data) ? <Loading what="Checking this device" /> : <>
-        {data.shares && <Notice kind="warn"><span>Add or discard <Link to="/inbox/shared">pending shares</Link> before setting up offline access.</span></Notice>}
-        {low && <Notice kind="warn">Free at least {bytes(data.size)} on this device first.</Notice>}
+        {data.shares && <Notice kind="warn"><span>Some files you shared to chiro are still waiting. <Link to="/inbox/shared">Add or discard them</Link> first.</span></Notice>}
+        {low && <Notice kind="warn">This device needs at least {bytes(data.size)} of free space.</Notice>}
         {mode === 'home' ? <>
           <section className="panel">
             <h2>{device && !device.retired ? device.name : 'This device'}</h2>
             {devices.error && !devices.data ? <ErrorBox error={devices.error} onRetry={refresh} /> : local && (!device || device.retired) ? <>
-              <p>{device?.retired ? 'This device was retired. Its offline documents are removed.' : 'The server does not know this device any more. Check that this is the right vault. To start over, remove what is stored here and set the device up again.'}</p>
+              <p>{device?.retired ? 'This device was retired, so its offline documents were removed.' : 'The server doesn’t know this device anymore. Check that you opened the right chiro. If so, remove the documents here and set the device up again.'}</p>
               <ConfirmButton label="Remove and start over" confirm="Remove" title="Remove offline documents?" danger onConfirm={() => forgetInstallation(local.id).then(refresh, message)}>
-                <p>This deletes the offline documents and their key from this device. Your archive on the server stays unchanged.</p>
+                <p>This deletes the offline documents and their key from this device. Your vault doesn’t change.</p>
               </ConfirmButton>
             </> : device ? <>
               <Selection device={device} view={data.key} />
               {state.catalog ? <CopyStatus state={state} /> : <>
-                {!data.stored ? <p role="status">{device.synced ? 'The browser cleared the documents of this device. Download them again.' : 'Nothing is downloaded yet.'}</p>
+                {!data.stored ? <p role="status">{device.synced ? 'The browser deleted the documents on this device. You can download them again.' : 'Nothing is downloaded yet.'}</p>
                   : <div role="status"><Synced device={device} /></div>}
                 <SyncProblem problem={state.problem} />
               </>}
@@ -229,22 +230,22 @@ export default function OfflineAccess() {
                     check.reload()
                   })}>Download now</button>}
               </ActionBar>
-              <p className="setting-help">Syncs while chiro is open and unlocked here. Sharing files to chiro from other apps is paused on this device; add them in the Inbox. <Link to="/mirrors">All devices</Link></p>
+              <p className="setting-help">The documents only sync while chiro is open and unlocked. You can’t share files from other apps to chiro on this device, but you can add them in the Inbox. <Link to="/mirrors">All devices</Link></p>
             </> : <>
-              <p>For travel, or when your server is off: choose areas once, and chiro keeps their documents here.</p>
+              <p>You choose the areas, and chiro stores their documents here, encrypted. This is useful when you travel or your server is off.</p>
               <button type="button" className="primary" disabled={!!blocked} onClick={() => { setRemoved(undefined); setMode('setup') }}>Set up this device</button>
             </>}
           </section>
           {(!device || data.sample) && <details>
             <summary>Test this device first</summary>
             {data.sample ? <p><a href="/offline">Open or remove the sample ticket</a></p> : <>
-              <p>Not sure whether your passkey works offline? Store a made-up ticket and open it in airplane mode. No documents involved.</p>
+              <p>Not every passkey works offline. To find out, you can store a sample ticket here and open it in airplane mode.</p>
               <button type="button" disabled={!!blocked} onClick={() => setMode('test')}>Try a sample PDF</button>
             </>}
           </details>}
         </> : mode === 'test' ? <section className="panel mirror-editor">
           <h2>Sample ticket</h2>
-          <p>Stores the reader{data.size > 0 && ` (${bytes(data.size)})`} and one encrypted, made-up ticket. Sharing files to chiro from other apps pauses until you remove it.</p>
+          <p>This stores a sample PDF{data.size > 0 && ` and the reader (${bytes(data.size)})`} on this device. Until you remove it, you can’t share files from other apps to chiro here.</p>
           {passkey}
           <ActionBar start={cancel}>
             <button type="button" className="primary" disabled={busy || !!blocked} onClick={() => act(async () => {
@@ -311,13 +312,13 @@ function Setup({ view, device, busy, blocked, submit, free, cancel, passkey }: {
           })}>
             {offlineTiers(view.tiers, view.tiers.at(-1)?.id ?? '').map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}
           </select>
-          <p className="setting-help">{skipped.length > 0 && `Without ${skipped.map((t) => t.name).join(', ')}: not allowed offline. `}Which tiers may be kept offline is set under <Link to="/policies">Policies</Link>.</p>
+          <p className="setting-help">{skipped.length > 0 && `${skipped.map((t) => t.name).join(', ')} ${skipped.length > 1 ? 'are' : 'is'} not allowed offline. `}You choose the tiers under <Link to="/policies">Policies</Link>.</p>
         </div>
         <label className="check">
           <input type="checkbox" checked={originals} onChange={(e) => setScope({ ...scope, originals: e.target.checked })} />
-          Keep the files here too
+          Store the files too
         </label>
-        <p className="setting-help">{originals ? 'Documents open without a connection, in full, also those AI clients only see redacted.' : 'Only titles and details are stored here. Opening a document needs a connection.'}</p>
+        <p className="setting-help">{originals ? 'You can open the documents without a connection. They are the originals, not redacted.' : 'Only titles and details are stored here. You need a connection to open a document.'}</p>
         <div className="setting-field">
           <label htmlFor="offline-name">Device name</label>
           <input id="offline-name" placeholder="e.g. Travel phone" autoComplete="off" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
@@ -330,12 +331,12 @@ function Setup({ view, device, busy, blocked, submit, free, cancel, passkey }: {
             <strong>{count(estimate.documents, 'document')}</strong>
             {originals && <> · {bytes(estimate.originalBytes)}</>}
             {free != null && <span className="muted"> · {bytes(free)} free on this device</span>}
-            {estimate.unavailable > 0 && <p className="muted">{count(estimate.unavailable, 'more document')} cannot be kept offline: in quarantine, damaged or without an ID.</p>}
-            {free != null && estimate.originalBytes > free && <p>These files exceed the space available. Choose fewer areas.</p>}
+            {estimate.unavailable > 0 && <p className="muted">{count(estimate.unavailable, 'more document')} can’t be stored offline, because of quarantine, damage or a missing ID.</p>}
+            {free != null && estimate.originalBytes > free && <p>There is not enough space for these files. Choose fewer areas.</p>}
           </>}
       </div>
       {passkey}
-      <p className="setting-help">Stored encrypted; only your passkey opens it. An AI agent that controls your unlocked browser sees what you see. Sharing files to chiro from other apps pauses on this device; add them in the Inbox.</p>
+      <p className="setting-help">The documents are encrypted, and you open them with your passkey. While they are unlocked, an AI agent that controls this browser can read them too. You can’t share files from other apps to chiro on this device anymore, but you can add them in the Inbox.</p>
       <ActionBar start={cancel}>
         <button type="button" className="primary" disabled={busy || blocked || !name.trim() || !estimate || (free != null && estimate.originalBytes > free)} onClick={() => submit(name.trim(), scope)}>
           {busy ? 'Confirm with your passkey…' : device ? 'Save selection' : 'Download to this device'}

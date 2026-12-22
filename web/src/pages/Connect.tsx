@@ -10,10 +10,9 @@ export default function Connect() {
           title="Connect a laptop"
           description={
             <>
-              Type the code <code>chiro import … --server …</code> shows on a laptop, and it may import for 12 hours.
+              Enter the code that <code>chiro import</code> shows on your laptop. It can then import for 12 hours.
             </>
           }
-          more={<p>It uploads a folder and proposes plans, nothing else. The same field is on the Import page.</p>}
         />
       }
     >

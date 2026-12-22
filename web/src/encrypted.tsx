@@ -93,8 +93,7 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
   if (!view.data.enabled || !recipient) {
     return (
       <Notice kind="warn">
-        This file is encrypted, and the vault has no encryption settings: only the recovery key opens it, with the age tool. See{' '}
-        <Link to="/doctor">Doctor</Link>.
+        This file is encrypted, but the encryption settings are missing. <Link to="/doctor">Doctor</Link> shows what to do.
       </Notice>
     )
   }
@@ -103,7 +102,7 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
       <>
         <div className="unlocked-bar">
           <span className="muted">
-            <Icon name="tierOpen" size={16} /> Decrypted in this browser. chiro’s server cannot read it.
+            <Icon name="tierOpen" size={16} /> Decrypted in this browser only.
           </span>
           <span className="unlocked-actions">
             <Download bytes={plain} name={plainName(detail.doc.fileName)} />
@@ -136,8 +135,7 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
         <strong>This document is encrypted.</strong>
       </p>
       <p className="muted">
-        Only your key opens it: a passkey that can unlock, or the recovery key. This browser fetches the encrypted file and decrypts it; the server
-        sees neither the key nor the document.
+        Unlock it with your passkey or the recovery key. It is only decrypted in this browser.
       </p>
       {error && <ErrorBox error={error} />}
       {busy || (unlocked && !error) ? <Loading what="Decrypting" /> : <Unlock view={view.data} action="Unlock to view" onKey={open} />}

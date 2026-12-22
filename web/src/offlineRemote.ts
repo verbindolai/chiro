@@ -94,12 +94,12 @@ export async function connect(local: Installation, signal: AbortSignal): Promise
     const text = await response.json().then((e: { error?: string }) => e.error, () => undefined)
     switch (response.status) {
       case 401: throw signedOut()
-      case 404: throw new SyncError('unknown', 'The server does not know this device any more.')
+      case 404: throw new SyncError('unknown', 'The server doesn’t know this device anymore.')
       case 410: {
         // Only the vault this copy came from may end it.
         const list = await (await checked(ask('GET', devicesPath, undefined, { signal }))).json() as Devices
         if (findDevice(local, list)?.retired) throw new SyncError('retired', 'This device was retired.')
-        throw new SyncError('unknown', 'The server does not know this device any more.')
+        throw new SyncError('unknown', 'The server doesn’t know this device anymore.')
       }
       case 409: throw new SyncError('changed', text ?? 'The vault is changing. Try again in a moment.')
       default:
@@ -128,4 +128,4 @@ export async function connect(local: Installation, signal: AbortSignal): Promise
   }
 }
 
-const signedOut = () => new SyncError('signedOut', 'Sign in to sync. What is stored here still opens.')
+const signedOut = () => new SyncError('signedOut', 'Sign in to sync. You can still open the documents on this device.')

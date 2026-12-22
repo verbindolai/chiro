@@ -8,7 +8,7 @@ import { extension, IMAGE_TYPES } from './offlineStore.ts'
 import { ErrorBox, Loading, Notice } from './ui.tsx'
 
 const PdfCanvases = lazy(() => import('./pdfcanvas.tsx').catch(() => ({
-  default: () => <ErrorBox error="The PDF reader could not be loaded. Reload the page while chiro can be reached." />,
+  default: () => <ErrorBox error="The PDF reader could not be loaded. Reload the page when you have a connection." />,
 })))
 
 /** [instead] says what to do with a file the browser does not show. */
@@ -50,7 +50,7 @@ function PlainImage({ bytes, name, alt, instead }: { bytes: Uint8Array; name: st
   const [broken, setBroken] = useState(false)
   const shown = !!type && !broken
   useBlobLink(ref, bytes as Uint8Array<ArrayBuffer>, type ?? 'application/octet-stream', shown)
-  if (!shown) return <Notice>The browser cannot show this image ({name}). {instead}</Notice>
+  if (!shown) return <Notice>The browser can’t show this image ({name}). {instead}</Notice>
   return (
     <div className="image-frame">
       <img ref={ref} alt={alt} onError={() => setBroken(true)} />
