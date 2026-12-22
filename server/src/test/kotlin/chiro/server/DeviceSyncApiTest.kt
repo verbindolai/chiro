@@ -45,6 +45,7 @@ class DeviceSyncApiTest {
     private val sample = Path.of(System.getProperty("chiro.sampleVault") ?: "../sample-vault")
     private val vault: Path = root.resolve("vault").also { sample.toFile().copyRecursively(it.toFile()) }
     private val data = root.resolve("data").createDirectories()
+    private val service = VaultService(vault)
     private val base = "/api/device-mirrors"
     private val b64 = Base64.getUrlEncoder().withoutPadding()
 
@@ -129,7 +130,7 @@ class DeviceSyncApiTest {
     private val JsonObject.documents get() = this["documents"]!!.jsonArray
 
     private suspend fun ApplicationTestBuilder.installation(): Installation {
-        val service = VaultService(vault).also { it.sync() }
+        service.sync()
         application {
             chiroModule(
                 service,
@@ -282,6 +283,31 @@ class DeviceSyncApiTest {
             policies.writeText("broken: [")
             assertEquals(HttpStatusCode.Conflict, phone.fetch("manifest").status)
             assertEquals(HttpStatusCode.Conflict, phone.file(document).status)
+        }
+
+    @Test
+    fun `a stricter folder or document counts before the watcher reports it`() =
+        testApplication {
+            val phone = installation()
+            phone.save("\"30-39\"", "ask", true)
+            phone.prove()
+            // From here on the service trusts its last scan, and nobody tells it of a change.
+            service.watching(true)
+            val document = phone.manifest().documents.first { it.str("fileName")!!.endsWith("Code-Editor.pdf") }
+            assertEquals(HttpStatusCode.OK, phone.file(document).status)
+            val folder = vault.resolve(document.str("folder")!!)
+            for (note in listOf(
+                folder.resolve("${folder.name}.md"),
+                folder.resolve("${document.str("fileName")}.md"),
+            )) {
+                val before = note.readText()
+                val sealed = before.lines().filterNot { it.startsWith("tier:") }.joinToString("\n")
+                note.writeText(sealed.replaceFirst("---\n", "---\ntier: sealed\n"))
+                assertEquals(HttpStatusCode.Conflict, phone.file(document).status, note.name)
+                assertTrue(phone.manifest().documents.none { it.str("id") == document.str("id") }, note.name)
+                note.writeText(before)
+                assertEquals(HttpStatusCode.OK, phone.file(document).status, note.name)
+            }
         }
 
     @Test

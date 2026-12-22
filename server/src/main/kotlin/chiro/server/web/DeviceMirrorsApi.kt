@@ -175,10 +175,11 @@ private fun preview(
  */
 internal fun <T> selected(
     context: OwnerContext,
+    asScanned: ((VaultSnapshot) -> Boolean)? = null,
     read: (VaultSnapshot, Policies) -> T,
 ): T =
     try {
-        context.vault.readComplete { snapshot -> read(snapshot, checkNotNull(Policies.of(snapshot))) }
+        context.vault.readComplete(asScanned) { snapshot -> read(snapshot, checkNotNull(Policies.of(snapshot))) }
     } catch (e: ApiException) {
         throw e
     } catch (_: Exception) {

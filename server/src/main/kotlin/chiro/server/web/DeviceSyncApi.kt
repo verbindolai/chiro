@@ -5,6 +5,7 @@ import chiro.core.mirror.MirrorSelection
 import chiro.core.policy.Policies
 import chiro.core.policy.TierResolver
 import chiro.core.vault.Document
+import chiro.core.vault.FolderNote
 import chiro.core.vault.Frontmatter
 import chiro.core.vault.VaultScanner
 import chiro.core.vault.VaultSnapshot
@@ -31,6 +32,8 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
+import kotlin.io.path.exists
+import kotlin.io.path.fileSize
 import kotlin.io.path.readText
 
 /** The header that carries what a device got for its signature. */
@@ -336,7 +339,7 @@ private fun original(
     id: String,
     version: String?,
 ): Path =
-    selected(context) { snapshot, policies: Policies ->
+    selected(context, { asScanned(it, id) }) { snapshot, policies: Policies ->
         val document =
             MirrorSelection(scope.tierLimit, scope.areas)
                 .device(snapshot, policies)
@@ -348,3 +351,28 @@ private fun original(
         }
         snapshot.root.resolve(document.path)
     }
+
+/**
+ * Whether what decides about the document [id] is on disk as [snapshot] has it: the notes of its
+ * folders, its own notes and its file. The policies are read anew each time.
+ */
+private fun asScanned(
+    snapshot: VaultSnapshot,
+    id: String,
+): Boolean =
+    runCatching {
+        val document = snapshot.documents.single { it.meta.id == id }
+
+        fun data(path: String) =
+            snapshot.root
+                .resolve(path)
+                .takeIf { it.exists() }
+                ?.let { Frontmatter.parse(it.readText())?.data }
+        document.location.chain.all { folder ->
+            val note = snapshot.folderNotes[folder]
+            val own = "$folder/${FolderNote.fileName(folder)}"
+            data(note?.path ?: own) == note?.raw && (note?.lost != true || !snapshot.root.resolve(own).exists())
+        } &&
+            document.notesPath?.let { data(it) } == document.meta.raw &&
+            snapshot.root.resolve(document.path).fileSize() == snapshot.sizes[document.path]
+    }.getOrDefault(false)
