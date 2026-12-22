@@ -32,7 +32,7 @@ test('the words are read as people write them: numbered, on lines, in capitals',
 test('what is not the recovery key is refused, and the reason names the fault', () => {
   const words = WORDS.split(' ')
   assert.throws(() => parseKey(words.slice(0, 23).join(' ')), /24 words; these are 23/)
-  assert.throws(() => parseKey([...words.slice(0, 23), 'chiro'].join(' ')), /“chiro” is not one of/)
+  assert.throws(() => parseKey([...words.slice(0, 23), 'chiro'].join(' ')), /“chiro” is not on the recovery word list/)
   // Two words swapped: each is a word, the checksum is not theirs.
   assert.throws(() => parseKey([words[23], ...words.slice(1, 23), words[0]].join(' ')), /one is wrong, or they are out of order/)
   assert.throws(() => parseKey(''), /Enter the 24 words/)

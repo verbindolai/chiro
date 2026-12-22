@@ -483,8 +483,9 @@ encrypted with the master key, and never shows one again: to change one, set it 
 
 Off unless you turn it on. Both parts are in the tiers on the web app's **Policies** page:
 
-- **Allow encryption**, a box for each tier: on for the last tier (Sealed, unless `policies.yaml`
-  names it otherwise), off for the others. It encrypts nothing by itself.
+- **Encrypt**, a box for each tier: ticked for the last tier (Sealed, unless `policies.yaml`
+  names it otherwise), not for the others. It encrypts nothing by itself: while encryption is off,
+  the column says so.
 - **Turn on encryption…**, below the tiers. The **Encryption** page then shows what is encrypted
   and holds the passkeys and the way to turn it off.
 
@@ -549,7 +550,7 @@ offers **Encrypt them…**, a plan you review and apply like any other. From the
 - **Viewing.** A document's page shows **Unlock to view**. After your passkey's touch the browser
   fetches the age file, decrypts it and shows it: PDFs, images, text and Markdown on the page,
   anything else as a download. The key stays in that tab's memory for 5 minutes after its last
-  use (a box in the dialog turns that off) and is gone on **Lock**, on signing out, a reload or a
+  use, while every page says **Unlocked in this tab**, and is gone on **Lock**, on signing out, a reload or a
   closed tab. Reading counts as use; when the tab locks, the document leaves the page with it.
 - **Taking a document out of the encrypted tiers decrypts**, and needs your key: the plan's button reads
   **Unlock and apply**. The browser decrypts the file and hands it to chiro, which checks it
@@ -558,13 +559,15 @@ offers **Encrypt them…**, a plan you review and apply like any other. From the
   encrypted document to a tier that is not encrypted leaves it as it is, and it keeps counting as
   the last tier; the Encryption page lists such documents under **Fix this…**.
 - **Passkeys.** The page lists your passkeys and which can unlock. **Let this passkey unlock**
-  adds one that this device holds, once the tab is unlocked by another passkey or the recovery
-  key; it takes a touch of that passkey, which chiro checks like a sign-in. A passkey removed on
+  adds one that this device holds: you unlock with a passkey that already can or with the recovery
+  key, then touch the new passkey, which chiro checks like a sign-in. A passkey removed on
   the Passkeys page no longer unlocks here. One that syncs unlocks on every device it syncs to.
   **Stopping or removing a passkey does not change the vault's key**: chiro deletes the copy of
   the key that was wrapped for it, but an older copy of the vault (a backup, a mirror's folder)
   still holds that wrap, and whoever has the passkey can open it. After a theft, see the table
   below.
+- **Test recovery key…** on the Encryption page tells whether the copy you kept is this vault's key.
+  The browser checks it; nothing is sent to chiro and nothing is unlocked.
 - **Every change** (on, off, a passkey let in or stopped) is in the journal and the audit log
   (`tool: encryption`) and sends a push. One you did not expect means someone else has a signed-in
   browser: sign out the browsers you do not know on the Passkeys page. A signed-in browser without
@@ -627,13 +630,13 @@ recovery key only and let no passkey unlock.
 **Another server.** A passkey belongs to the address it was made for, so on a server with another
 host name the old ones neither sign in nor unlock. `encryption.yaml` travels with the vault (and
 in every backup), so: enroll a passkey on the new server (`chiro passkeys enroll`), open
-Encryption, unlock with the recovery key, and choose **Let this passkey unlock**. A server that
+Encryption, choose **Let this passkey unlock** and enter the recovery key. A server that
 keeps the old host name keeps the old passkeys.
 
 | Lost | What still works | What to do |
 |---|---|---|
 | One device or passkey | Every other passkey that can unlock, and the recovery key | Remove the passkey on the Passkeys page. If someone else may be able to use it (a security key whose PIN they know, a phone they can unlock), the vault's key is no longer yours alone, since removing the passkey does not change it: decrypt all, turn encryption off and on again, and keep the new recovery key |
-| Every passkey | The recovery key | Enroll a passkey from the server's shell, unlock with the recovery key, let the new passkey unlock |
+| Every passkey | The recovery key | Enroll a passkey from the server's shell, then choose **Let this passkey unlock** and enter the recovery key |
 | The recovery key | Every passkey that can unlock | Nothing shows the key again. Decrypt all, turn encryption off and on again: that makes a new key |
 | The recovery key and every passkey | Nothing | The encrypted documents are lost; the backups hold the same encrypted files |
 | The server | The backup, with the recovery key | Restore, then as for another server |

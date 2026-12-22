@@ -95,6 +95,11 @@ export function useUnlocked(recipient: string | null | undefined): boolean {
   return useSyncExternalStore(onUnlockChange, () => isUnlocked(recipient))
 }
 
+/** Whether this tab holds a key at all; for showing it. */
+export function useAnyUnlocked(): boolean {
+  return useSyncExternalStore(onUnlockChange, () => !!held && held.until > Date.now())
+}
+
 /** The age file of document [id], as the server has it. */
 export async function encryptedFile(id: string): Promise<Uint8Array> {
   const response = await fetch(`/api/documents/${id}/file`, { credentials: 'same-origin', cache: 'no-store' })

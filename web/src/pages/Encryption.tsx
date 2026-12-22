@@ -4,12 +4,11 @@ import { GUIDE } from '../docs.ts'
 import { failure, tierWords } from '../encryption.ts'
 import { count, formatDate } from '../format.ts'
 import { useLoad } from '../hooks.ts'
-import { Icon } from '../icons.tsx'
 import { PlanCard } from '../planview.tsx'
 import type { EncryptionView, PlanView, UnlockPasskey, WrapView } from '../types.ts'
 import { ActionBar, ConfirmButton, Copy, DocsLink, ErrorBox, FormPage, Link, Loading, Notice, PageHeader } from '../ui.tsx'
-import { UNLOCK_MINUTES, heldKey, lock, useUnlocked } from '../unlock.ts'
-import { Unlock } from '../unlockview.tsx'
+import { lock } from '../unlock.ts'
+import { TestRecoveryKey, UnlockDialog } from '../unlockview.tsx'
 import { fromB64url, wrap } from '../vaultkey.ts'
 import { getPasskeyWithSecret } from '../webauthn.ts'
 
@@ -66,9 +65,11 @@ function Off({ view }: { view: EncryptionView }) {
 }
 
 function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
-  const unlocked = useUnlocked(view.recipient)
+  const [adding, setAdding] = useState<UnlockPasskey | null>(null)
   const [plan, setPlan] = useState<PlanView | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  /** What came of a change to a passkey, said beside the passkeys. */
+  const [passkeyNotice, setPasskeyNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const tiers = tierWords(view.tiers)
@@ -94,10 +95,10 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
       setPlan(await api.post<PlanView>('/api/encryption/plan', { kind }))
     })
 
-  const letUnlock = (p: UnlockPasskey) =>
-    act(async () => {
-      const identity = heldKey(view.recipient)
-      if (!identity) throw new Error('Unlock this tab first.')
+  /** Null when [p] can unlock now, else what went wrong. */
+  async function letUnlock(p: UnlockPasskey, identity: string): Promise<string | null> {
+    setPasskeyNotice(null)
+    try {
       // One touch does both: chiro checks it, so that a session alone lets no passkey in, and it gives the secret.
       const start = await api.post<{ ceremony: string; publicKey: Record<string, unknown> }>('/api/encryption/passkeys/options', {})
       const touch = await getPasskeyWithSecret(
@@ -109,13 +110,19 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
       }
       const wrapped = await wrap(identity, touch.secret, view.prfSalt!, view.recipient!, touch.credential.id as string)
       await api.post('/api/encryption/passkeys', { ceremony: start.ceremony, credential: touch.credential, ...wrapped })
-      return `“${p.name}” can unlock now.`
-    })
+      setPasskeyNotice(`“${p.name}” can unlock now.`)
+      reload()
+      return null
+    } catch (e) {
+      return failure(e)
+    }
+  }
 
   const stop = (w: Pick<WrapView, 'credential' | 'name'>) =>
     act(async () => {
+      setPasskeyNotice(null)
       await api.del(`/api/encryption/passkeys/${w.credential}`)
-      return `“${w.name}” can no longer unlock.`
+      setPasskeyNotice(`“${w.name}” can no longer unlock.`)
     })
 
   const inTrash = view.plainInTrash ?? 0
@@ -165,32 +172,13 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
       </section>
 
       <section className="panel">
-        <h2>This tab</h2>
-        {unlocked ? (
-          <>
-            <p>
-              <Icon name="tierOpen" size={16} /> Unlocked. This tab locks again {UNLOCK_MINUTES} minutes after the last use, or when you reload it.
-            </p>
-            <button type="button" onClick={lock}>
-              <Icon name="tierSealed" size={16} />
-              Lock
-            </button>
-          </>
-        ) : (
-          <>
-            <p>Locked. Unlock it to test your key or to change which passkeys can unlock.</p>
-            <Unlock view={view} onKey={() => setNotice('Your key works.')} />
-          </>
-        )}
-      </section>
-
-      <section className="panel">
         <h2>Passkeys that unlock</h2>
         {none && (
           <Notice kind="warn">
-            No passkey can unlock at the moment. Unlock with the recovery key above, then allow a passkey here.
+            No passkey can unlock at the moment. Choose “Let this passkey unlock…” and enter the recovery key.
           </Notice>
         )}
+        {passkeyNotice && <Notice kind="ok">{passkeyNotice}</Notice>}
         <table className="list compact phone-cards">
           <tbody>
             {view.passkeys.map((p) => (
@@ -217,11 +205,11 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
                   ) : (
                     <button
                       type="button"
-                      disabled={busy || !unlocked || !view.rpId}
-                      title={unlocked ? undefined : 'Unlock this tab first'}
-                      onClick={() => void letUnlock(p)}
+                      disabled={busy || !view.rpId}
+                      title={view.rpId ? undefined : 'Passkeys need an https address'}
+                      onClick={() => setAdding(p)}
                     >
-                      Let this passkey unlock
+                      Let this passkey unlock…
                     </button>
                   )}
                 </td>
@@ -244,6 +232,18 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
               ))}
           </tbody>
         </table>
+        {adding && (
+          <UnlockDialog
+            title={`Let ${adding.name} unlock?`}
+            confirm={`Continue with ${adding.name}`}
+            view={view}
+            onKey={(identity) => letUnlock(adding, identity)}
+            onClose={() => setAdding(null)}
+            then={<p>Unlocked. Now confirm with the passkey “{adding.name}”.</p>}
+          >
+            <p>First unlock with {none ? 'the recovery key' : 'a passkey that already can, or with the recovery key'}. Then confirm with “{adding.name}”.</p>
+          </UnlockDialog>
+        )}
         <p className="muted">
           If you lost a device, stop its passkey here. <DocsLink to={GUIDE.lostDevice}>What else to do</DocsLink>
         </p>
@@ -253,8 +253,9 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
         <h2>Recovery key</h2>
         <p>
           You saved it as 24 words or as a file when you turned encryption on. chiro has no copy and can’t show it again. You can
-          use it to unlock here, or to <DocsLink to={GUIDE.withoutChiro}>open your documents without chiro</DocsLink>.
+          use it to unlock if no passkey works, or to <DocsLink to={GUIDE.withoutChiro}>open your documents without chiro</DocsLink>. Test it now and then, so that you know your copy is right.
         </p>
+        <TestRecoveryKey view={view} />
       </section>
 
       <section className="panel">

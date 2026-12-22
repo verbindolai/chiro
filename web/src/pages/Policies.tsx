@@ -180,7 +180,7 @@ function PolicyForm({
         if (changed && !busy) void review()
       }}
     >
-      <Tiers offline={p.offlinePreview ?? false} d={d} limit={limits.tiers} onChange={(tiers) => edit({ ...d, tiers })} onText={onText}>
+      <Tiers offline={p.offlinePreview ?? false} encryptionOff={encryption.data?.enabled === false} d={d} limit={limits.tiers} onChange={(tiers) => edit({ ...d, tiers })} onText={onText}>
         <EncryptionSwitch load={encryption} changed={changed} onTurnOn={onTurnOn} />
       </Tiers>
       <Rules d={d} p={p} limit={limits.rules} onChange={(rules) => edit({ ...d, rules })} onText={onText} />
@@ -233,6 +233,7 @@ function Tiers({
   d,
   limit,
   offline,
+  encryptionOff,
   onChange,
   onText,
   children,
@@ -241,6 +242,8 @@ function Tiers({
   limit?: string
   /** Offline access is on. */
   offline: boolean
+  /** The main switch is off, so that a tick encrypts nothing yet. */
+  encryptionOff: boolean
   onChange: (tiers: TierView[]) => void
   onText: () => void
   children: ReactNode
@@ -269,7 +272,10 @@ function Tiers({
             <th scope="col">Local clients get</th>
             <th scope="col">Cloud clients get</th>
             <th scope="col">May ask for single values</th>
-            <th scope="col">Allow encryption</th>
+            <th scope="col">
+              Encrypt
+              {encryptionOff && <span className="policy-off">Encryption is off</span>}
+            </th>
             {offline && <th scope="col">Allow offline</th>}
           </tr>
         </thead>
@@ -328,13 +334,13 @@ function Tiers({
                   </td>
                 </>
               )}
-              <td data-label="Allow encryption" className="policy-check">
+              <td data-label={encryptionOff ? 'Encrypt (encryption is off)' : 'Encrypt'} className="policy-check">
                 {limit ? (
                   t.encryption ? 'Yes' : 'No'
                 ) : (
                   <input
                     type="checkbox"
-                    aria-label={`Allow encryption for ${t.name}`}
+                    aria-label={`Encrypt ${t.name}`}
                     checked={t.encryption ?? false}
                     onChange={(e) => set(i, { encryption: e.target.checked })}
                   />
@@ -393,7 +399,7 @@ function EncryptionSwitch({ load, changed, onTurnOn }: { load: EncryptionLoad; c
           </p>
         ) : (
           <p>
-            If you turn it on, documents in the allowed tiers can only be opened with your passkey or a recovery key. chiro and AI
+            If you turn it on, documents in the ticked tiers can only be opened with your passkey or a recovery key. chiro and AI
             clients can’t read them anymore. <DocsLink to={GUIDE.encryption} />
           </p>
         )}

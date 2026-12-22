@@ -28,7 +28,7 @@ a new text, take its words from this table. Names in code (types, functions, com
 | The list of the owner's own names and numbers | **known secrets** | secrets, alone |
 | Credentials chiro uses at other services (an AI provider's key, a backup's password or account, an ntfy token) | **keys and passwords** in the web app; **secrets** in the environment and the code | credentials |
 | The one secret in chiro's environment that encrypts the keys and passwords set in the web app and the known-secrets list | **master key** (`CHIRO_SECRETS_KEY`) | secrets key, known-secrets key |
-| Making a document unreadable to the server, and readable again | **encrypt**, **decrypt**; the page is **Encryption**, which is **on** or **off**; a tier **allows encryption** or not | seal (the tier is Sealed, the act is not), cipher |
+| Making a document unreadable to the server, and readable again | **encrypt**, **decrypt**; the page is **Encryption**, which is **on** or **off**; a tier **allows encryption** or not (its box: **Encrypt**) | seal (the tier is Sealed, the act is not), cipher |
 | The vault's private key as the owner keeps it: 24 words, or one line for the `age` tool | **recovery key** | seed phrase, mnemonic, backup key, master key |
 | Having the key in a browser tab | the tab is **unlocked**; the owner **unlocks** with a passkey or the recovery key, and **locks**; a passkey **can unlock** or cannot | open, authorize |
 | The doctor's run | a **check** that lists **problems** and **notices** | findings |

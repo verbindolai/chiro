@@ -4109,6 +4109,12 @@ details.setup[open] {
   margin: 0;
 }
 
+.policy-off {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+
 .policy-encryption {
   display: flex;
   flex-wrap: wrap;
@@ -6616,6 +6622,10 @@ button.tile[aria-pressed='true'] .tile-icon {
   margin-top: 0.75rem;
 }
 
+.unlock-other {
+  justify-self: start;
+}
+
 .unlock-key {
   display: grid;
   gap: 0.4rem;
@@ -6645,11 +6655,6 @@ button.tile[aria-pressed='true'] .tile-icon {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-}
-
-.unlocked-actions {
-  display: inline-flex;
-  gap: 0.5rem;
 }
 
 .pdf-pages canvas {

@@ -8,32 +8,17 @@ import { Icon } from './icons.tsx'
 import { Plain } from './plain.tsx'
 import type { DocDetail, EncryptionView } from './types.ts'
 import { ErrorBox, Link, Loading, Notice } from './ui.tsx'
-import { encryptedFile, heldKey, isUnlocked, lock, plainName, UNLOCK_MINUTES, useUnlocked } from './unlock.ts'
+import { encryptedFile, heldKey, plainName, useUnlocked } from './unlock.ts'
 import { Unlock } from './unlockview.tsx'
 import { decrypt } from './vaultkey.ts'
 
 export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string }) {
   const view = useLoad(() => api.get<EncryptionView>('/api/encryption'), [])
   const [plain, setPlain] = useState<Uint8Array | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const recipient = view.data?.recipient
   const unlocked = useUnlocked(recipient)
-
-  /** With a key that is not kept in this tab: this one document, this once. */
-  async function open(identity: string) {
-    // Kept: the tab is unlocked now, and the effect below opens the document.
-    if (isUnlocked(recipient)) return
-    setBusy(true)
-    setError(null)
-    try {
-      setPlain(await decrypt(await encryptedFile(id), identity))
-    } catch (e) {
-      setError(message(e))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   // This tab is unlocked: the document opens without another touch.
   const shown = plain !== null
@@ -51,7 +36,7 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
     return () => {
       live = false
     }
-  }, [unlocked, recipient, id, shown])
+  }, [unlocked, recipient, id, shown, attempt])
 
   // The tab locked, on its own after five quiet minutes or by "Lock" anywhere: what is decrypted
   // here goes with the key, the download's copy too.
@@ -62,31 +47,22 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
   }, [unlocked])
 
   // Reading is use: while a decrypted document is on screen, scrolling, typing and clicks keep
-  // it there, so it does not vanish under the reader. A quiet tab locks: the kept key by its own
-  // clock, and a document opened with a key that was not kept by the same five minutes here.
+  // it there, so it does not vanish under the reader. A quiet tab locks by the key's own clock.
   useEffect(() => {
     if (!shown) return
-    let quiet: ReturnType<typeof setTimeout> | undefined
     let last = 0
-    const wait = () => {
-      clearTimeout(quiet)
-      if (!isUnlocked(recipient)) quiet = setTimeout(() => setPlain(null), UNLOCK_MINUTES * 60_000)
-    }
     const used = () => {
       const now = Date.now()
       if (now - last < 10_000) return
       last = now
-      if (isUnlocked(recipient)) heldKey(recipient)
-      else wait()
+      heldKey(recipient)
     }
-    wait()
     const events = ['pointerdown', 'keydown', 'wheel', 'touchmove', 'scroll'] as const
     events.forEach((name) => window.addEventListener(name, used, { passive: true, capture: true }))
     return () => {
-      clearTimeout(quiet)
       events.forEach((name) => window.removeEventListener(name, used, { capture: true }))
     }
-  }, [shown, unlocked, recipient])
+  }, [shown, recipient])
 
   if (view.error) return <ErrorBox error={view.error} onRetry={view.reload} />
   if (!view.data) return <Loading />
@@ -104,19 +80,7 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
           <span className="muted">
             <Icon name="tierOpen" size={16} /> Decrypted in this browser only.
           </span>
-          <span className="unlocked-actions">
             <Download bytes={plain} name={plainName(detail.doc.fileName)} />
-            <button
-              type="button"
-              onClick={() => {
-                lock()
-                setPlain(null)
-              }}
-            >
-              <Icon name="tierSealed" size={16} />
-              Lock
-            </button>
-          </span>
         </div>
         <Plain
           media={detail.media}
@@ -137,8 +101,19 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
       <p className="muted">
         Unlock it with your passkey or the recovery key. It is only decrypted in this browser.
       </p>
-      {error && <ErrorBox error={error} />}
-      {busy || (unlocked && !error) ? <Loading what="Decrypting" /> : <Unlock view={view.data} action="Unlock to view" onKey={open} />}
+      {!unlocked ? (
+        <Unlock view={view.data} action="Unlock to view" />
+      ) : error ? (
+        <ErrorBox
+          error={error}
+          onRetry={() => {
+            setError(null)
+            setAttempt((n) => n + 1)
+          }}
+        />
+      ) : (
+        <Loading what="Decrypting" />
+      )}
     </section>
   )
 }
