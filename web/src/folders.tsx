@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { api, message } from './api.ts'
 import { GUIDE } from './docs.ts'
-import { FOLDER_PROCESSING, tierName, type FolderProcessing } from './format.ts'
+import { FOLDER_PROCESSING, FOLDER_PROCESSING_KEYS, tierName, type FolderProcessing } from './format.ts'
 import { useFlight, useLoad } from './hooks.ts'
 import { Impact } from './pages/Policies.tsx'
 import type { Done, FolderSettings, TierImpact } from './types.ts'
@@ -30,6 +30,7 @@ function Form({ s, onSaved }: { s: FolderSettings; onSaved: () => void }) {
     ocrOff: s.ocrOff,
     searchMetadata: s.searchMetadata,
     injectionPatterns: s.injectionPatterns ?? false,
+    backupExclude: s.backupExclude ?? false,
     trashRetentionDays: s.trashRetentionDays ?? null,
     hold: s.hold ?? '',
   }
@@ -167,7 +168,7 @@ function Form({ s, onSaved }: { s: FolderSettings; onSaved: () => void }) {
       <fieldset className="settings-group">
         <legend>Processing</legend>
         <div className="setting-toggles">
-          {(['ocrOff', 'searchMetadata', 'injectionPatterns'] as const).map((key) => (
+          {FOLDER_PROCESSING_KEYS.map((key) => (
             <Toggle key={key} setting={key} own={v[key]} by={s[`${key}By` as const]} onChange={(on) => void update({ ...v, [key]: on })} />
           ))}
         </div>

@@ -72,7 +72,7 @@ const SERVICES: Record<SetupService['id'], { name: string; does: string; how: Re
     does: 'Tells your phone when something needs your approval.',
     how: (
       <>
-        You need the ntfy app. The <Link to="/setup?step=phone">phone step</Link> of the setup shows what to do.
+        You need the ntfy app. <a href="/server#pushes">Pushes on the Server page</a> shows what to do.
       </>
     ),
   },

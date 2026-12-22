@@ -160,7 +160,15 @@ export const FOLDER_PROCESSING = {
     chip: 'quick injection check',
     help: 'Faster, but finds less. Useful for documents you trust, such as books you bought.',
   },
+  backupExclude: {
+    label: 'Leave out of backups',
+    chip: 'not in backups',
+    help: 'New backups don’t contain this folder.',
+  },
 } as const
+
+/** The processing settings, in the order they show. */
+export const FOLDER_PROCESSING_KEYS = Object.keys(FOLDER_PROCESSING) as FolderProcessing[]
 
 export type FolderProcessing = keyof typeof FOLDER_PROCESSING
 

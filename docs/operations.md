@@ -205,7 +205,7 @@ own, with every topic closed: chiro may only write to its topic, your phone may 
 (`docker/.env.example` says how to set the token and the phone's password; that token stays in
 `.env`, since the ntfy container reads it from there too). Any other ntfy works with
 `CHIRO_NTFY_URL`, as long as the topic is private: whoever can read a public topic reads the links.
-For a server with accounts, set its token in the setup's phone step or on the Server page.
+For a server with accounts, set its token under **Pushes** on the Server page.
 
 In the ntfy app (iOS or Android), add your server at the address in `NTFY_BASE_URL` (iOS: exactly
 that address, or the instant pushes do not match), with the account `phone`, and subscribe to the
@@ -218,7 +218,7 @@ topic `chiro`. On Android:
 4. Allow notifications, and tap **Fix now** when the app asks about battery optimization, or pushes
    may come late.
 
-The app's **Send test notification** fails, as the phone may only read. Send a test from chiro:
+The app's **Send test notification** fails, as the phone may only read. Send a test under **Pushes** on the Server page, or from the shell:
 
 ```bash
 docker compose exec chiro chiro approvals test-push
@@ -457,7 +457,7 @@ server's responsiveness meanwhile.
 chiro's environment holds one secret, its master key `CHIRO_SECRETS_KEY`
 ([install.md](install.md#the-master-key) makes it). Every other key and password is set in the web
 app where it is used: an AI provider's key on its card, the backups' password and a target's
-account on the Backups page, an ntfy token in the setup's phone step. The Server page lists those
+account on the Backups page, an ntfy token under **Pushes** on the Server page. The Server page lists those
 that are set, with where each comes from and when it changed. chiro keeps them in `/data/secrets.age`,
 encrypted with the master key, and never shows one again: to change one, set it anew.
 
@@ -481,13 +481,13 @@ encrypted with the master key, and never shows one again: to change one, set it 
 
 ## Encryption
 
-Off unless you turn it on. Both parts are in the tiers on the web app's **Policies** page:
+Off unless you turn it on. It has two parts in the web app:
 
-- **Encrypt**, a box for each tier: ticked for the last tier (Sealed, unless `policies.yaml`
+- **Encrypt**, a box for each tier under **Policies**: ticked for the last tier (Sealed, unless `policies.yaml`
   names it otherwise), not for the others. It encrypts nothing by itself: while encryption is off,
   the column says so.
-- **Turn on encryption…**, below the tiers. The **Encryption** page then shows what is encrypted
-  and holds the passkeys and the way to turn it off.
+- **Turn on encryption…**, on the **Encryption** page. The page then shows what is encrypted and
+  holds the passkeys and the way to turn it off.
 
 With it on, every document in a tier that allows it (an encrypted tier, below) is an
 [age](https://age-encryption.org) file on disk, `… .pdf.age`. chiro holds only the public key: it
@@ -683,7 +683,7 @@ use it from its icon. Each browser profile and each installed app has its own st
 1. Open **Offline access** from the archive menu (**More** on phones) on the device itself. Upload or
    discard pending shares first.
 2. Choose **Set up this device** and pick the areas you need. **Include up to** sets the highest tier.
-   Tiers without **Allow offline** under **Policies** are left out. Without **Store the files too** the
+   Tiers without **Offline access** under **Policies** are left out. Without **Store the files too** the
    device gets titles and details only.
 3. **Download to this device** asks for your passkey and starts the download. Keep chiro open until
    the page says **Ready offline**. An interrupted download goes on where it stopped.
@@ -711,9 +711,10 @@ sign-in does not keep you from reading what is stored; only the sync waits for y
 
 ### Choose which tiers may be kept offline
 
-**Policies** has a box **Allow offline** for each tier. It is on for every tier but the last
+**Policies** has a box **Offline access** for each tier. It is on for every tier but the last
 (Sealed). Take it away, and each device removes the tier's documents at its next sync. Allow a tier again, and a device adds its documents only after you confirm the selection there:
 **Change selection**, then **Save selection** with your passkey.
+Folder mirrors ignore this box: they copy every tier up to their own limit.
 
 ### Encrypted documents
 
