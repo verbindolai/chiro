@@ -28,13 +28,7 @@ class PiiWorker(
     private val store: PiiStore = PiiStore.of(service.vault),
     private val log: (String) -> Unit = {},
     private val retryMinutes: Long = 1,
-    private val checked: CheckedKeys =
-        CheckedKeys(
-            service.vault
-                .resolve(".chiro")
-                .resolve("pii")
-                .resolve("checked"),
-        ),
+    private val analysed: AnalysedTexts = AnalysedTexts.of(service.vault),
 ) : AutoCloseable {
     private val executor =
         Executors.newSingleThreadScheduledExecutor {
@@ -111,33 +105,43 @@ class PiiWorker(
         val version = detector.version().also { this.version = it }
         val text = DocumentText(snapshot.root)
         // Every piece the gateway releases: the pages and notes body, and the title, correspondent
-        // and file name, one per line (GatewayRedaction.Fields).
-        val texts = { d: Document ->
-            runCatching { text.segments(d) }.getOrDefault(emptyList()) +
-                GatewayRedaction.fieldsOf(d).joined()
-        }
-        // Analysed before with the same file, notes body, fields, tier and detector: not read.
-        val keyOf = { d: Document ->
+        // and file name, one per line (GatewayRedaction.Fields). Null when the document cannot be read.
+        val segments = { d: Document -> runCatching { text.segments(d) }.getOrNull() }
+        val contentOf = { d: Document -> CheckedKeys.key(text, d, GatewayRedaction.fieldsOf(d).joined()) }
+        val entryOf = { d: Document, texts: List<String> ->
             val tier = resolver.resolve(d).effective
-            CheckedKeys.key(
-                text,
-                d,
-                version,
-                GatewayRedaction.fieldsOf(d).joined(),
-                tier,
-                Trust.CLOUD.release(policies, tier).name,
-            )
+            contentOf(d)?.let { content ->
+                val key =
+                    PiiStore.sha256(
+                        listOf(content, version, tier, Trust.CLOUD.release(policies, tier).name).joinToString("\n"),
+                    )
+                AnalysedTexts.Entry(key, content, texts.mapTo(mutableSetOf(), PiiStore::sha256))
+            }
         }
+        val stored = store.hashes()
+        // The texts the documents have now. Without all of them, nothing is cleaned up.
+        val needed = mutableSetOf<String>()
+        var complete = true
         val todo =
             documents.filter { d ->
-                val key = keyOf(d)
-                if (checked.matches(d.meta.id!!, key)) return@filter false
-                val missing = texts(d).any { it.isNotBlank() && store.get(it, version) == null }
-                if (!missing) checked.put(d.meta.id!!, key)
+                // Analysed before with the same file, notes body, fields, tier and detector, and
+                // every analysis is still there: not read.
+                val before = analysed.get(d.meta.id!!)
+                if (before != null && before.key == entryOf(d, emptyList())?.key && stored.containsAll(before.texts)) {
+                    needed += before.texts
+                    return@filter false
+                }
+                val read = segments(d)
+                if (read == null) complete = false
+                val texts = (read.orEmpty() + GatewayRedaction.fieldsOf(d).joined()).filter { it.isNotBlank() }
+                texts.mapTo(needed, PiiStore::sha256)
+                val missing = texts.any { store.get(it, version) == null }
+                if (!missing && read != null) entryOf(d, texts)?.let { analysed.put(d.meta.id!!, it) }
                 missing
             }
         coverage = documents.size - todo.size to documents.size
         if (todo.isEmpty()) {
+            if (complete) cleanUp(snapshot.documents, documents, needed, contentOf)
             if (status != "ready") log("PII detection: ready, ${documents.size} document(s) analysed ($version)")
             status = "ready"
             return
@@ -148,17 +152,51 @@ class PiiWorker(
         for ((n, d) in todo.withIndex()) {
             if (Thread.currentThread().isInterrupted) return
             status = "analysing ${n + 1}/${todo.size}"
-            for (segment in texts(d)) {
-                if (segment.isBlank() || store.get(segment, version) != null) continue
+            val read = segments(d)
+            if (read == null) complete = false
+            val texts = (read.orEmpty() + GatewayRedaction.fieldsOf(d).joined()).filter { it.isNotBlank() }
+            texts.mapTo(needed, PiiStore::sha256)
+            for (segment in texts) {
+                if (store.get(segment, version) != null) continue
                 store.put(segment, detector.analyze(segment))
                 pages++
             }
-            checked.put(d.meta.id!!, keyOf(d))
+            if (read != null) entryOf(d, texts)?.let { analysed.put(d.meta.id!!, it) }
             coverage = documents.size - todo.size + n + 1 to documents.size
         }
+        if (complete) cleanUp(snapshot.documents, documents, needed, contentOf)
         val seconds = (System.nanoTime() - started) / 1_000_000_000
         log("PII detection: ready, analysed $pages text(s) of ${todo.size} document(s) in $seconds s")
         status = "ready"
+    }
+
+    /**
+     * Deletes the analyses of texts no document has any more, and the entries of documents that
+     * are gone. [needed] are the texts of the [analysedNow] documents. A document that needs no analysis
+     * at the moment, since its tier changed, keeps what it has while its content is the same: the
+     * tier may change back, and an analysis takes long. An encrypted one keeps nothing.
+     */
+    private fun cleanUp(
+        all: List<Document>,
+        analysedNow: List<Document>,
+        needed: Set<String>,
+        contentOf: (Document) -> String?,
+    ) {
+        val current = analysedNow.mapNotNullTo(mutableSetOf()) { it.meta.id }
+        val others = all.filter { !it.encrypted && it.meta.id != null }.associateBy { it.meta.id!! }
+        val keep = needed.toMutableSet()
+        for (id in analysed.ids()) {
+            if (id in current) continue
+            val entry = analysed.get(id)
+            val document = others[id]
+            if (entry != null && document != null && contentOf(document) == entry.content) {
+                keep += entry.texts
+            } else {
+                runCatching { analysed.remove(id) }
+            }
+        }
+        val removed = store.retain(keep)
+        if (removed > 0) log("PII detection: deleted the analysis of $removed text(s) no document has any more")
     }
 
     override fun close() {

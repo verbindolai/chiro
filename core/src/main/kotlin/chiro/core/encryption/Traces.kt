@@ -1,6 +1,7 @@
 package chiro.core.encryption
 
 import chiro.core.gateway.DocumentText
+import chiro.core.pii.AnalysedTexts
 import chiro.core.pii.PiiStore
 import chiro.core.vault.Document
 import java.nio.file.Files
@@ -23,10 +24,21 @@ import kotlin.io.path.name
  */
 class Traces private constructor(
     private val files: List<Path>,
+    /** The PII analyses of its texts, by the hash of the text: another document may have the same text. */
+    private val analyses: Map<String, Path>,
+    private val analysed: AnalysedTexts,
 ) {
-    /** Deletes them; a file that cannot be deleted is left for the next full scan's pruning. */
+    /**
+     * Deletes them; a file that cannot be deleted is left for the next full scan's pruning. An
+     * analysis another document still needs stays: that document has the same text in the clear,
+     * and without the analysis no client would get it. The document's own entry is among [files]
+     * and goes first, so of several documents encrypted together the last one takes it along.
+     */
     fun remove() {
         files.forEach { runCatching { it.deleteIfExists() } }
+        if (analyses.isEmpty()) return
+        val needed = runCatching { analysed.needed() }.getOrDefault(emptySet())
+        (analyses - needed).values.forEach { runCatching { it.deleteIfExists() } }
     }
 
     companion object {
@@ -54,9 +66,10 @@ class Traces private constructor(
             named("ocr") { it.startsWith("$sha256.") }
             // What the checks kept, by the hash of each piece of text they read.
             val texts = runCatching { DocumentText(root).segments(document) }.getOrDefault(emptyList())
+            val analyses = mutableMapOf<String, Path>()
             for (text in texts.filter { it.isNotBlank() }) {
                 val key = PiiStore.sha256(text)
-                files.add(cache.resolve("pii").resolve("$key.json"))
+                analyses[key] = cache.resolve("pii").resolve("$key.json")
                 files.add(cache.resolve("injection").resolve("$key.json"))
             }
             document.meta.id?.let { id ->
@@ -65,7 +78,11 @@ class Traces private constructor(
                 files.add(cache.resolve("injection").resolve("checked").resolve(id))
                 files.add(cache.resolve("injection").resolve("flagged").resolve(id))
             }
-            return Traces(files.filter { Files.exists(it) })
+            return Traces(
+                files.filter { Files.exists(it) },
+                analyses.filterValues { Files.exists(it) },
+                AnalysedTexts.of(root),
+            )
         }
     }
 }

@@ -6,7 +6,11 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
+import kotlin.io.path.isDirectory
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
@@ -42,6 +46,20 @@ class PiiStore(
         tmp.writeText(JSON.encodeToString(Stored.serializer(), Stored(analysis.version, analysis.detections)))
         Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
+
+    /** The hashes of the texts with a stored analysis. */
+    fun hashes(): Set<String> =
+        if (!dir.isDirectory()) {
+            emptySet()
+        } else {
+            dir.listDirectoryEntries("*.json").mapTo(mutableSetOf()) { it.name.removeSuffix(".json") }
+        }
+
+    /** Deletes every analysis of a text that is not in [needed]; how many. */
+    fun retain(needed: Set<String>): Int =
+        (hashes() - needed).count { hash ->
+            runCatching { dir.resolve("$hash.json").deleteIfExists() }.getOrDefault(false)
+        }
 
     private fun read(text: String): Stored? {
         val file = file(text)

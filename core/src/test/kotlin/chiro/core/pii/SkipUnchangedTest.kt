@@ -7,7 +7,9 @@ import chiro.core.vault.Document
 import java.nio.file.Path
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.readBytes
 import kotlin.io.path.readText
+import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -16,8 +18,9 @@ import kotlin.test.assertTrue
 
 /**
  * The background workers skip a document whose file, notes body and model are as at its last
- * finished check, without reading it. The model caches are deleted between passes, so a
- * document the worker read again shows up as a question.
+ * finished check, without reading it. A document a worker read again shows up as a question:
+ * the injection check's answers are deleted between passes; PII detection, which makes a missing
+ * analysis again, gets a file with other pages.
  */
 class SkipUnchangedTest {
     private val sample = Path.of(System.getProperty("chiro.sampleVault") ?: "../sample-vault")
@@ -151,22 +154,19 @@ class SkipUnchangedTest {
         }
     }
 
-    /** Texts of the documents PII detection needs that have no key (no `sha256`): read every pass. */
-    private fun keylessPiiTexts(): Int {
+    /** A PDF that PII detection reads, and one with pages it has not analysed. */
+    private fun analysedAndOtherPdf(): Pair<Document, Document> {
         val snapshot = service.snapshot!!
         val policies = Policies.of(snapshot)!!
         val text = chiro.core.gateway.DocumentText(vault)
-        return PiiWorker
-            .needsDetection(snapshot.documents, policies, TierResolver(policies, snapshot.folderNotes))
-            .filter { it.meta.sha256 == null }
-            .flatMap {
-                text.segments(it) +
-                    chiro.core.redaction.GatewayRedaction
-                        .fieldsOf(it)
-                        .joined()
-            }.filter { it.isNotBlank() }
-            .toSet()
-            .size
+        val store = PiiStore.of(vault)
+        val pdfs = snapshot.documents.filter { it.path.endsWith(".pdf") && it.meta.sha256 != null }
+        val needed =
+            PiiWorker.needsDetection(snapshot.documents, policies, TierResolver(policies, snapshot.folderNotes))
+        return pdfs.first { it in needed } to
+            pdfs.first { d ->
+                d !in needed && text.segments(d).first().let { it.isNotBlank() && store.any(it) == null }
+            }
     }
 
     @Test
@@ -175,10 +175,14 @@ class SkipUnchangedTest {
         val worker = PiiWorker(service, detector)
         worker.pass()
         assertTrue(detector.calls > 0)
-        forgetAnswers("pii")
+        // Other pages in the file, which no sync has noticed: a pass that read it would ask about them.
+        val (analysed, other) = analysedAndOtherPdf()
+        val bytes = vault.resolve(analysed.path).readBytes()
+        vault.resolve(analysed.path).writeBytes(vault.resolve(other.path).readBytes())
         detector.calls = 0
         worker.pass()
-        assertEquals(keylessPiiTexts(), detector.calls)
+        assertEquals(0, detector.calls)
+        vault.resolve(analysed.path).writeBytes(bytes)
 
         // An Open document made Ask by its own tier: now it needs an analysis.
         val snapshot = service.snapshot!!
@@ -227,10 +231,9 @@ class SkipUnchangedTest {
         detector.failAfter = Int.MAX_VALUE
         worker.pass()
         assertEquals("ready", worker.status)
-        forgetAnswers("pii")
         detector.calls = 0
         worker.pass()
-        assertEquals(keylessPiiTexts(), detector.calls)
+        assertEquals(0, detector.calls)
         worker.close()
     }
 }
