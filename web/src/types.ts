@@ -306,7 +306,12 @@ export type FieldChange = {
 export type OpView = {
   index: number
   op: string
+  /** The document's id, also of one that is not in the vault yet. */
+  target?: string | null
+  /** The document's id when it has a page to open. */
   doc?: string | null
+  /** The file or folder it changes, by the name it has before the plan. */
+  name?: string | null
   summary: string
   from?: string | null
   to?: string | null
@@ -378,7 +383,18 @@ export type AppliedPlan = {
   byName?: string | null
   ts: string
   summary: string[]
+  ops: AppliedOp[]
   undoable: boolean
+}
+
+/** An applied operation: what it was, on what (null when the document is gone), and where to. */
+export type AppliedOp = {
+  op: string
+  target?: string | null
+  doc?: string | null
+  name?: string | null
+  to?: string | null
+  keys?: string[]
 }
 
 export type Suggestion = {

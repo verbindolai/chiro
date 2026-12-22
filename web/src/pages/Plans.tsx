@@ -4,9 +4,10 @@ import { GUIDE } from '../docs.ts'
 import { byWhom, count, relative } from '../format.ts'
 import { useLoad } from '../hooks.ts'
 import { NotAnAttackChecklist, PlanCard, type FlaggedFile } from '../planview.tsx'
+import { appliedDetail, groups, past, planTitle } from '../planwords.ts'
 import { navigate, useLocation } from '../router.ts'
 import type { AppliedPlan, PlanView } from '../types.ts'
-import { ActionBar, ConfirmButton, Empty, ErrorBox, Loading, Notice, PageHeader } from '../ui.tsx'
+import { ActionBar, ConfirmButton, Empty, ErrorBox, Link, Loading, Notice, PageHeader } from '../ui.tsx'
 
 /** Plans waiting for review, and the applied ones with their undo. */
 export default function Plans() {
@@ -232,10 +233,7 @@ function Applied() {
                   {h.byName ?? byWhom(h.by)}
                 </td>
                 <td>
-                  {h.summary.slice(0, 3).map((s, i) => (
-                    <div key={i}>{s}</div>
-                  ))}
-                  {h.summary.length > 3 && <div className="muted">… {h.summary.length - 3} more</div>}
+                  <Done plan={h} />
                 </td>
                 <td className="actions">
                   {h.undoable ? (
@@ -252,6 +250,35 @@ function Applied() {
             ))}
           </tbody>
         </table>
+      )}
+    </>
+  )
+}
+
+/** What an applied plan did: the kind of change, then the first documents, each with where to and what. */
+function Done({ plan }: { plan: AppliedPlan }) {
+  const [open, setOpen] = useState(false)
+  const all = groups(plan.ops)
+  const items = all.flatMap((g) => g.items.map((item) => ({ ops: item.ops, kind: all.length === 1 ? g.kind : null })))
+  // One more than fits is shown too: "Show all" would take its line.
+  const shown = open || items.length <= 4 ? items : items.slice(0, 3)
+  return (
+    <>
+      <div className="done-title">{past(planTitle(all))}</div>
+      {shown.map(({ ops, kind }, i) => {
+        const { doc, name } = ops[0]
+        const detail = appliedDetail(ops, kind)
+        return (
+          <div key={i}>
+            {doc ? <Link to={`/documents/${doc}`}>{name}</Link> : (name ?? <span className="muted">Deleted document</span>)}
+            {detail && <span className="muted"> · {detail}</span>}
+          </div>
+        )
+      })}
+      {shown.length < items.length && (
+        <button type="button" className="link handle" onClick={() => setOpen(true)}>
+          Show all {items.length}
+        </button>
       )}
     </>
   )
