@@ -20,6 +20,7 @@ tiers:
     name: Sealed
     local: deny
     cloud: deny
+    encryption: allow         # encrypted once encryption is turned on
 
 rules:
   - name: "Steuerunterlagen, 10 Jahre"

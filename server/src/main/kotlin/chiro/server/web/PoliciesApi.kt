@@ -47,6 +47,11 @@ data class TierView(
     val cloud: String,
     /** `reveal: approve`: a client given it redacted may ask to see single values in clear. */
     val reveal: Boolean = false,
+    /**
+     * Whether its documents are encrypted while encryption is on (`encryption: allow`; the last
+     * tier's unless the file says `none`). Null in a request leaves it as it is.
+     */
+    val encryption: Boolean? = null,
 )
 
 @Serializable
@@ -114,6 +119,23 @@ data class TierImpact(
     val revealOn: List<String> = emptyList(),
     /** What the change does to what tiers give clients; a looser one asks first, like a looser tier. */
     val releases: List<ReleaseChange> = emptyList(),
+    /** Tiers whose documents the change allows to be encrypted, or no longer. */
+    val encryption: List<EncryptionChange> = emptyList(),
+)
+
+/** Whether a tier's documents are encrypted while encryption is on, where a change of policies changes it. */
+@Serializable
+data class EncryptionChange(
+    val tier: String,
+    val allowed: Boolean,
+    /** Encryption is on, so the change has work for a plan. */
+    val on: Boolean,
+    /** Filed documents of the tier that are to be encrypted, or decrypted. */
+    val documents: Int,
+    /** AI clients get something of this tier: what is encrypted of it they no longer see at all. */
+    val hides: Boolean,
+    /** Needs the confirmation: it takes documents from clients, or leaves new ones plain. */
+    val asks: Boolean,
 )
 
 /** A tier gives one kind of client something else now: `full` → `redacted`, say. */
@@ -203,6 +225,7 @@ internal fun Route.policyRoutes(context: OwnerContext) {
                         it.local.name.lowercase(),
                         it.cloud.name.lowercase(),
                         it.reveal,
+                        p.encrypts(it.id),
                     )
                 },
                 p.rules.map { r ->
@@ -342,15 +365,15 @@ internal fun Route.policyRoutes(context: OwnerContext) {
         if (impact.looser > 0 && !r.confirm) throw ApiException(HttpStatusCode.Conflict, looser(impact.looser))
         val change = describeChange(before?.raw.orEmpty(), data)
         if (change.isEmpty()) throw ApiException(HttpStatusCode.BadRequest, "There is nothing to change.")
-        val plainBefore = plainOfLastTier(context)
+        val unsettled = unsettled(context)
         context.vault.changeFolderNote(folder) { text, _ ->
             val name = folder.substringAfterLast('/')
             val written = FrontmatterWriter.write(text ?: "# $name\n", data)
             written to
                 listOf(JournalEvent(type = JournalEvent.FOLDER_NOTE, by = "user", path = folder, change = change))
         }
-        // A tier set here files nothing by a plan: what it took into the last tier gets its plan now.
-        val toEncrypt = encryptAfterTierChange(context, plainBefore)
+        // A tier set here files nothing by a plan: what it took into an encrypted tier gets its plan now.
+        val toEncrypt = settleAfterTierChange(context, unsettled)
         call.respond(Done(message = listOfNotNull("Saved: $change.", toEncrypt).joinToString(" ")))
     }
 }
@@ -435,7 +458,37 @@ private fun impactOf(
         TierResolver(current, snapshot.folderNotes),
         TierResolver(next, snapshot.folderNotes),
         current,
-    ).copy(revealOn = next.tiers.filter { it.reveal && !current.reveals(it.id) }.map { it.id }, releases = releases)
+    ).copy(
+        revealOn = next.tiers.filter { it.reveal && !current.reveals(it.id) }.map { it.id },
+        releases = releases,
+        encryption = encryptionChanges(context, snapshot, current, next),
+    )
+}
+
+/** The tiers whose encryption [next] allows or stops, with what that means for their documents. */
+private fun encryptionChanges(
+    context: OwnerContext,
+    snapshot: VaultSnapshot,
+    current: Policies,
+    next: Policies,
+): List<EncryptionChange> {
+    val changed = next.tiers.filter { next.encrypts(it.id) != current.encrypts(it.id) }
+    if (changed.isEmpty()) return emptyList()
+    val on = context.vault.encryptionState(snapshot).let { it.settings != null || it.refused != null }
+    val resolver = TierResolver(next, snapshot.folderNotes)
+    val filed = snapshot.documents.filter { it.location.zone == Location.Zone.VAULT && it.meta.id != null }
+    return changed.map { tier ->
+        val allowed = next.encrypts(tier.id)
+        val hides = allowed && (tier.local != Release.DENY || tier.cloud != Release.DENY)
+        EncryptionChange(
+            tier = tier.id,
+            allowed = allowed,
+            on = on,
+            documents = filed.count { it.encrypted != allowed && resolver.resolve(it).wanted == tier.id },
+            hides = hides,
+            asks = hides || (on && !allowed),
+        )
+    }
 }
 
 /**
@@ -507,7 +560,21 @@ private fun savePolicies(
         )
     }
     var unchanged = false
-    val plainBefore = plainOfLastTier(context)
+    impact.encryption.firstOrNull { it.asks }?.let {
+        if (!confirm) {
+            throw ApiException(
+                HttpStatusCode.Conflict,
+                if (it.allowed) {
+                    "AI clients no longer see a document of tier ${it.tier} once it is encrypted. " +
+                        "This needs your confirmation."
+                } else {
+                    "Documents filed into tier ${it.tier} are plain on the server from then on. " +
+                        "This needs your confirmation."
+                },
+            )
+        }
+    }
+    val unsettled = unsettled(context)
     context.vault.changeSystemFile("policies.yaml") { current, s ->
         if (current == null || !Tokens.sameHash(Tokens.sha256(current), expected)) {
             throw ApiException(HttpStatusCode.Conflict, CHANGED_MEANWHILE)
@@ -522,10 +589,9 @@ private fun savePolicies(
             }
     }
     if (unchanged) return Done(message = "Nothing changed.")
-    // New rules or another default tier file nothing by a plan: what they took into the last tier gets its plan now.
-    return Done(
-        message = listOfNotNull("Saved policies.yaml.", encryptAfterTierChange(context, plainBefore)).joinToString(" "),
-    )
+    // New rules, another default tier or a tier's encryption file nothing by a plan: what they changed gets its plan now.
+    val settled = settleAfterTierChange(context, unsettled, decrypt = impact.encryption.any { !it.allowed })
+    return Done(message = listOfNotNull("Saved policies.yaml.", settled).joinToString(" "))
 }
 
 /** The folder note's frontmatter with the settings of [r]: every other key kept, `chiro: 0` for a new one. */

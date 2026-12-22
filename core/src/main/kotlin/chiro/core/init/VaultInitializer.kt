@@ -160,6 +160,9 @@ class VaultInitializer(
                 val explained = if (id == "redacted") ": a client may ask you to show single values in clear" else ""
                 line("    reveal: none", "none | approve$explained")
             }
+            if (id == "sealed") {
+                line("    encryption: allow", "none | allow: encrypted once you turn encryption on")
+            }
         }
         // No comment inside the rules: the web app's form writes them anew and would drop it.
         if (scheme.rules.isNotEmpty()) {

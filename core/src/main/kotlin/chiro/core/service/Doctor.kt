@@ -158,8 +158,8 @@ class Doctor(
          * Valid by the vault format, so they do not fail the check: Markdown notes of your own,
          * PDFs filed before chiro checked them for hidden text, ID folders pinned at the
          * default tier below a more open one, gaps in the numbers, and documents that are
-         * encrypted though their tier no longer asks for it. A document of the last tier that is
-         * not encrypted is a problem, not a notice: it is what encryption was turned on against.
+         * encrypted though their tier no longer asks for it. One whose tier is encrypted and that is
+         * not is a problem, not a notice: it is what encryption was turned on against.
          */
         val NOTICES =
             setOf(
@@ -328,11 +328,11 @@ class Doctor(
                 ),
                 Kind(
                     Problem.Code.ENCRYPTION_KEY,
-                    "`encryption.yaml`, which holds the public key the last tier is encrypted to and the passkeys " +
+                    "`encryption.yaml`, which holds the public key documents are encrypted to and the passkeys " +
                         "that can unlock, is unreadable, missing while encryption is on, or names another public " +
                         "key than the one chiro noted outside the vault when you turned encryption on. chiro " +
-                        "encrypts nothing meanwhile and refuses every plan that would file a document into the " +
-                        "last tier; the recovery key still opens every file.",
+                        "encrypts nothing meanwhile and refuses every plan that would file a document into a " +
+                        "tier that is encrypted; the recovery key still opens every file.",
                     "Bring `encryption.yaml` back from a backup: a file that changed on its own was changed by " +
                         "something with access to the vault folder, so look at who has that. Without a backup, " +
                         "decrypt the documents with the recovery key (Encryption → Decrypt all, or the age tool), " +
@@ -351,18 +351,19 @@ class Doctor(
                 ),
                 Kind(
                     Problem.Code.NOT_ENCRYPTED,
-                    "Encryption is on, and this document of the last tier is not encrypted: it was there before " +
-                        "encryption was turned on, or a folder's tier, a rule or a file put there outside chiro " +
-                        "took it there since. In the trash: a document trashed from the last tier, or the earlier " +
-                        "file of one of its documents (the scan OCR replaced).",
+                    "Encryption is on and allowed for this document's tier, and the document is not encrypted: it " +
+                        "was there before encryption was turned on or allowed for the tier, or a folder's " +
+                        "tier, a rule or a file put there outside chiro took it there since. In the trash: a " +
+                        "document trashed from such a tier, or the earlier file of one of its documents (the " +
+                        "scan OCR replaced).",
                     "Encryption → Encrypt them… makes one plan that encrypts every such document, the trash " +
                         "included. Until then it is plain on the server, in its backups and to whoever has the " +
-                        "vault folder; no client and no mirror gets it.",
+                        "vault folder.",
                 ),
                 Kind(
                     Problem.Code.ENCRYPTED_OUTSIDE,
-                    "This document is encrypted, though its folders, the rules and its own `tier` no longer put it " +
-                        "in the last tier. It stays in the last tier as long as it is encrypted.",
+                    "This document is encrypted, though its folders, the rules and its own `tier` put it in a tier " +
+                        "that is not encrypted. It counts as the last tier as long as it is encrypted.",
                     "Encryption → Settle… makes a plan that decrypts it, which needs your passkey or recovery key " +
                         "in the browser. Or leave it: nothing is released.",
                 ),

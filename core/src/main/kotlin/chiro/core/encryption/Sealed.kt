@@ -14,29 +14,30 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 
 /**
- * Where the vault's documents stand with encryption: who is in the last tier, who of them is
- * still plain, and who is encrypted though nothing but the encryption keeps it there. The trash
- * counts: a document trashed from the last tier is as much of it as it was, and so is the
- * earlier file of a document (the scan OCR replaced), which holds the same pages. A plain
- * document of the last tier is no more open to clients than before encryption came, but it is
- * not what the owner turned encryption on for: one plan of theirs settles it.
+ * Where the vault's documents stand with encryption: who is in a tier that allows it
+ * ([Policies.encrypts], by default only the last tier), who of them is still plain, and who is
+ * encrypted though its tier does not ask for it. The trash counts: a document trashed from such a
+ * tier is as much of it as it was, and so is the earlier file of a document (the scan OCR
+ * replaced), which holds the same pages. A plain document there is no more open to clients than
+ * before encryption came, but it is not what the owner turned encryption on for: one plan of
+ * theirs settles it.
  */
 class Sealed(
-    /** Filed documents whose folders, rules and own `tier` put them in the last tier. */
-    val last: List<Document>,
-    /** What is of the last tier and not encrypted: those of [last], and [trashed]. */
+    /** Filed documents whose folders, rules and own `tier` put them in a tier that allows encryption. */
+    val asked: List<Document>,
+    /** What belongs encrypted and is not: those of [asked], and [trashed]. */
     val plain: List<Document>,
     /**
-     * Documents in the trash that are not encrypted and belong to the last tier: trashed from it,
-     * or an earlier file of a document that is in it or encrypted.
+     * Documents in the trash that are not encrypted and belong so: trashed from a tier that allows
+     * encryption, or an earlier file of a document that is in one or encrypted.
      */
     val trashed: List<Document>,
-    /** Filed documents that are encrypted, though only the encryption keeps them in the last tier. */
+    /** Filed documents that are encrypted, though their folders, rules and own `tier` do not ask for it. */
     val outside: List<Document>,
     /** Every encrypted document, the inbox and the trash included. */
     val encrypted: List<Document>,
     /**
-     * Files in folders of the last tier that chiro has no notes file for yet, so no plan can name
+     * Files in folders of such a tier that chiro has no notes file for yet, so no plan can name
      * them: a sync starts one for a file in an ID folder and encrypts it with that; one that lies
      * elsewhere waits for the owner to file it.
      */
@@ -52,7 +53,7 @@ class Sealed(
             // A folder that is gone still counts by the note it left in the trash.
             val gone = TierResolver(policies, snapshot.folderNotesWithTrashed(), today)
             val filed = snapshot.documents.filter { it.location.zone == Location.Zone.VAULT && it.meta.id != null }
-            val (last, other) = filed.partition { resolver.resolve(it).wanted == policies.serverOnly }
+            val (asked, other) = filed.partition { policies.encrypts(resolver.resolve(it).wanted) }
             val byId = snapshot.documents.mapNotNull { d -> d.meta.id?.let { it to d } }.toMap()
             val trashed =
                 snapshot.documents.filter {
@@ -62,8 +63,8 @@ class Sealed(
                         belongs(it, policies, resolver, gone, byId::get)
                 }
             return Sealed(
-                last = last,
-                plain = last.filter { !it.encrypted } + trashed,
+                asked = asked,
+                plain = asked.filter { !it.encrypted } + trashed,
                 trashed = trashed,
                 outside = other.filter { it.encrypted },
                 encrypted = snapshot.documents.filter { it.encrypted },
@@ -72,34 +73,35 @@ class Sealed(
                         it.location.zone == Location.Zone.VAULT &&
                             it.meta.id == null &&
                             !it.encrypted &&
-                            resolver.resolve(it).wanted == policies.serverOnly
+                            policies.encrypts(resolver.resolve(it).wanted)
                     },
             )
         }
 
         /**
-         * Whether [document] is of the last tier where it lies: filed there, by its folders, the
+         * Whether [document] is of a tier that allows encryption where it lies: filed there, by its folders, the
          * rules and its own `tier` ([filed] resolves those); or in the trash and trashed from
          * there ([gone] knows the folders that went with it).
          */
-        fun inLast(
+        fun asksFor(
             document: Document,
             policies: Policies,
             filed: TierResolver,
             gone: TierResolver,
         ): Boolean =
             when (document.location.zone) {
-                Location.Zone.VAULT -> filed.resolve(document).wanted == policies.serverOnly
+                Location.Zone.VAULT -> policies.encrypts(filed.resolve(document).wanted)
                 Location.Zone.TRASH ->
                     document.meta.trashedFrom?.trim('/')?.takeIf { it.isNotEmpty() }?.let {
-                        gone.resolve(document.copy(location = Location.of(it))).wanted == policies.serverOnly
+                        policies.encrypts(gone.resolve(document.copy(location = Location.of(it))).wanted)
                     } == true
                 else -> false
             }
 
         /**
-         * Whether a document in the trash belongs encrypted: it is of the last tier itself, or it
-         * is an earlier file (`replaced_by`) of a document that is of it or is encrypted.
+         * Whether a document in the trash belongs encrypted: it is of a tier that allows
+         * encryption itself, or it is an earlier file (`replaced_by`) of a document that is of one or
+         * is encrypted.
          * [document] by its id, as the caller sees the vault.
          */
         fun belongs(
@@ -109,16 +111,16 @@ class Sealed(
             gone: TierResolver,
             document: (String) -> Document?,
         ): Boolean =
-            inLast(trashed, policies, filed, gone) ||
+            asksFor(trashed, policies, filed, gone) ||
                 trashed.meta.raw[NotesMeta.REPLACED_BY]?.toString()?.let(document)?.let {
-                    it.encrypted || inLast(it, policies, filed, gone)
+                    it.encrypted || asksFor(it, policies, filed, gone)
                 } == true
 
         /**
          * What `chiro doctor` says of encryption: an `encryption.yaml` chiro cannot read, encrypted
          * documents without one, a document marked encrypted whose file is no age file, a
-         * document of the last tier that is not encrypted, and, as a notice, one that is
-         * encrypted outside it.
+         * document whose tier allows encryption and that is not encrypted, and, as a notice, one that
+         * is encrypted though its tier does not ask for it.
          */
         fun problems(
             snapshot: VaultSnapshot,
@@ -202,19 +204,25 @@ class Sealed(
             }
             if (policies != null) {
                 val sealed = of(snapshot, policies)
-                val last = policies.serverOnly
+                val resolver = TierResolver(policies, snapshot.folderNotes)
+
+                fun tier(document: Document) = resolver.resolve(document).wanted
                 if (state.settings != null) {
                     found +=
-                        sealed.last.filter { !it.encrypted }.map {
-                            Problem(Problem.Code.NOT_ENCRYPTED, it.path, "is in $last and not encrypted")
+                        sealed.asked.filter { !it.encrypted }.map {
+                            Problem(
+                                Problem.Code.NOT_ENCRYPTED,
+                                it.path,
+                                "is in ${tier(it)} and not encrypted",
+                            )
                         }
                     found +=
                         sealed.unknown.map {
                             Problem(
                                 Problem.Code.NOT_ENCRYPTED,
                                 it.path,
-                                "is in $last and not encrypted: chiro has no notes file for it yet. A sync starts " +
-                                    "one for a file in an ID folder and encrypts it; file this one into an ID folder",
+                                "is in ${tier(it)} and not encrypted: chiro has no notes file for it yet. A " +
+                                    "sync starts one for a file in an ID folder and encrypts it; file this one into an ID folder",
                             )
                         }
                     found +=
@@ -222,8 +230,8 @@ class Sealed(
                             Problem(
                                 Problem.Code.NOT_ENCRYPTED,
                                 it.path,
-                                "is in the trash and not encrypted: it was in $last, or is an earlier file of a " +
-                                    "document there",
+                                "is in the trash and not encrypted: it was in a tier that is encrypted, or is an " +
+                                    "earlier file of a document there",
                             )
                         }
                 }
@@ -232,8 +240,8 @@ class Sealed(
                         Problem(
                             Problem.Code.ENCRYPTED_OUTSIDE,
                             it.path,
-                            "is encrypted, and only that keeps it in $last: its folders, the rules and its own " +
-                                "tier no longer put it there",
+                            "is encrypted, though its tier, ${tier(it)}, is not: it stays out of every client's " +
+                                "sight, as in ${policies.serverOnly}, until it is decrypted",
                         )
                     }
             }

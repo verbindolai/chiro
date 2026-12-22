@@ -1,5 +1,5 @@
 // The vault's key, in the browser only: an age identity (X25519). The server holds its public
-// key and encrypts documents of the last tier to it; nothing on the server opens them. This file
+// key and encrypts documents to it; nothing on the server opens them. This file
 // makes the key, writes it as the recovery key (24 words, and the line the `age` tool reads),
 // wraps it for a passkey and decrypts with it. Nothing here talks to the server.
 

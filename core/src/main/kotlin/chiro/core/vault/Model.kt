@@ -373,10 +373,10 @@ data class Problem(
         /** A document marked `encrypted: age` whose file is no age file, or that lacks `plain_sha256`. */
         ENCRYPTED_FILE,
 
-        /** A document in the last tier that is not encrypted, though encryption is on. A notice. */
+        /** A document of a tier that allows encryption that is not encrypted, though encryption is on. A notice. */
         NOT_ENCRYPTED,
 
-        /** An encrypted document whose folders, rules and own `tier` no longer put it in the last tier. A notice. */
+        /** An encrypted document whose tier, by folders, rules and its own `tier`, does not allow encryption. A notice. */
         ENCRYPTED_OUTSIDE,
     }
 }

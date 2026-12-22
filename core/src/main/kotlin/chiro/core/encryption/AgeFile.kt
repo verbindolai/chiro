@@ -11,7 +11,7 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import kotlin.io.path.inputStream
 
-/** age files as chiro writes them for the last tier: binary, to one X25519 recipient. */
+/** age files as chiro writes them for encrypted documents: binary, to one X25519 recipient. */
 object AgeFile {
     /** What every binary age file starts with. */
     private val HEADER = "age-encryption.org/v1\n".toByteArray(Charsets.US_ASCII)
