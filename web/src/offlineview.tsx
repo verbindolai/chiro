@@ -4,7 +4,9 @@ import { bytes, count, formatDate, relative } from './format.ts'
 import { useLoad } from './hooks.ts'
 import type { Catalog, Entry } from './offlineStore.ts'
 import { removeDevice, type OfflineState } from './offlineSession.ts'
+import type { Progress } from './offlineSync.ts'
 import { message } from './api.ts'
+import { countShared } from './shared.ts'
 import { ConfirmButton, Notice } from './ui.tsx'
 
 function summary({ documents, scope, synced }: Catalog) {
@@ -26,12 +28,28 @@ export function CopyStatus({ state }: { state: OfflineState }) {
           ? <span title={formatDate(catalog.synced)}>Last synced {relative(catalog.synced)}.</span>
           : !syncing && 'Not fully synced yet.'}</span>
       </p>
-      {progress && <>
-        <progress value={progress.bytes} max={Math.max(1, progress.ofBytes)} aria-label="Download" />
-        <p className="muted">{progress.files} of {count(progress.of, 'file')} · {bytes(progress.bytes)} of {bytes(progress.ofBytes)}. Keep chiro open until this finishes.</p>
-      </>}
+      {progress && <Download progress={progress} />}
       {catalog.unavailable > 0 && <p className="muted">{count(catalog.unavailable, 'document')} can’t be stored offline, because of quarantine, damage or a missing ID.</p>}
       <SyncProblem problem={problem} />
+    </div>
+  )
+}
+
+function Download({ progress }: { progress: Progress }) {
+  return (
+    <>
+      <progress value={progress.bytes} max={Math.max(1, progress.ofBytes)} aria-label="Download" />
+      <p className="muted">{progress.files} of {count(progress.of, 'file')} · {bytes(progress.bytes)} of {bytes(progress.ofBytes)}. Keep chiro open until this finishes.</p>
+    </>
+  )
+}
+
+/** A sync that goes on after the documents locked: how far it is, and nothing about them. */
+export function LockedSync({ state: { progress } }: { state: OfflineState }) {
+  return (
+    <div className="copy-status">
+      <p role="status"><strong>{progress ? 'Downloading' : 'Checking for changes…'}</strong>{progress && ' · Documents locked'}</p>
+      {progress && <Download progress={progress} />}
     </div>
   )
 }
@@ -60,6 +78,7 @@ export function StorageNote() {
 
 /** Works without a connection too; the server's list then still names the device. */
 export function RemoveDevice({ onRemoved }: { onRemoved: (told: boolean) => void }) {
+  const shared = useLoad(() => countShared(), []).data ?? 0
   return (
     <ConfirmButton label="Remove from this device" confirm="Remove" title="Remove offline documents?" className="ghost" danger onConfirm={async () => {
       try {
@@ -69,6 +88,7 @@ export function RemoveDevice({ onRemoved }: { onRemoved: (told: boolean) => void
       }
     }}>
       <p>This deletes the offline documents and their key from this device. Your vault doesn’t change.</p>
+      {shared > 0 && <p>{count(shared, 'shared file that isn’t in the inbox yet is', 'shared files that aren’t in the inbox yet are')} deleted too.</p>}
     </ConfirmButton>
   )
 }

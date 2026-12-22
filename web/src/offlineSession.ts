@@ -10,6 +10,8 @@ import { channelName, installReader, lockOtherReaders, readerInstalled, type Sig
 import { DamagedError, LockedError, openCopy, readEncrypted, type Catalog, type Entry, type OpenCopy } from './offlineStore.ts'
 import { SyncError, synchronize, type Problem, type Progress } from './offlineSync.ts'
 import { secretFor } from './offlineTest.ts'
+import { shareKey, sharedAbout, sharedContent } from './shareKey.ts'
+import type { SealedFile } from './shared.ts'
 import { passkeySecret } from './webauthn.ts'
 
 const MINUTE = 60_000
@@ -85,6 +87,8 @@ export async function adopt(opened: OpenCopy) {
   hidden = false
   touch()
   update({ catalog: opened.catalog, problem: null })
+  // From now on this device can take shared files again, encrypted.
+  shareKey(opened).catch(() => undefined)
   void sync()
 }
 
@@ -238,6 +242,21 @@ export async function readFile(entry: Entry): Promise<Uint8Array> {
     if (e instanceof DamagedError && !own.closed) await setAside(own, entry)
     throw e
   }
+}
+
+/** What the encrypted shared files are called, with the unlocked copy; null for one that does not open. */
+export async function nameShared(files: SealedFile[]) {
+  const own = copy
+  if (!own) throw new LockedError()
+  const key = await shareKey(own)
+  return Promise.all(files.map((file) => sharedAbout(key, location.origin, file).catch(() => null)))
+}
+
+/** An encrypted shared file, decrypted in memory for its way into the inbox. */
+export async function readShared(file: SealedFile) {
+  const own = copy
+  if (!own) throw new LockedError()
+  return sharedContent(await shareKey(own), location.origin, file)
 }
 
 /** A damaged file leaves the catalog, so that the next sync fetches it again. */

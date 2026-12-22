@@ -17,6 +17,12 @@ const STORE = 'files'
 const MAX_WAITING = 50
 /** chiro's own limit for one file in the inbox. */
 const MAX_BYTES = 200 * 1024 * 1024
+/** Where TEST keeps this device's registration, and the key its shared files are encrypted for (src/shared.ts). */
+const INSTALLATION = 2
+const SHARE_KEY = 3
+/** What a shared file's key is derived for, and how much of the file is encrypted at a time (src/shareKey.ts). */
+const SEAL = 'chiro shared file v1'
+const PIECE = 4 * 1024 * 1024
 
 /** Whether this browser holds offline data: a device's registration or the sample. */
 async function prepared() {
@@ -118,7 +124,7 @@ async function online(request) {
 }
 
 function shareBlocked() {
-  return new Response('Nothing was saved. Sharing pauses during offline setup. Open chiro online and add files from the Inbox.', {
+  return new Response('Nothing was saved. Open chiro, unlock your offline documents once, and share the files again.', {
     status: 409, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
   })
 }
@@ -127,7 +133,9 @@ function shareBlocked() {
 async function receive(request) {
   let refused = 0
   try {
-    if (await prepared()) return shareBlocked()
+    const target = await shareTarget()
+    // Offline documents are here, and no key yet that a shared file could be encrypted for.
+    if (target.installed && !target.key) return shareBlocked()
     const form = await request.formData()
     const files = form.getAll('files').filter((f) => typeof f !== 'string')
     const db = await open()
@@ -140,9 +148,12 @@ async function receive(request) {
           continue
         }
         room--
-        records.push({ id: crypto.randomUUID(), name: file.name, type: file.type, size: file.size, added: Date.now(), file })
+        const record = { id: crypto.randomUUID(), added: Date.now() }
+        records.push(target.key
+          ? { ...record, sealed: await seal(target.key, record.id, file) }
+          : { ...record, name: file.name, type: file.type, size: file.size, file })
       }
-      if (!(await keep(db, records))) return shareBlocked()
+      if (!(await keep(db, records, target))) return shareBlocked()
     } finally {
       db.close()
     }
@@ -152,6 +163,55 @@ async function receive(request) {
     return Response.redirect(`${SHARE_PATH}?failed=1`, 303)
   }
   return Response.redirect(refused > 0 ? `${SHARE_PATH}?refused=${refused}` : SHARE_PATH, 303)
+}
+
+/** How this browser keeps a shared file: as it is, or encrypted once the device holds offline documents. */
+async function shareTarget() {
+  const db = await open()
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(TEST)
+      const installation = tx.objectStore(TEST).count(INSTALLATION)
+      const key = tx.objectStore(TEST).get(SHARE_KEY)
+      tx.oncomplete = () => resolve({ installed: installation.result > 0, key: installation.result > 0 ? key.result : undefined })
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error)
+    })
+  } finally {
+    db.close()
+  }
+}
+
+/**
+ * Encrypts a shared file, and its name, for the device's share key: a one-time key agrees with it on
+ * the file's own AES key. Only the unlocked offline copy opens it again (src/shareKey.ts).
+ */
+async function seal(key, id, file) {
+  const curve = { name: 'ECDH', namedCurve: 'P-256' }
+  const once = await crypto.subtle.generateKey(curve, false, ['deriveBits'])
+  const publicKey = await crypto.subtle.exportKey('raw', once.publicKey)
+  const theirs = await crypto.subtle.importKey('raw', key.publicKey, curve, false, [])
+  const base = await crypto.subtle.importKey(
+    'raw', await crypto.subtle.deriveBits({ name: 'ECDH', public: theirs }, once.privateKey, 256), 'HKDF', false, ['deriveKey'],
+  )
+  const utf8 = (text) => new TextEncoder().encode(text)
+  const aes = await crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: publicKey, info: utf8(SEAL) }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt'],
+  )
+  const encrypt = (part, index, plain) => {
+    // The key serves this file alone, so a counter is a nonce. The part marks the last piece: a cut file does not open.
+    const iv = new Uint8Array(12)
+    iv[0] = part
+    new DataView(iv.buffer).setUint32(8, index)
+    return crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: utf8(JSON.stringify([SEAL, self.location.origin, key.id, id])) }, aes, plain)
+  }
+  const about = await encrypt(0, 0, utf8(JSON.stringify({ name: file.name, type: file.type, size: file.size })))
+  const pieces = []
+  for (let at = 0; at < file.size; at += PIECE) {
+    const last = at + PIECE >= file.size
+    pieces.push(new Blob([await encrypt(last ? 2 : 1, at / PIECE, await file.slice(at, at + PIECE).arrayBuffer())]))
+  }
+  return { key: key.id, publicKey, about, content: new Blob(pieces) }
 }
 
 function open() {
@@ -174,16 +234,19 @@ function waiting(db) {
   })
 }
 
-function keep(db, records) {
+function keep(db, records, target) {
   return new Promise((resolve, reject) => {
-    // The test checks the queue under the same transaction scope. A concurrent
-    // share either lands first and prevents setup, or is refused without a write.
+    // Setup checks the queue under the same transaction scope. A concurrent share either
+    // lands first and prevents setup, or is refused without a write; so is one for a key that is gone.
     const tx = db.transaction([STORE, TEST], 'readwrite')
-    const count = tx.objectStore(TEST).count()
-    count.onsuccess = () => {
-      if (!count.result) for (const record of records) tx.objectStore(STORE).put(record)
+    const installation = tx.objectStore(TEST).count(INSTALLATION)
+    const key = tx.objectStore(TEST).get(SHARE_KEY)
+    let kept = false
+    key.onsuccess = () => {
+      kept = installation.result > 0 ? !!target.key && key.result?.id === target.key.id : !target.installed
+      if (kept) for (const record of records) tx.objectStore(STORE).put(record)
     }
-    tx.oncomplete = () => resolve(count.result === 0)
+    tx.oncomplete = () => resolve(kept)
     tx.onerror = () => reject(tx.error)
     tx.onabort = () => reject(tx.error)
   })

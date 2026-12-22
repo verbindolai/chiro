@@ -3,7 +3,7 @@ import { browserDisk } from './offlineDisk.ts'
 import { clearShell, lockOtherReaders } from './offlineShell.ts'
 import { createCopy, narrowed, openCopy, type OpenCopy } from './offlineStore.ts'
 import { secretFor } from './offlineTest.ts'
-import { installation } from './shared.ts'
+import { installation, removeInstallation } from './shared.ts'
 import { getPasskeyWithSecret, toB64url } from './webauthn.ts'
 
 export const devicesPath = '/api/device-mirrors'
@@ -60,7 +60,7 @@ export async function forgetInstallation(id: string) {
       // The key goes first: whatever an interruption leaves after it cannot be read.
       await browserDisk.drop()
       await browserDisk.clear()
-      await installation('remove')
+      await removeInstallation()
     })
     await clearShell()
     lockOtherReaders('forgotten')

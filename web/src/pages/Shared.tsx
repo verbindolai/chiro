@@ -1,14 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, api, message } from '../api.ts'
 import { bytes, count, relative } from '../format.ts'
-import { useLoad } from '../hooks.ts'
+import { useFlight, useLoad } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
+import { nameShared, readShared, unlockCopy, useOffline } from '../offlineSession.ts'
 import { navigate, useLocation } from '../router.ts'
-import { SHARE_PATH, forget, sharedFiles, uploadName, type SharedFile } from '../shared.ts'
+import { SHARE_PATH, forget, sharedFiles, uploadName, type SealedFile, type SharedFile } from '../shared.ts'
 import { ActionBar, ConfirmButton, Empty, ErrorBox, FolderName, Link, Loading, Notice, PageHeader } from '../ui.tsx'
+import { passkeyError } from '../webauthn.ts'
 
 /** `POST /api/inbox/upload`'s answer: the file in the inbox and chiro's suggestion for it. */
 type Captured = { id?: string | null; name: string; folder?: string | null; notes?: string[]; message: string }
+
+/** One waiting file: as it was shared, or encrypted, then with its name once the offline copy is unlocked. */
+type Waiting = { id: string; added: number; name: string; type: string; size?: number; content: SharedFile | SealedFile }
+
+async function waitingFiles(unlocked: boolean): Promise<{ files: Waiting[]; locked: boolean }> {
+  const all = await sharedFiles()
+  const sealed = all.filter((f) => 'sealed' in f)
+  const locked = sealed.length > 0 && !unlocked
+  const names = locked || !sealed.length ? [] : await nameShared(sealed)
+  const about = new Map(sealed.map((f, i) => [f.id, names[i]]))
+  return {
+    locked,
+    files: all.map((f) => ('sealed' in f
+      ? { id: f.id, added: f.added, name: '', type: '', ...about.get(f.id), content: f }
+      : { id: f.id, added: f.added, name: f.name, type: f.type, size: f.size, content: f })),
+  }
+}
 
 /** What became of one shared file: in the inbox, or why not, and whether it still waits here. */
 type Outcome = { key: string; name: string; captured?: Captured; error?: string; waits?: boolean }
@@ -26,17 +45,21 @@ const REFUSED = [400, 409, 413, 415, 422]
  */
 export default function Shared() {
   const { query } = useLocation()
-  const files = useLoad(() => sharedFiles(), [])
+  const unlocked = !!useOffline().catalog
+  const files = useLoad(() => waitingFiles(unlocked), [unlocked])
+  const [unlocking, run] = useFlight()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
-  const waiting = files.data ?? []
+  const waiting = files.data?.files ?? []
+  // Until the list was read again, names from before a lock are not shown either.
+  const locked = !!files.data?.locked || (!unlocked && waiting.some((f) => 'sealed' in f.content))
   const failed = query.get('failed') === '1'
   // The share reached the server before this browser's service worker was there: nothing was kept.
   const missed = query.get('missed') === '1'
   const refused = Number(query.get('refused') ?? 0) || 0
 
-  async function add(list: SharedFile[]) {
+  async function add(list: Waiting[]) {
     setError(null)
     navigate(SHARE_PATH, { replace: true })
     const done: Outcome[] = []
@@ -44,7 +67,7 @@ export default function Shared() {
       const name = uploadName(f.name, f.type)
       setBusy(`${i + 1}/${list.length}: ${name}`)
       try {
-        const captured = await api.post<Captured>(`/api/inbox/upload?name=${encodeURIComponent(name)}`, f.file)
+        const captured = await api.post<Captured>(`/api/inbox/upload?name=${encodeURIComponent(name)}`, 'sealed' in f.content ? await readShared(f.content) : f.content.file)
         done.push({ key: f.id, name, captured })
         await forget([f.id])
       } catch (e) {
@@ -58,6 +81,11 @@ export default function Shared() {
     setOutcomes((before) => [...done, ...before])
     setBusy(null)
     files.reload()
+  }
+
+  function unlock() {
+    setError(null)
+    void run(() => unlockCopy().catch((e: unknown) => setError(passkeyError(e))))
   }
 
   async function discard(ids: string[]) {
@@ -98,14 +126,14 @@ export default function Shared() {
       {waiting.length > 0 && (
         <section className="panel" aria-labelledby="shared-waiting">
           <h2 id="shared-waiting">Waiting in this browser ({waiting.length})</h2>
-          <ul className="shared-list">
+          {!locked && <ul className="shared-list">
             {waiting.map((f) => (
               <li key={f.id} className="shared-item">
-                <Thumb file={f} />
+                <Thumb type={f.type} file={'sealed' in f.content ? undefined : f.content.file} />
                 <span className="shared-text">
                   <span className="doc-title">{f.name || 'Shared file'}</span>
                   <span className="doc-meta">
-                    {bytes(f.size)} · shared {relative(new Date(f.added).toISOString())}
+                    {f.size !== undefined && `${bytes(f.size)} · `}shared {relative(new Date(f.added).toISOString())}
                   </span>
                 </span>
                 <button
@@ -120,7 +148,7 @@ export default function Shared() {
                 </button>
               </li>
             ))}
-          </ul>
+          </ul>}
           <ActionBar
             start={
               <ConfirmButton
@@ -134,9 +162,15 @@ export default function Shared() {
               </ConfirmButton>
             }
           >
-            <button type="button" className="primary" aria-busy={busy !== null} disabled={busy !== null} onClick={() => void add(waiting)}>
-              {busy ? `Adding ${busy}` : 'Add to the inbox'}
-            </button>
+            {locked && busy === null ? (
+              <button type="button" className="primary" disabled={unlocking} onClick={unlock}>
+                <Icon name="passkeys" size={16} /> {unlocking ? 'Unlocking…' : 'Unlock'}
+              </button>
+            ) : (
+              <button type="button" className="primary" aria-busy={busy !== null} disabled={busy !== null} onClick={() => void add(waiting)}>
+                {busy ? `Adding ${busy}` : 'Add to the inbox'}
+              </button>
+            )}
           </ActionBar>
         </section>
       )}
@@ -199,16 +233,16 @@ function Outcomes({ outcomes }: { outcomes: Outcome[] }) {
   )
 }
 
-/** A picture of a shared image, from this browser's copy; the file's kind for a PDF or a picture it cannot draw. */
-function Thumb({ file }: { file: SharedFile }) {
-  const image = file.type.startsWith('image/')
+/** A picture of a shared image, from this browser's copy; the file's kind for a PDF, an encrypted file or a picture it cannot draw. */
+function Thumb({ type, file }: { type: string; file?: Blob }) {
+  const image = type.startsWith('image/')
   const [broken, setBroken] = useState(false)
   const img = useRef<HTMLImageElement>(null)
   // The picture's address lives as long as the picture: made here, given up when it goes.
   useEffect(() => {
     const element = img.current
-    if (!element) return
-    const url = URL.createObjectURL(file.file)
+    if (!element || !file) return
+    const url = URL.createObjectURL(file)
     element.src = url
     return () => {
       element.removeAttribute('src')
@@ -217,10 +251,10 @@ function Thumb({ file }: { file: SharedFile }) {
   }, [file])
   return (
     <span className="thumb shared-thumb" aria-hidden="true">
-      {image && !broken ? (
+      {image && file && !broken ? (
         <img ref={img} alt="" onError={() => setBroken(true)} />
       ) : (
-        <Icon name={image ? 'image' : file.type === 'application/pdf' ? 'file' : 'fileText'} size={22} />
+        <Icon name={image ? 'image' : type === 'application/pdf' ? 'file' : 'fileText'} size={22} />
       )}
     </span>
   )

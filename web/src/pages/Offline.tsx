@@ -10,9 +10,9 @@ import { AVAILABILITY, foldersOf, searchDocuments } from '../offlineSearch.ts'
 import { lockCopy, readFile, sync, unlockCopy, useOffline, type OfflineState } from '../offlineSession.ts'
 import { availability, type Catalog, type Entry } from '../offlineStore.ts'
 import type { Sample } from '../offlineTest.ts'
-import { CopyStatus, Removed, RemoveDevice, StorageNote, SyncProblem } from '../offlineview.tsx'
+import { CopyStatus, LockedSync, Removed, RemoveDevice, StorageNote, SyncProblem } from '../offlineview.tsx'
 import { Plain } from '../plain.tsx'
-import { testRecord } from '../shared.ts'
+import { SHARE_PATH, countShared, testRecord } from '../shared.ts'
 import { AreaTab, Empty, ErrorBox, Loading, Notice, TierBadge } from '../ui.tsx'
 import { passkeyError } from '../webauthn.ts'
 
@@ -21,6 +21,13 @@ export default function Offline() {
   const state = useOffline()
   if (state.catalog) return <Library state={state} catalog={state.catalog} />
   return <Locked state={state} />
+}
+
+/** Shared files need the server to reach the inbox; without one, this says that they are here. */
+function SharedWaiting() {
+  const shared = useLoad(() => countShared(), []).data ?? 0
+  if (!shared) return null
+  return <Notice><span>{count(shared, 'shared file waits', 'shared files wait')} in this browser. <a href={SHARE_PATH}>Add {shared === 1 ? 'it' : 'them'} to the inbox</a> when you have a connection.</span></Notice>
 }
 
 function Locked({ state }: { state: OfflineState }) {
@@ -44,12 +51,13 @@ function Locked({ state }: { state: OfflineState }) {
       {removed !== undefined && <Removed told={removed} />}
       {error && <ErrorBox error={error} />}
       <SyncProblem problem={state.problem} />
+      <SharedWaiting />
       {local.error ? <ErrorBox error={local.error} onRetry={local.reload} /> : !data ? <Loading what="Checking this device" /> : <>
         {data.head ? <>
           <p><button type="button" className="primary" disabled={busy} onClick={unlock}>
             <Icon name="passkeys" size={16} /> {busy ? 'Unlocking…' : 'Unlock'}
           </button></p>
-          {state.syncing && <p className="muted">chiro is still syncing in the background.</p>}
+          {state.syncing && <LockedSync state={state} />}
         </> : data.device ? <p>No documents are stored on this device yet. When you are online, download them under <a href="/offline-access">Offline access</a>.</p>
           : !data.sample && removed === undefined && <p>Nothing is stored on this device. When you are online, you can set up <a href="/offline-access">Offline access</a>.</p>}
         {data.sample && <details open={!data.head}>
@@ -116,6 +124,7 @@ function Library({ state, catalog }: { state: OfflineState; catalog: Catalog }) 
       <div hidden={open !== null}>
         <h1>Offline documents</h1>
         <CopyStatus state={state} />
+        <SharedWaiting />
         <div className="vault-search" role="search">
           <Icon name="search" />
           <input type="search" autoComplete="off" placeholder="Search titles, senders, folders, tags and notes" aria-label="Search offline documents"
