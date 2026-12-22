@@ -37,9 +37,6 @@ export default function Mirrors() {
     <>
       <PageHeader
         title="Mirrors"
-        description={data?.offlinePreview
-          ? 'Copies of your documents on other devices.'
-          : 'Folders with a part of your documents, which you sync to your devices with Syncthing or rclone.'}
         docs={GUIDE.mirrors}
       >
         {data && !adding && (
@@ -162,7 +159,7 @@ function MirrorSection({
             <strong>
               {count(m.pause.count, 'file')} would be removed from this mirror at once, so chiro stopped.
             </strong>{' '}
-            If you expected this, remove them. If not, check first whether a disk is missing or the limit is wrong.
+            Check that no disk is missing and the limit is right before you remove them.
             {m.pause.sample.length > 0 && (
               <ul className="mirror-sample">
                 {m.pause.sample.map((p) => (
@@ -180,7 +177,7 @@ function MirrorSection({
               disabled={working}
               onConfirm={onResume}
             >
-              <p>They are also removed from its devices at the next sync. The vault keeps them.</p>
+              <p>They are also removed from its devices. The vault keeps them.</p>
             </ConfirmButton>
           </ActionBar>
         </>
@@ -193,7 +190,6 @@ function MirrorSection({
           </Notice>
           <ActionBar>
             <ConfirmButton label="Fill it again" title={`Fill ${m.name} again?`} confirm="Fill it" className="primary" disabled={working} onConfirm={onResume}>
-              <p>chiro copies the documents into the folder again.</p>
             </ConfirmButton>
           </ActionBar>
         </>
@@ -234,12 +230,11 @@ function MirrorSection({
               disabled={working}
               onConfirm={() => onAnswer(true)}
             >
-              <p>You can then apply or reject each change under Plans.</p>
             </ConfirmButton>
           </ActionBar>
         </>
       )}
-      {working && <p className="muted" role="status">Working on it. This can take a few seconds.</p>}
+      {working && <p className="muted" role="status">Working on it…</p>}
       {m.error && <Notice kind="error">{m.error}</Notice>}
       <div className="surface facts-panel">
         <dl className="facts">
@@ -248,7 +243,7 @@ function MirrorSection({
             up to <TierBadge tier={m.tierLimit} />
           </dd>
           <dt>Protection</dt>
-          <dd>None. Anyone who can open the folder can read the original files, and so can an AI agent.</dd>
+          <dd>None. Anyone who can open the folder can read the files, and so can an AI agent.</dd>
           <dt>Areas</dt>
           <dd>{m.areas ? m.areas.join(', ') : 'all'}</dd>
           <dt>Holds</dt>
@@ -319,10 +314,7 @@ function MirrorSection({
             <>
               <dt>Conflict copies</dt>
               <dd>
-                {count(m.conflicts, 'conflict copy', 'conflict copies')} from the sync tool, because two devices changed the same file.{' '}
-                {m.writeBack
-                  ? 'You can review each one under Plans.'
-                  : 'chiro ignores them, because write-back is off.'}
+                {count(m.conflicts, 'conflict copy', 'conflict copies')} {m.writeBack ? 'to review under Plans.' : 'ignored, because write-back is off.'}
               </dd>
             </>
           )}
@@ -347,8 +339,7 @@ function WriteBack({ m }: { m: MirrorInfo }) {
     <>
       <dt>Write-back</dt>
       <dd>
-        Changes on a device become plans that you review.
-        {planned.length > 0 ? (
+        On. {planned.length > 0 ? (
           <>
             {' '}
             <Link to="/plans">
@@ -480,7 +471,7 @@ function MirrorEditor({
             spellCheck={false}
             onChange={(e) => setName(e.target.value.toLowerCase())}
           />
-          <p className="setting-help">Also the name of the folder. Use small letters, digits and dashes. You can’t use a name again later.</p>
+          <p className="setting-help">Small letters, digits and dashes. You can’t use a name again later.</p>
         </div>
       )}
       <div className="setting-field">
@@ -492,7 +483,6 @@ function MirrorEditor({
             </option>
           ))}
         </select>
-        <p className="setting-help">The mirror gets all documents up to this tier. Choose it for the device you trust least.</p>
       </div>
       <fieldset className="settings-group">
         <legend>Areas</legend>
@@ -526,11 +516,8 @@ function MirrorEditor({
       </label>
       <label className="check">
         <input type="checkbox" checked={writeBack} onChange={(e) => setWriteBack(e.target.checked)} /> Write-back:
-        changes on a device become plans
+        changes on a device become plans <DocsLink to={GUIDE.writeBack} />
       </label>
-      <p className="muted small-print">
-        Your sync tool has to send changes back to the server. <DocsLink to={GUIDE.writeBack} />
-      </p>
       <div className="setting-field">
         <label htmlFor={`mirror-tool-${initial?.name ?? 'new'}`}>Carried by</label>
         <input
@@ -539,12 +526,11 @@ function MirrorEditor({
           placeholder="Syncthing"
           onChange={(e) => setTool(e.target.value)}
         />
-        <p className="setting-help">Only a note for you. You set up the sync tool yourself.</p>
+        <p className="setting-help">Only a note for you.</p>
       </div>
       {active && tier && (
         <Notice kind="warn">
-          The folder contains the original files from {included.join(', ') || tier}, not encrypted and not redacted. Anyone who can
-                    open it can read them without your approval, and so can an AI agent.
+          The folder contains the original files from {included.join(', ') || tier}, not encrypted and not redacted. Anyone who can open it can read them, and so can an AI agent.
         </Notice>
       )}
       {error && <ErrorBox error={error} />}
@@ -553,7 +539,7 @@ function MirrorEditor({
         start={
           initial && (
             <ConfirmButton label="Retire" title={`Retire ${initial.name}?`} confirm="Retire it" onConfirm={() => retire()}>
-              <p>chiro stops updating this mirror. Files that are already in the folder or on a device are not deleted.</p>
+              <p>Files that are already in the folder or on a device are not deleted.</p>
             </ConfirmButton>
           )
         }
@@ -563,7 +549,6 @@ function MirrorEditor({
         </button>
         {more ? (
           <ConfirmButton label="Save anyway" title="Let the mirror carry more?" confirm="Save anyway" className="primary" onConfirm={() => save(true)}>
-            <p>Its devices get more documents than before.</p>
           </ConfirmButton>
         ) : (
           <button
@@ -623,7 +608,6 @@ function TextEditor({ view, onSaved }: { view: MirrorsView; onSaved: () => void 
             </button>
             {more ? (
               <ConfirmButton label="Save anyway" title="Let a mirror carry more?" confirm="Save anyway" className="primary" onConfirm={() => save(true)}>
-                <p>Its devices get more documents than before.</p>
               </ConfirmButton>
             ) : (
               <button type="button" className="primary" disabled={busy || text === (view.text ?? '')} onClick={() => void save(false)}>

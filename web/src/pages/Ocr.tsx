@@ -50,7 +50,7 @@ export default function Ocr() {
     <>
       <PageHeader
         title="OCR"
-        description="You can’t search the text of these scans yet. OCR reads it and creates a plan that you apply."
+        description="You can’t search the text of these scans yet."
       >
         {data && data.available && data.candidates.length > 0 && (
           <button className="primary" disabled={!!running} onClick={() => void start([])}>
@@ -64,7 +64,7 @@ export default function Ocr() {
       {current && <JobView job={current} />}
       {unchecked > 0 && (
         <p className="muted" role="status">
-          Checking {unchecked} more file{unchecked === 1 ? '' : 's'} for a text layer; the lists grow as chiro reads them.
+          Checking {unchecked} more file{unchecked === 1 ? '' : 's'} for a text layer…
         </p>
       )}
       {data && !data.available && <Notice kind="warn">OCR: {data.tools}</Notice>}
@@ -75,7 +75,6 @@ export default function Ocr() {
             <strong>
               {count(data.candidates.length, 'document')} · {count(pages, 'page')}
             </strong>
-            , longest first; a few seconds a page.
           </p>
           <table className="list phone-cards">
             <tbody>

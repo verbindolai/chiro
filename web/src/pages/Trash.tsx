@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { GUIDE } from '../docs.ts'
 import { api, message } from '../api.ts'
 import { byWhom, formatDate, relative } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
@@ -38,7 +39,7 @@ export default function Trash() {
     <>
       <PageHeader
         title="Trash"
-        description="chiro deletes these documents for good when their time is up, except those on hold."
+        docs={GUIDE.trash}
       >
         {due > 0 && (
           <ConfirmButton
@@ -47,7 +48,7 @@ export default function Trash() {
             confirm={`Delete ${due} for good`}
             onConfirm={() => run(() => api.post<Done>('/api/trash/purge-due'))}
           >
-            <p>Their time in the trash is up. This can’t be undone.</p>
+            <p>This can’t be undone.</p>
           </ConfirmButton>
         )}
         {((trash.data?.length ?? 0) > 0 || (folders.data?.length ?? 0) > 0) && (
@@ -56,7 +57,7 @@ export default function Trash() {
             confirm="Delete all for good"
             onConfirm={() => run(() => api.post<Done>('/api/trash/empty', { confirm: true }))}
           >
-            <p>This deletes every document in the trash, except those on hold. It can’t be undone.</p>
+            <p>This can’t be undone. Documents on hold stay.</p>
           </ConfirmButton>
         )}
       </PageHeader>
@@ -119,7 +120,7 @@ export default function Trash() {
                           className="ghost"
                           onConfirm={() => run(() => api.post<Done>(`/api/trash/${t.doc.id}/purge`, { confirm: true }))}
                         >
-                          <p>The document and its notes are deleted from the vault. This can’t be undone.</p>
+                          <p>This can’t be undone.</p>
                         </ConfirmButton>
                       )}
                     </>
@@ -134,9 +135,6 @@ export default function Trash() {
       {folders.data && folders.data.length > 0 && (
         <>
           <h2 className="section-title">Deleted folders</h2>
-          <p className="muted">
-            If you restore a folder or one of its documents, the folder comes back with its settings.
-          </p>
           <table className="list phone-cards">
             <thead>
               <tr>
@@ -186,11 +184,6 @@ export default function Trash() {
             </tbody>
           </table>
         </>
-      )}
-      {trash.data?.some((t) => t.doc.tier) && (
-        <p className="muted">
-          AI clients can’t see anything in the trash.
-        </p>
       )}
     </>
   )

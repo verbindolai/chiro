@@ -58,7 +58,6 @@ export default function Backups() {
     <>
       <PageHeader
         title="Backups"
-        description="Every target gets a copy of the whole vault."
         docs={GUIDE.backups}
       >
         {data && data.targets.length > 0 && (
@@ -75,7 +74,7 @@ export default function Backups() {
           <Icon name="alert" size={24} className="warn" />
           <h2 id="backup-empty-title">No backups yet</h2>
           <p className="muted">
-            Your documents are only on this server. Set up a daily backup to another disk or to the cloud.
+            Your documents are only on this server.
           </p>
           <button type="button" className="primary" onClick={() => open(newDraft())}>
             Set up backups
@@ -324,7 +323,7 @@ function TargetCard({ t, data, apply, onChange }: { t: BackupTargetView; data: B
           onClose={() => setDialog(null)}
         >
           <p>
-            No backups go there until you turn it on again. The existing ones stay.
+            The existing backups stay.
             {t.running ? ' The backup running now stops.' : ''}
           </p>
         </ConfirmDialog>
@@ -350,7 +349,7 @@ function TargetCard({ t, data, apply, onChange }: { t: BackupTargetView; data: B
           onClose={() => setDialog(null)}
         >
           <p>
-            No more backups go there. The existing ones stay, and you can use them again if you add the target again.
+            The existing backups stay.
             {t.running ? ' The backup running now stops.' : ''}
           </p>
         </ConfirmDialog>
@@ -362,9 +361,6 @@ function TargetCard({ t, data, apply, onChange }: { t: BackupTargetView; data: B
           onConfirm={() => send('post', `${base}/init`)}
           onClose={() => setDialog(null)}
         >
-          <p>
-            chiro creates an empty repository at <code>{t.target}</code> and starts a backup.
-          </p>
           <p>
             {t.kind === 'folder'
               ? 'Only do this if the disk is mounted. Otherwise the backup ends up on the wrong disk.'
@@ -503,7 +499,7 @@ function Shared({ data, apply, reload }: { data: BackupView; apply: Apply; reloa
               </summary>
               <ul>
                 <li>
-                  <code>.chiro/</code> <span className="muted">chiro’s cache, which it can rebuild</span>
+                  <code>.chiro/</code> <span className="muted">chiro’s cache</span>
                 </li>
                 {ex?.folders.map((f) => (
                   <li key={f}>
@@ -516,10 +512,6 @@ function Shared({ data, apply, reload }: { data: BackupView; apply: Apply; reloa
                   </li>
                 ))}
               </ul>
-              <p className="muted small">
-                To leave out more, add <code>backup: exclude</code> to a folder note, or add patterns to{' '}
-                <code>00-09 System/01 Chiro/backup.ignore</code>.
-              </p>
             </details>
           </dd>
         </dl>
@@ -530,7 +522,7 @@ function Shared({ data, apply, reload }: { data: BackupView; apply: Apply; reloa
             secret={password.secret ?? { name: password.name }}
             store={data.store}
             label="Backup password"
-            help="Encrypts your backups. Keep a copy outside this server, because you can’t restore a backup without it."
+            help="Keep a copy outside this server. You can’t restore a backup without it."
             note="Keep a copy outside this server. You can’t restore a backup without it."
             warning={sentence(PASSWORD_WARNING)}
             onChanged={(text) => {
@@ -605,7 +597,6 @@ function ScheduleForm({ data, apply, onDone }: { data: BackupView; apply: Apply;
             <option value="all">Every snapshot</option>
             <option value="custom">Other counts</option>
           </select>
-          <p className="setting-help">Deleted documents stay in the backups for this long.</p>
         </div>
         {keep === 'custom' && (
           <div className="setting-field">
@@ -652,7 +643,7 @@ function ScheduleForm({ data, apply, onDone }: { data: BackupView; apply: Apply;
             value={s.checkDays}
             onChange={(e) => setS({ ...s, checkDays: toCount(e.target.value) })}
           />
-          <p className="setting-help">days. It looks for damaged data. 0 turns it off.</p>
+          <p className="setting-help">days. 0 turns it off.</p>
         </div>
       </div>
       {said && <ErrorBox error={said} />}

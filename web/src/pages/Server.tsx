@@ -4,7 +4,7 @@ import { useLoad } from '../hooks.ts'
 import { KeyField, KeySource, StoreNotice } from '../keys.tsx'
 import { ServiceList } from '../services.tsx'
 import type { ServerView } from '../types.ts'
-import { ErrorBox, Link, Loading, Notice, PageHeader } from '../ui.tsx'
+import { ErrorBox, Loading, Notice, PageHeader } from '../ui.tsx'
 
 /**
  * How this instance is configured, in one place: the services and where each setting comes
@@ -77,16 +77,12 @@ export default function Server() {
       </section>
       <section className="panel" aria-labelledby="server-keys">
         <h2 id="server-keys">Keys and passwords</h2>
-        <p className="muted">
-          You add them where you need them: under <Link to="/ai">AI providers</Link>, under <Link to="/backups">Backups</Link> and in
-          the <Link to="/setup?step=phone">phone step</Link> of the setup. A value from the environment takes precedence.
-        </p>
         <dl className="facts">
           <dt>Master key</dt>
           <dd>
             <KeySource secret={k.masterKey} />
             {k.masterKey.source && !k.masterKey.problem && (
-              <span className="muted">. Keep a copy outside the server. Without it, chiro can’t read what you saved here.</span>
+              <span className="muted">. Keep a copy outside the server.</span>
             )}
           </dd>
           {k.store.file && (

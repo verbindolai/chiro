@@ -44,7 +44,6 @@ export default function Requests() {
     <>
       <PageHeader
         title="Approvals"
-        description="AI clients need your approval for these requests. You see exactly what they would get."
         docs={GUIDE.approvals}
       />
       {notice && <Notice kind="ok">{notice}</Notice>}

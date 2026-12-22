@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { GUIDE } from '../docs.ts'
 import { api, message } from '../api.ts'
 import { formatDate, relative } from '../format.ts'
 import { DeviceLink } from '../devicelink.tsx'
@@ -83,10 +84,9 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
       header={
         <PageHeader
           title="Passkeys"
-          description="You sign in with a passkey. You stay signed in for up to 14 days, or 3 days if you don’t use chiro."
+          docs={GUIDE.passkeys}
         >
           <ConfirmButton label="Sign out" title="Sign this browser out?" confirm="Sign out" danger={false} onConfirm={() => signOut()}>
-            <p>You sign in again with your passkey.</p>
             {offline.data && <p>The sample ticket for offline access stays on this device. <a href="/offline">Open or remove it</a></p>}
           </ConfirmButton>
         </PageHeader>
@@ -121,7 +121,7 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
                         className="ghost"
                         onConfirm={() => remove(p)}
                       >
-                        <p>You can’t sign in with it anymore, and browsers that used it are signed out.</p>
+                        <p>Browsers that used it are signed out.</p>
                       </ConfirmButton>
                     )}
                   </td>
@@ -130,9 +130,6 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
             </tbody>
           </table>
         )}
-        <p className="muted">
-          To add a passkey, you confirm it with one you already have.
-        </p>
         <form
           className="inline-form"
           onSubmit={(e) => {
@@ -147,13 +144,9 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
         </form>
         <h3>Another device</h3>
         <p className="muted">
-          If your passkey is synced to the device, for example with iCloud Keychain or Google Password Manager, you can just sign in
-          there. If not, create a link here and open it on the device.
+          If your passkey isn’t synced to the device, create a link here and open it there.
         </p>
         <DeviceLink label="Create a link" />
-        <p className="muted">
-          Lost all your passkeys? Run <code>chiro passkeys enroll /vault</code> on the server to create a new one.
-        </p>
       </section>
       <section className="panel">
         <h2>Signed-in sessions</h2>
@@ -179,7 +172,6 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
                         className="ghost"
                         onConfirm={() => end(s)}
                       >
-                        <p>To use it again, you have to sign in with a passkey.</p>
                       </ConfirmButton>
                     )}
                   </td>

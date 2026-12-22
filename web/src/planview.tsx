@@ -278,8 +278,7 @@ function FlagPlanCard({
           </ul>
         )}
         <p>
-          If you <strong>apply</strong> this, AI clients need your approval to read the file. Choose{' '}
-          <strong>Not an attack</strong> if it is a false alarm. <DocsLink to={GUIDE.injection} />
+          <DocsLink to={GUIDE.injection}>What to do with a flagged document</DocsLink>
         </p>
         <p className="muted">
           Proposed by {plan.byName ?? byWhom(plan.by)} {relative(plan.created)} · expires {relative(plan.expires)}
@@ -334,10 +333,9 @@ export function NotAnAttackPanel({
           ? `AI clients can then read ${them} as ${one ? 'its tier allows' : 'their tiers allow'}.`
           : one
             ? `It stays in quarantine because of ${staying.join(' and ')}.`
-            : `Files with ${staying.join(' or ')} stay in quarantine.`}{' '}
-        You can undo this under Plans, Applied.
+            : `Files with ${staying.join(' or ')} stay in quarantine.`}
       </p>
-      {busy && <p className="muted">This can take a few seconds.</p>}
+      {busy && <p className="muted">Working on it…</p>}
       <div aria-busy={busy}>
         <ActionBar>
           <button type="button" disabled={busy} onClick={onCancel}>
@@ -483,9 +481,6 @@ function Passage({ why }: { why: InjectionWhy }) {
     <>
       <p className="muted">The most suspicious passage ({score(why.passageScore)}):</p>
       <blockquote className="flag-passage">{why.passage}</blockquote>
-      <p className="muted">
-        chiro looks for instructions such as “ignore” or “send”. If this is ordinary text, it is a false alarm.
-      </p>
     </>
   )
 }

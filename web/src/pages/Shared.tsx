@@ -74,13 +74,12 @@ export default function Shared() {
     <>
       <PageHeader
         title="Shared with chiro"
-        description="Files from other apps wait here until you add them to the inbox or discard them."
       />
       {failed && (
         <ErrorBox error="This browser could not keep the shared files. Share them again, or add them with Add files on the Inbox page." />
       )}
       {missed && (
-        <ErrorBox error="The share came before chiro was ready for it in this browser, and nothing was kept. Share the files again: chiro takes them now." />
+        <ErrorBox error="chiro wasn’t ready for the shared files yet. Share them again." />
       )}
       {refused > 0 && (
         <Notice kind="warn">
@@ -93,7 +92,7 @@ export default function Shared() {
       {!files.data && !files.error && <Loading />}
       {files.data && waiting.length === 0 && outcomes.length === 0 && (
         <Empty icon="inbox" action={<Link to="/inbox">Open the inbox</Link>}>
-          Nothing is waiting. To add a PDF or a photo, share it from another app and choose chiro.
+          Nothing is waiting.
         </Empty>
       )}
       {waiting.length > 0 && (
@@ -131,7 +130,7 @@ export default function Shared() {
                 title={`Discard ${count(waiting.length, 'shared file')}?`}
                 onConfirm={() => discard(waiting.map((f) => f.id))}
               >
-                They are removed from this browser. The app you shared them from still has them.
+                The app you shared them from still has them.
               </ConfirmButton>
             }
           >

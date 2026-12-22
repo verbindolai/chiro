@@ -196,7 +196,7 @@ export default function Document({ id }: { id: string }) {
           </span>
         )}
         {d.doc.encrypted && (
-          <span className="flag" title="An age file on the server, which cannot open it: your passkey or recovery key does, in this browser.">
+          <span className="flag" title="Only your passkey or recovery key opens it.">
             encrypted
           </span>
         )}
@@ -338,7 +338,7 @@ function TextView({ id }: { id: string }) {
         </p>
       ) : null}
       {t.text.trim() ? <pre className="extracted">{t.text}</pre> : <p className="muted">No text: a scan without OCR, or an image.</p>}
-      {t.truncated && !t.nextPages && <p className="muted">The text goes on; chiro shows about 40 000 characters at a time.</p>}
+      {t.truncated && !t.nextPages && <p className="muted">The text is cut off here.</p>}
     </div>
   )
 }
@@ -376,7 +376,7 @@ function PreviewBody({ p }: { p: PreviewAnswer }) {
         )}
         .
       </p>
-      <Notice kind={kind}>{p.note}</Notice>
+      {p.note && <Notice kind={kind}>{p.note}</Notice>}
       {p.state === 'ready' || p.title ? (
         <dl className="facts">
           <dt>Title</dt>
@@ -397,7 +397,7 @@ function PreviewBody({ p }: { p: PreviewAnswer }) {
         <>
           {p.pages && <p className="muted">Pages {p.pages}</p>}
           <pre className="extracted redacted-text">{highlight(p.text)}</pre>
-          {p.truncated && <p className="muted">A client gets the rest in further calls.</p>}
+          {p.truncated && <p className="muted">The text is cut off here.</p>}
         </>
       )}
     </>
@@ -678,7 +678,7 @@ function EditForm({
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <p className="muted wide">
-          The tier can only be stricter than the folder’s tier. Nothing changes until you apply the plan.
+          The tier can only be stricter than the folder’s tier.
         </p>
       </div>
       {/* Outside the grid: a grid item sticks only inside its own row. */}

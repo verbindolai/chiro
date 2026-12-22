@@ -1026,22 +1026,6 @@ kbd {
   text-align: right;
 }
 
-.services-why {
-  font-size: var(--fs-small);
-  color: var(--muted);
-  margin: 0 0 0.5rem;
-}
-
-.services-why summary {
-  cursor: pointer;
-  color: var(--accent);
-}
-
-.services-why ul {
-  margin: 0.4rem 0 0;
-  padding-left: 1rem;
-}
-
 .small {
   font-size: var(--fs-small);
 }
@@ -3788,11 +3772,6 @@ table.compact th {
   margin-bottom: 0.15rem;
 }
 
-.folder-settings-lead {
-  margin: 0 0 0.85rem;
-  font-size: var(--fs-small);
-}
-
 .settings-group {
   border: 0;
   margin: 0;
@@ -3918,26 +3897,6 @@ table.compact th {
 
 .setting-toggle input[type='checkbox']:checked::after {
   transform: translateX(1rem);
-}
-
-.setting-why {
-  font-size: var(--fs-small);
-  color: var(--muted);
-  margin-top: 0.6rem;
-}
-
-.setting-why summary {
-  color: var(--accent);
-  cursor: pointer;
-}
-
-.setting-why p {
-  margin: 0.4rem 0 0.2rem;
-}
-
-.setting-why ul {
-  margin: 0;
-  padding-left: 1rem;
 }
 
 @media (max-width: 640px) {

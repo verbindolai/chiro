@@ -1,9 +1,10 @@
+import { GUIDE } from '../docs.ts'
 import { api } from '../api.ts'
 import type { Coverage, DocSummary, Overview as OverviewData, SetupState, VaultFacts } from '../types.ts'
 import { bytes, count, formatDate, relative } from '../format.ts'
 import { useLoad } from '../hooks.ts'
 import { Icon, type IconName } from '../icons.tsx'
-import { DocListHead, DocRow, Empty, ErrorBox, Link, Loading, PageHeader, TierBadge } from '../ui.tsx'
+import { DocListHead, DocRow, DocsLink, Empty, ErrorBox, Link, Loading, PageHeader, TierBadge } from '../ui.tsx'
 import { SETUP_STEPS } from '../setup.ts'
 
 export default function Overview() {
@@ -13,7 +14,7 @@ export default function Overview() {
 
   return (
     <>
-      <PageHeader title="Overview" description="What needs your attention, and the state of your vault." />
+      <PageHeader title="Overview" />
       {overview.error && <ErrorBox error={overview.error} onRetry={overview.reload} />}
       {!data && !overview.error && <Loading />}
       {data && (
@@ -97,7 +98,7 @@ export default function Overview() {
                 >
                   {data.inbox > 0
                     ? `Nothing filed yet; ${data.inbox === 1 ? 'one document waits' : `${data.inbox} documents wait`} in the inbox.`
-                    : 'Nothing filed yet. Add documents in the inbox or import a folder.'}
+                    : 'Nothing filed yet.'}
                 </Empty>
               )}
               {recent.data && recent.data.length > 0 && (
@@ -260,16 +261,9 @@ function Services({ data }: { data: OverviewData }) {
         })}
       </dl>
       {lacking.length > 0 && (
-        <details className="services-why">
-          <summary>What that means</summary>
-          <ul>
-            {lacking.map((s) => (
-              <li key={s.label}>
-                <b>{s.label}:</b> {s.lacking}
-              </li>
-            ))}
-          </ul>
-        </details>
+        <p className="muted small">
+          <DocsLink to={GUIDE.background}>What these do</DocsLink>
+        </p>
       )}
     </>
   )

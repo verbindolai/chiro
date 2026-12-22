@@ -157,7 +157,7 @@ class AiApiTest {
             val warnings = warned["warnings"]!!.jsonArray.map { it.jsonPrimitive.content }
             assertEquals(2, warnings.size, warnings.toString())
             assertTrue(warnings[0].contains("does not look like your own network"))
-            assertTrue(warnings[1].contains("plain http"))
+            assertTrue(warnings[1].contains("uses http"))
 
             // The key's value is nowhere: not in an answer, not in the settings file.
             assertFalse("sk-never" in owner.get("/api/ai").bodyAsText())

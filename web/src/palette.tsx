@@ -516,7 +516,6 @@ function Preview({ item }: { item: Item }) {
               </dd>
             </div>
           </dl>
-          <p className="palette-hint palette-ask-note">This opens a new chat with your question.</p>
         </>
       )
     }

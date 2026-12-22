@@ -557,8 +557,7 @@ internal fun notAnAttack(
     val n = (docs + planned).distinct().size
     return Done(
         message =
-            "Not an attack: ${if (n == 1) "the document is" else "$n documents are"} cleared, and no check flags " +
-                "${if (n == 1) "it" else "them"} again while the file stays the same. Undo it under Plans, applied.",
+            "Not an attack: ${if (n == 1) "the document is" else "$n documents are"} cleared.",
     )
 }
 

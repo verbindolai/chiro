@@ -155,7 +155,7 @@ export function seenAs(one: AttachedView, chat: string): SeenAs | null {
     case 'hidden':
       return {
         words: `not visible to ${chat}`,
-        why: `It lies above what ${chat} sees. The model is told only that something is attached that it may not see.`,
+        why: `It lies above what ${chat} sees.`,
         bad: true,
       }
     case 'redacted':

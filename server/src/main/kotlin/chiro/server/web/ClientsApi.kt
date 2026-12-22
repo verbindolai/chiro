@@ -290,7 +290,7 @@ internal fun Route.trashAndClientRoutes(context: OwnerContext) {
     post("/clients/{id}/revoke") {
         val admin = admin(context)
         val client = admin.revoke(clientId(call.parameters["id"]))
-        call.respond(Done(message = "Revoked ${client.name}: its token stops working with the next request."))
+        call.respond(Done(message = "Revoked ${client.name}."))
     }
     post("/clients/{id}/limit/preview") {
         val r = call.receive<LimitRequest>()

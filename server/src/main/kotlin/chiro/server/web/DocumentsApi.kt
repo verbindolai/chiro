@@ -620,7 +620,7 @@ private fun preview(
             "-",
             "deny",
             state = "not filed",
-            note = "Documents in the inbox, the trash and the System area are invisible to every client.",
+            note = "AI clients can’t see this document.",
         )
     }
     val resolution = context.resolver(snapshot).resolve(document)
@@ -636,10 +636,10 @@ private fun preview(
             releaseWire,
             flags,
             "never",
-            note = "AI clients never get a ${resolution.effective} document, not even in search.",
+            note = "AI clients can’t see this document.",
         )
     }
-    val waitNote = if (waits) " A client gets it only after you approve its request." else ""
+    val waitNote = if (waits) "A client gets it only after you approve its request." else ""
     if (!redacts) {
         val part = DocumentText(context.vault.vault).read(document, pages)
         return PreviewAnswer(
@@ -655,7 +655,7 @@ private fun preview(
             part.text,
             part.pages,
             part.truncated,
-            "A $wire client within its limit gets the full text.$waitNote",
+            waitNote,
         )
     }
     val redaction =
@@ -665,9 +665,7 @@ private fun preview(
             releaseWire,
             flags,
             "no detector",
-            note =
-                "Personal-data detection is off (CHIRO_PII_URL), so chiro releases no redacted text: cloud clients " +
-                    "do not see this document.",
+            note = "Personal-data detection is off, so cloud clients can’t see this document.",
         )
     val placeholders = Placeholders()
     return try {
@@ -686,8 +684,10 @@ private fun preview(
             part.text,
             part.pages,
             part.truncated,
-            "A $wire client gets this redacted text, never the file.$waitNote" +
-                if (fields == null) " Title, correspondent and file name wait for the PII analysis." else "",
+            listOfNotNull(
+                waitNote.ifEmpty { null },
+                "Title, correspondent and file name are not analysed yet.".takeIf { fields == null },
+            ).joinToString(" "),
         )
     } catch (_: NotAnalysed) {
         PreviewAnswer(
@@ -696,9 +696,7 @@ private fun preview(
             releaseWire,
             flags,
             "not analysed",
-            note =
-                "The PII detector has not analysed this text yet; until it has, no client gets it. Try again in a " +
-                    "few minutes.",
+            note = "This text is not analysed yet, so no client gets it. Try again in a few minutes.",
         )
     } catch (e: KnownSecretsUnavailable) {
         PreviewAnswer(
@@ -707,7 +705,7 @@ private fun preview(
             releaseWire,
             flags,
             "unusable list",
-            note = "The known-secrets list cannot be read (${e.message}): nothing redacted leaves until it can.",
+            note = "The known-secrets list cannot be read (${e.message}), so cloud clients can’t see this document.",
         )
     }
 }

@@ -4,7 +4,7 @@ import { GUIDE } from './docs.ts'
 import { relative } from './format.ts'
 import { useFlight } from './hooks.ts'
 import type { Done, KeyState, StoreView } from './types.ts'
-import { ConfirmButton, Copy, DocsLink, ErrorBox, Notice } from './ui.tsx'
+import { ConfirmButton, DocsLink, ErrorBox, Notice } from './ui.tsx'
 
 /** The line that makes chiro's master key, run beside compose.yaml. */
 export const KEYGEN = 'docker compose exec -T chiro chiro keygen >> .env'
@@ -153,7 +153,7 @@ export function KeyField({
       </div>
       {fromEnv && secret.shadowed && (
         <p className="muted key-note">
-          There is also a value saved here. chiro uses it when <code>{secret.name}</code> is no longer set in the environment.
+          There is also a value saved here.
         </p>
       )}
       {help && !editing && <p className="muted key-note">{help}</p>}
@@ -185,7 +185,7 @@ export function KeyField({
           </button>
           <p className="muted key-note">
             {plain ? 'It is stored encrypted.' : 'It is stored encrypted and not shown again.'}
-            {fromEnv && <> chiro uses the value from the environment as long as it is set there.</>}
+            {fromEnv && <> The value from the environment takes precedence.</>}
             {note && <> {note}</>}
           </p>
           {warning && secret.source === 'app' && <p className="key-warning">{warning}</p>}
@@ -206,9 +206,7 @@ export function StoreNotice({ store }: { store?: StoreView | null }) {
     return (
       <Notice kind="warn">
         <span>
-          To save keys and passwords here, create the master key first. In the folder with <code>compose.yaml</code>, run{' '}
-          <code>{KEYGEN}</code> <Copy text={KEYGEN} />, then <code>docker compose up -d</code>. Keep a copy of the key outside
-          the server. <DocsLink to={GUIDE.masterKey} />
+          To save keys and passwords here, first <DocsLink to={GUIDE.masterKey}>create the master key</DocsLink>.
         </span>
       </Notice>
     )

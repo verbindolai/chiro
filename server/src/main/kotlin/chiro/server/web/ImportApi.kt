@@ -240,7 +240,7 @@ internal fun Route.importRoutes(context: OwnerContext) {
             allowed.name,
             allowed.from,
         )
-        call.respond(Done(message = "Allowed “${allowed.name}”: it gets an import key for 12 hours."))
+        call.respond(Done(message = "Allowed “${allowed.name}”: it can import for 12 hours."))
     }
     post("/cli/deny") {
         context.cliKeys.deny(call.receive<CodeRequest>().code)
@@ -254,7 +254,7 @@ internal fun Route.importRoutes(context: OwnerContext) {
         ) {
             throw ApiException(HttpStatusCode.NotFound, "There is no such import key.")
         }
-        call.respond(Done(message = "Revoked: the key opens nothing any more."))
+        call.respond(Done(message = "Revoked."))
     }
 
     get("/imports") {
