@@ -8,23 +8,27 @@ import { passkeyError, passkeysAvailable } from './webauthn.ts'
 
 /**
  * The two ways to the vault's key: a touch of a passkey that can unlock, or the recovery key. The
- * tab keeps the key for five minutes after its last use, and [onKey] gets it.
+ * key goes to [onKey] for this one use; with [offerKeep], a box keeps it in this tab for a while.
  */
 export function Unlock({
   view,
   onKey,
+  offerKeep = false,
   action = 'Unlock',
   disabled,
   onCancel,
 }: {
   view: EncryptionView
-  onKey?: (identity: string) => void | Promise<void>
+  onKey: (identity: string) => void | Promise<void>
+  /** For reading, where the next document would ask again. A single change needs the key once. */
+  offerKeep?: boolean
   /** What the button says: "Unlock", "Unlock and apply". */
   action?: string
   disabled?: boolean
   /** In a dialog: its Cancel, on the left of the row. */
   onCancel?: () => void
 }) {
+  const [remember, setRemember] = useState(true)
   const [typing, setTyping] = useState(false)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -42,9 +46,9 @@ export function Unlock({
     setError(null)
     try {
       const identity = await get()
-      if (view.recipient) keep(identity, view.recipient)
+      if (offerKeep && remember && view.recipient) keep(identity, view.recipient)
       setText('')
-      await onKey?.(identity)
+      await onKey(identity)
     } catch (e) {
       setError(e instanceof DOMException ? passkeyError(e) : message(e))
     } finally {
@@ -92,6 +96,12 @@ export function Unlock({
             </button>
           </ActionBar>
         </>
+      )}
+      {offerKeep && (
+        <label className="check">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Keep unlocked in this tab for{' '}
+          {UNLOCK_MINUTES} minutes
+        </label>
       )}
       {error && <ErrorBox error={error} />}
     </div>
@@ -226,7 +236,9 @@ export function UnlockDialog({
   const unlocked = useUnlocked(view.recipient)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const ready = unlocked || busy
+  // The key from the step before [then]: gone with the dialog.
+  const [once, setOnce] = useState<string | null>(null)
+  const ready = unlocked || busy || once !== null
   useEffect(() => {
     const dialog = ref.current
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -277,7 +289,7 @@ export function UnlockDialog({
               className="primary"
               disabled={busy}
               onClick={() => {
-                const identity = heldKey(view.recipient)
+                const identity = heldKey(view.recipient) ?? once
                 if (identity) void go(identity)
               }}
             >
@@ -285,7 +297,7 @@ export function UnlockDialog({
             </button>
           </ActionBar>
         ) : (
-          <Unlock view={view} action={then ? 'Unlock' : confirm} onKey={then ? undefined : go} onCancel={onClose} />
+          <Unlock view={view} action={then ? 'Unlock' : confirm} onKey={then ? setOnce : go} onCancel={onClose} />
         )}
       </div>
     </dialog>

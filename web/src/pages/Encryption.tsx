@@ -24,12 +24,7 @@ export default function Encryption() {
       header={
         <PageHeader
           title="Encryption"
-          description={
-            <>
-              Encrypted documents can only be opened by you, not by the server. You set it up under{' '}
-              <Link to="/policies">Policies</Link>.
-            </>
-          }
+          description="Only you can open encrypted documents, not the server."
           docs={GUIDE.encryption}
         />
       }
@@ -46,14 +41,12 @@ export default function Encryption() {
 }
 
 function Off({ view }: { view: EncryptionView }) {
-  const tiers = tierWords(view.tiers)
   return (
     <section className="panel">
       <h2>Off</h2>
       <p>
-        Your documents are normal files on the server’s disk. If you turn encryption on, the {count(view.inTiers, 'document')} in{' '}
-        {tiers} can only be opened with your passkey or a recovery key. <DocsLink to={GUIDE.encryptionBefore}>What to know before</DocsLink>
-        </p>
+        Turn it on under <Link to="/policies">Policies</Link>.
+      </p>
       {view.encrypted > 0 && (
         <Notice kind="warn">
           {count(view.encrypted, 'document')} {view.encrypted === 1 ? 'is' : 'are'} encrypted, but the encryption settings are missing.
@@ -136,7 +129,11 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
         <h2>On</h2>
         <p>
           Since {formatDate(view.created)}.{' '}
-          {view.inTiers === 0
+          {view.tiers.length === 0 ? (
+            <>
+              No tier is set to be encrypted. Choose one under <Link to="/policies">Policies</Link>.
+            </>
+          ) : view.inTiers === 0
             ? `No document is in ${tiers} yet.`
             : filedPlain === 0
               ? `All ${count(view.inTiers, 'document')} in ${tiers} ${view.inTiers === 1 ? 'is' : 'are'} encrypted.`
@@ -144,10 +141,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
           {inTrash > 0 &&
             ` ${count(inTrash, 'document')} of ${tiers} in the trash ${inTrash === 1 ? 'is' : 'are'} not encrypted.`}
           {view.outside > 0 &&
-            ` ${count(view.outside, 'encrypted document')} ${view.outside === 1 ? 'is' : 'are'} in a tier that is not encrypted. AI clients can’t see ${view.outside === 1 ? 'it' : 'them'} until you decrypt ${view.outside === 1 ? 'it' : 'them'}.`}
-        </p>
-        <p>
-          New documents in {tiers} are encrypted when you file them. To move one to a tier without encryption, you have to unlock it.
+            ` ${count(view.outside, 'encrypted document')} ${view.outside === 1 ? 'is' : 'are'} in a tier that is not encrypted.`}
         </p>
         {(view.plain > 0 || view.outside > 0) && !plan && (
           <ActionBar>
@@ -198,7 +192,6 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
                     >
                       <p>You can still sign in with it.</p>
                       <p>
-                        Someone who has this passkey and an old backup could still open documents from that backup.{' '}
                         <DocsLink to={GUIDE.lostDevice}>If it was lost or stolen</DocsLink>
                       </p>
                     </ConfirmButton>
@@ -245,15 +238,14 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
           </UnlockDialog>
         )}
         <p className="muted">
-          If you lost a device, stop its passkey here. <DocsLink to={GUIDE.lostDevice}>What else to do</DocsLink>
+          <DocsLink to={GUIDE.lostDevice}>If you lost a device</DocsLink>
         </p>
       </section>
 
       <section className="panel">
         <h2>Recovery key</h2>
         <p>
-          You saved it as 24 words or as a file when you turned encryption on. chiro has no copy and can’t show it again. You can
-          use it to unlock if no passkey works, or to <DocsLink to={GUIDE.withoutChiro}>open your documents without chiro</DocsLink>. Test it now and then, so that you know your copy is right.
+          chiro has no copy and can’t show it again. <DocsLink to={GUIDE.withoutChiro}>Open documents without chiro</DocsLink>
         </p>
         <TestRecoveryKey view={view} />
       </section>
@@ -263,7 +255,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
         {view.encrypted > 0 ? (
           <>
             <p>
-              {count(view.encrypted, 'document')} {view.encrypted === 1 ? 'is' : 'are'} encrypted, including the trash. You have to decrypt them before you can turn encryption off.
+              Decrypt all documents first, including the trash.
             </p>
             {!plan && (
               <button type="button" disabled={busy} onClick={() => void propose('decrypt')}>
@@ -273,7 +265,6 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
           </>
         ) : (
           <>
-            <p>No document is encrypted. If you turn encryption on again later, you get a new recovery key.</p>
             <ConfirmButton
               label="Turn encryption off"
               title="Turn encryption off?"
@@ -285,7 +276,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
                 })
               }
             >
-              <p>New documents in {tiers} are no longer encrypted. Keep your recovery key if you have backups with encrypted documents.</p>
+              <p>Keep your recovery key if you have backups with encrypted documents. If you turn encryption on again, you get a new one.</p>
             </ConfirmButton>
           </>
         )}

@@ -550,7 +550,7 @@ offers **Encrypt them…**, a plan you review and apply like any other. From the
 - **Viewing.** A document's page shows **Unlock to view**. After your passkey's touch the browser
   fetches the age file, decrypts it and shows it: PDFs, images, text and Markdown on the page,
   anything else as a download. The key stays in that tab's memory for 5 minutes after its last
-  use, while every page says **Unlocked in this tab**, and is gone on **Lock**, on signing out, a reload or a
+  use (a box turns that off), while every page says **Unlocked in this tab**, and is gone on **Lock**, on signing out, a reload or a
   closed tab. Reading counts as use; when the tab locks, the document leaves the page with it.
 - **Taking a document out of the encrypted tiers decrypts**, and needs your key: the plan's button reads
   **Unlock and apply**. The browser decrypts the file and hands it to chiro, which checks it
@@ -566,6 +566,7 @@ offers **Encrypt them…**, a plan you review and apply like any other. From the
   the key that was wrapped for it, but an older copy of the vault (a backup, a mirror's folder)
   still holds that wrap, and whoever has the passkey can open it. After a theft, see the table
   below.
+- **A plan or a change to the passkeys** uses the key once and does not keep it.
 - **Test recovery key…** on the Encryption page tells whether the copy you kept is this vault's key.
   The browser checks it; nothing is sent to chiro and nothing is unlocked.
 - **Every change** (on, off, a passkey let in or stopped) is in the journal and the audit log

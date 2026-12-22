@@ -55,7 +55,7 @@ export function SyncProblem({ problem }: { problem: OfflineState['problem'] }) {
 export function StorageNote() {
   const kept = useLoad(async () => (await navigator.storage?.persisted?.()) ?? false, [])
   if (kept.data !== false) return null
-  return <p className="setting-help">If this device runs out of space, the browser may delete the offline documents. You can download them again.</p>
+  return <p className="setting-help">The browser may delete the offline documents if this device runs out of space.</p>
 }
 
 /** Works without a connection too; the server's list then still names the device. */

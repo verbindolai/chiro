@@ -8,17 +8,33 @@ import { Icon } from './icons.tsx'
 import { Plain } from './plain.tsx'
 import type { DocDetail, EncryptionView } from './types.ts'
 import { ErrorBox, Link, Loading, Notice } from './ui.tsx'
-import { encryptedFile, heldKey, plainName, useUnlocked } from './unlock.ts'
+import { encryptedFile, heldKey, isUnlocked, plainName, UNLOCK_MINUTES, useUnlocked } from './unlock.ts'
 import { Unlock } from './unlockview.tsx'
 import { decrypt } from './vaultkey.ts'
 
 export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string }) {
   const view = useLoad(() => api.get<EncryptionView>('/api/encryption'), [])
   const [plain, setPlain] = useState<Uint8Array | null>(null)
+  const [busy, setBusy] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const recipient = view.data?.recipient
   const unlocked = useUnlocked(recipient)
+
+  /** With a key that is not kept in this tab: this one document, this once. */
+  async function open(identity: string) {
+    // Kept: the tab is unlocked now, and the effect below opens the document.
+    if (isUnlocked(recipient)) return
+    setBusy(true)
+    setError(null)
+    try {
+      setPlain(await decrypt(await encryptedFile(id), identity))
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   // This tab is unlocked: the document opens without another touch.
   const shown = plain !== null
@@ -47,22 +63,31 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
   }, [unlocked])
 
   // Reading is use: while a decrypted document is on screen, scrolling, typing and clicks keep
-  // it there, so it does not vanish under the reader. A quiet tab locks by the key's own clock.
+  // it there, so it does not vanish under the reader. A quiet tab locks: the kept key by its own
+  // clock, and a document opened with a key that was not kept by the same five minutes here.
   useEffect(() => {
     if (!shown) return
+    let quiet: ReturnType<typeof setTimeout> | undefined
     let last = 0
+    const wait = () => {
+      clearTimeout(quiet)
+      if (!isUnlocked(recipient)) quiet = setTimeout(() => setPlain(null), UNLOCK_MINUTES * 60_000)
+    }
     const used = () => {
       const now = Date.now()
       if (now - last < 10_000) return
       last = now
-      heldKey(recipient)
+      if (isUnlocked(recipient)) heldKey(recipient)
+      else wait()
     }
+    wait()
     const events = ['pointerdown', 'keydown', 'wheel', 'touchmove', 'scroll'] as const
     events.forEach((name) => window.addEventListener(name, used, { passive: true, capture: true }))
     return () => {
+      clearTimeout(quiet)
       events.forEach((name) => window.removeEventListener(name, used, { capture: true }))
     }
-  }, [shown, recipient])
+  }, [shown, unlocked, recipient])
 
   if (view.error) return <ErrorBox error={view.error} onRetry={view.reload} />
   if (!view.data) return <Loading />
@@ -80,7 +105,16 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
           <span className="muted">
             <Icon name="tierOpen" size={16} /> Decrypted in this browser only.
           </span>
+          <span className="unlocked-actions">
             <Download bytes={plain} name={plainName(detail.doc.fileName)} />
+            {/* A kept key has its Lock at the top of the page. */}
+            {!unlocked && (
+              <button type="button" onClick={() => setPlain(null)}>
+                <Icon name="tierSealed" size={16} />
+                Close
+              </button>
+            )}
+          </span>
         </div>
         <Plain
           media={detail.media}
@@ -98,21 +132,23 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
         <Icon name="tierSealed" size={28} />
         <strong>This document is encrypted.</strong>
       </p>
-      <p className="muted">
-        Unlock it with your passkey or the recovery key. It is only decrypted in this browser.
-      </p>
-      {!unlocked ? (
-        <Unlock view={view.data} action="Unlock to view" />
-      ) : error ? (
+      {error && (
         <ErrorBox
           error={error}
-          onRetry={() => {
-            setError(null)
-            setAttempt((n) => n + 1)
-          }}
+          onRetry={
+            unlocked
+              ? () => {
+                  setError(null)
+                  setAttempt((n) => n + 1)
+                }
+              : undefined
+          }
         />
-      ) : (
+      )}
+      {busy || (unlocked && !error) ? (
         <Loading what="Decrypting" />
+      ) : (
+        !unlocked && <Unlock view={view.data} action="Unlock to view" offerKeep onKey={open} />
       )}
     </section>
   )

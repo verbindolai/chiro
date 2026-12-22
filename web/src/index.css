@@ -4017,14 +4017,6 @@ details.setup[open] {
 
 /* Overview: what a worker that is off means for you. */
 
-/* The key a setting is kept under, for whoever edits the file by hand. */
-.setting-key {
-  font-size: var(--fs-small);
-  color: var(--faint);
-  background: none;
-  padding: 0;
-}
-
 /* What a tier gives a client (Policies): a mark and the words. */
 .release {
   display: inline-flex;
@@ -4056,12 +4048,6 @@ details.setup[open] {
 }
 
 /* --- Policies as one form -------------------------------------------------------- */
-
-.section-lead {
-  margin: 0 0 0.9rem;
-  max-width: 52rem;
-  color: var(--muted);
-}
 
 .section-note {
   margin: 0.6rem 0;
@@ -6655,6 +6641,11 @@ button.tile[aria-pressed='true'] .tile-icon {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+}
+
+.unlocked-actions {
+  display: inline-flex;
+  gap: 0.5rem;
 }
 
 .pdf-pages canvas {

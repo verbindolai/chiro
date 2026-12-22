@@ -9,7 +9,6 @@ import { useBlobLink } from './hooks.ts'
 import { Icon } from './icons.tsx'
 import type { EncryptionView } from './types.ts'
 import { ActionBar, DocsLink, ErrorBox, Notice, Wizard } from './ui.tsx'
-import { keep } from './unlock.ts'
 import { askedWords, decrypt, fromB64url, keyFile, newIdentity, recipientOf, toB64url, wordsOf, wrap } from './vaultkey.ts'
 import { getPasskeyWithSecret, passkeySecret } from './webauthn.ts'
 
@@ -115,7 +114,6 @@ export function EncryptionSetup({ view, onCancel, onDone }: { view: EncryptionVi
         prfSalt,
         wrap: wrapped,
       })
-      keep(identity, recipient)
       onDone(
         wrapped
           ? 'Encryption is on, and your passkey can unlock documents. No document is encrypted yet.'
@@ -133,13 +131,12 @@ export function EncryptionSetup({ view, onCancel, onDone }: { view: EncryptionVi
     body = (
       <>
         <p>
-          Documents in {tiers} are stored encrypted on the server. Only you can open them, with a passkey or with a recovery key
-          that you save in the next step.
+          Only you can open the documents in {tiers} then, with a passkey or the recovery key.
         </p>
         <h3>Before you turn it on</h3>
         <Costs />
         <h3>Your passkey</h3>
-        <p>Not every passkey can unlock documents. Check yours before you continue.</p>
+        <p>Not every passkey can unlock documents.</p>
         {canUnlock === true && <Notice kind="ok">This passkey can unlock documents.</Notice>}
         {canUnlock === false && (
           <Notice kind="warn">
@@ -168,7 +165,7 @@ export function EncryptionSetup({ view, onCancel, onDone }: { view: EncryptionVi
           documents.
         </Notice>
         <RecoverySheet identity={identity} recipient={recipient} date={today} />
-        <p className="muted">Print it or save it in a password manager, but not on this server. In the next step you enter three of the words.</p>
+        <p className="muted">Print it or save it in a password manager, but not on this server.</p>
       </>
     )
     actions = (
@@ -218,12 +215,8 @@ export function EncryptionSetup({ view, onCancel, onDone }: { view: EncryptionVi
     body = (
       <>
         <p>
-          The words are correct. Confirm with your passkey to turn encryption on.
-        </p>
-        <p>
-          This doesn’t encrypt any documents yet.
-          {view.inTiers > 0 &&
-            ` Afterwards, you can encrypt the ${count(view.inTiers, 'document')} in ${tiers} on the Encryption page.`}
+          The words are correct.
+          {view.inTiers > 0 && ` Your ${count(view.inTiers, 'document')} in ${tiers} stay as they are until you encrypt them on the Encryption page.`}
         </p>
         {canUnlock === false && (
           <Notice kind="warn">Your passkey can’t unlock documents. You can only open them with the recovery key.</Notice>
