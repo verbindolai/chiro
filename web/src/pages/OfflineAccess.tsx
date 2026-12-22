@@ -81,7 +81,7 @@ export function DeviceMirrors({ view }: { view: MirrorsView }) {
               </ConfirmButton>
             </article>
           ))}
-          <p className="setting-help">A device only syncs while chiro is open and unlocked on it. <DocsLink to={GUIDE.deviceMirrors} /></p>
+          <p className="setting-help"><DocsLink to={GUIDE.deviceMirrors} /></p>
         </>}
       {!!retired?.length && <details>
         <summary>Retired devices ({retired.length})</summary>
@@ -191,7 +191,7 @@ export default function OfflineAccess() {
         }}>
           {choices.map((p, i) => <option key={p.credential} value={i}>{p.name}{data?.sample?.credential === p.credential ? ' (sample ticket)' : ''}</option>)}
         </select>
-        <p className="setting-help">Not every passkey works offline. If this one doesn’t, <Link to="/passkeys">add one from another provider</Link>.</p>
+        <p className="setting-help">If this one doesn’t work offline, <Link to="/passkeys">add one from another provider</Link>.</p>
       </div>
     </details>
   )
@@ -230,22 +230,21 @@ export default function OfflineAccess() {
                     check.reload()
                   })}>Download now</button>}
               </ActionBar>
-              <p className="setting-help">The documents only sync while chiro is open and unlocked. You can’t share files from other apps to chiro on this device, but you can add them in the Inbox. <Link to="/mirrors">All devices</Link></p>
+              <p className="setting-help"><Link to="/mirrors">All devices</Link></p>
             </> : <>
-              <p>You choose the areas, and chiro stores their documents here, encrypted. This is useful when you travel or your server is off.</p>
               <button type="button" className="primary" disabled={!!blocked} onClick={() => { setRemoved(undefined); setMode('setup') }}>Set up this device</button>
             </>}
           </section>
           {(!device || data.sample) && <details>
             <summary>Test this device first</summary>
             {data.sample ? <p><a href="/offline">Open or remove the sample ticket</a></p> : <>
-              <p>Not every passkey works offline. To find out, you can store a sample ticket here and open it in airplane mode.</p>
+              <p>Store a sample ticket here and open it in airplane mode.</p>
               <button type="button" disabled={!!blocked} onClick={() => setMode('test')}>Try a sample PDF</button>
             </>}
           </details>}
         </> : mode === 'test' ? <section className="panel mirror-editor">
           <h2>Sample ticket</h2>
-          <p>This stores a sample PDF{data.size > 0 && ` and the reader (${bytes(data.size)})`} on this device. Until you remove it, you can’t share files from other apps to chiro here.</p>
+          <p>This stores a sample PDF{data.size > 0 && ` and the reader (${bytes(data.size)})`} on this device.</p>
           {passkey}
           <ActionBar start={cancel}>
             <button type="button" className="primary" disabled={busy || !!blocked} onClick={() => act(async () => {
@@ -315,13 +314,13 @@ function Setup({ view, device, busy, blocked, submit, free, cancel, passkey, unl
           })}>
             {offlineTiers(view.tiers, view.tiers.at(-1)?.id ?? '').map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}
           </select>
-          <p className="setting-help">{skipped.length > 0 && `${skipped.map((t) => t.name).join(', ')} ${skipped.length > 1 ? 'are' : 'is'} not allowed offline. `}You choose the tiers under <Link to="/policies">Policies</Link>.</p>
+          {skipped.length > 0 && <p className="setting-help">{skipped.map((t) => t.name).join(', ')} {skipped.length > 1 ? 'are' : 'is'} not allowed offline under <Link to="/policies">Policies</Link>.</p>}
         </div>
         <label className="check">
           <input type="checkbox" checked={originals} onChange={(e) => setScope({ ...scope, originals: e.target.checked })} />
           Store the files too
         </label>
-        <p className="setting-help">{originals ? 'You can open the documents without a connection. They are the originals, not redacted.' : 'Only titles and details are stored here. You need a connection to open a document.'}</p>
+        {!originals && <p className="setting-help">You need a connection to open a document.</p>}
         <div className="setting-field">
           <label htmlFor="offline-name">Device name</label>
           <input id="offline-name" placeholder="e.g. Travel phone" autoComplete="off" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
@@ -335,14 +334,12 @@ function Setup({ view, device, busy, blocked, submit, free, cancel, passkey, unl
             {originals && <> · {bytes(estimate.originalBytes)}</>}
             {free != null && <span className="muted"> · {bytes(free)} free on this device</span>}
             {estimate.unavailable > 0 && <p className="muted">{count(estimate.unavailable, 'more document')} can’t be stored offline, because of quarantine, damage or a missing ID.</p>}
-            {originals && estimate.encrypted > 0 && <p className="muted">{count(estimate.encrypted, 'document')} {estimate.encrypted === 1 ? 'is' : 'are'} encrypted. {unlocks
-              ? 'You unlock each one with your passkey when you open it.'
-              : <>Your passkey can’t open {estimate.encrypted === 1 ? 'it' : 'them'} yet. Allow it under <Link to="/encryption">Encryption</Link>.</>}</p>}
+            {originals && estimate.encrypted > 0 && !unlocks && <p>Your passkey can’t open {count(estimate.encrypted, 'encrypted document')} yet. Allow it under <Link to="/encryption">Encryption</Link>.</p>}
             {free != null && estimate.originalBytes > free && <p>There is not enough space for these files. Choose fewer areas.</p>}
           </>}
       </div>
       {passkey}
-      <p className="setting-help">The documents are encrypted, and you open them with your passkey. While they are unlocked, an AI agent that controls this browser can read them too. You can’t share files from other apps to chiro on this device anymore, but you can add them in the Inbox.</p>
+      <p className="setting-help">Other apps can no longer share files to chiro on this device. <DocsLink to={GUIDE.deviceMirrors} /></p>
       <ActionBar start={cancel}>
         <button type="button" className="primary" disabled={busy || blocked || !name.trim() || !estimate || (free != null && estimate.originalBytes > free)} onClick={() => submit(name.trim(), scope)}>
           {busy ? 'Confirm with your passkey…' : device ? 'Save selection' : 'Download to this device'}

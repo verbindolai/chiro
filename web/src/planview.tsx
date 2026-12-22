@@ -156,11 +156,14 @@ export function PlanCard({
           <p>
             Your browser decrypts these documents. After that, they are normal files on the server again.
           </p>
-          <ul className="risks">
-            {plan.risks.map((r, i) => (
-              <li key={i}>{r}</li>
-            ))}
-          </ul>
+          {/* A plan that only decrypts has no risk but the one above. */}
+          {plan.risks.length > 0 && plan.ops.some((op) => op.op !== 'decrypt') && (
+            <ul className="risks">
+              {plan.risks.map((r, i) => (
+                <li key={i}>{r}</li>
+              ))}
+            </ul>
+          )}
           {progress && <p className="muted">{progress}</p>}
         </UnlockDialog>
       )}
