@@ -3393,56 +3393,68 @@ a.button.primary:hover {
   margin: 0.4rem 0;
 }
 
-.ops {
-  list-style: decimal;
-  padding-left: 1.6rem;
-  margin: 0.75rem 0 0;
-}
-
-.op {
-  padding: 0.35rem 0;
-  border-bottom: 1px dashed var(--line);
-}
-
-.op:last-child {
-  border-bottom: none;
-}
-
-.op.danger .op-summary,
-.op.danger .op-kind {
+.plan-danger {
   color: var(--danger);
 }
 
-.op-kind {
-  font-size: var(--fs-small);
-  color: var(--muted);
+.plan-group {
+  margin-top: 0.75rem;
+}
+
+.plan-group > h3 {
+  margin: 0;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 
-.op-move {
+.plan-group > p {
+  margin: 0;
+}
+
+.plan-items {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+}
+
+.plan-items > li {
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.plan-item-name {
+  overflow-wrap: anywhere;
+}
+
+/* What changes on a document: the property, then before → after. */
+.plan-rows {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.1rem 1rem;
+  margin: 0.2rem 0 0.1rem;
   font-size: var(--fs-small);
+}
+
+.plan-rows > div {
+  display: contents;
+}
+
+.plan-rows dt {
   color: var(--muted);
+}
+
+.plan-rows dd {
+  margin: 0;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.op-move .to {
-  color: var(--text);
+.plan-rows .before {
+  color: var(--muted);
 }
 
-table.changes {
-  width: auto;
-  margin: 0.3rem 0;
-  font-size: var(--fs-small);
-}
-
-table.changes th {
-  padding: 0.15rem 0.75rem 0.15rem 0;
-}
-
-table.changes td {
-  padding: 0.15rem 0.75rem 0.15rem 0;
-  border: none;
-  overflow-wrap: anywhere;
+.done-title {
+  font-weight: 600;
 }
 
 del {

@@ -12,6 +12,7 @@ import chiro.core.plan.Encrypt
 import chiro.core.plan.ExpiredPlan
 import chiro.core.plan.ImportFile
 import chiro.core.plan.Move
+import chiro.core.plan.NameFolderNote
 import chiro.core.plan.NewId
 import chiro.core.plan.Ocr
 import chiro.core.plan.Op
@@ -62,7 +63,12 @@ data class FieldChange(
 data class OpView(
     val index: Int,
     val op: String,
+    /** The document's id, also of one that is not in the vault yet: an import and its OCR share it. */
+    val target: String? = null,
+    /** The document's id when it is in the vault: its page can be opened. */
     val doc: String? = null,
+    /** The file or folder it changes, by the name it has before the plan. */
+    val name: String? = null,
     val summary: String,
     val from: String? = null,
     val to: String? = null,
@@ -133,7 +139,22 @@ data class AppliedPlan(
     val byName: String? = null,
     val ts: String,
     val summary: List<String>,
+    val ops: List<AppliedOp>,
     val undoable: Boolean,
+)
+
+/** An applied operation: what it was, on what, and where to. */
+@Serializable
+data class AppliedOp(
+    val op: String,
+    val target: String? = null,
+    val doc: String? = null,
+    /** The document's title as it is now, or the folder's name; null when the document is gone. */
+    val name: String? = null,
+    /** A move's folder, a rename's new name. */
+    val to: String? = null,
+    /** The metadata it set or removed. */
+    val keys: List<String> = emptyList(),
 )
 
 @Serializable
@@ -351,6 +372,7 @@ internal fun Route.planRoutes(context: OwnerContext) {
                     byName(record.by, clients),
                     record.ts,
                     record.ops.map { describe(it, docs) },
+                    record.ops.map { appliedOp(it, docs) },
                     record.inverse.isNotEmpty(),
                 )
             },
@@ -647,7 +669,9 @@ internal fun planView(
             val changes =
                 when (op) {
                     is SetMetadata ->
-                        op.set.map { (k, v) -> FieldChange(k, raw[k]?.let(::toJson), v) } +
+                        op.set
+                            .filterKeys { !it.startsWith(NotesMeta.SUGGESTED) }
+                            .map { (k, v) -> FieldChange(k, raw[k]?.let(::toJson), v) } +
                             op.unset
                                 .filter { it in raw && !it.startsWith(NotesMeta.SUGGESTED) }
                                 .map { FieldChange(it, toJson(raw[it]), removed = true) }
@@ -656,6 +680,13 @@ internal fun planView(
                             FieldChange(k, after = v)
                         }
                     is ImportFile -> op.set.map { (k, v) -> FieldChange(k, after = v) }
+                    // The flags its new bytes call for, beside those it has.
+                    is AcceptEdit ->
+                        if (op.flags.isEmpty()) {
+                            emptyList()
+                        } else {
+                            listOf(FieldChange("flags", after = JsonArray(op.flags.map { JsonPrimitive(it) })))
+                        }
                     else -> emptyList()
                 }
             val (noteBefore, noteAfter) =
@@ -672,7 +703,9 @@ internal fun planView(
             OpView(
                 index = i,
                 op = name(op),
+                target = op.target,
                 doc = op.target?.takeIf { it in docs },
+                name = document?.plainName ?: ownName(op),
                 summary =
                     if (op is SetMetadata) {
                         metadataSummary(op, document)
@@ -730,7 +763,7 @@ internal fun planView(
         expires =
             runCatching { Instant.parse(plan.created).plus(PlanEngine.MAX_AGE).toString() }
                 .getOrDefault(plan.created),
-        risks = plan.risks,
+        risks = plan.risks.map(::riskText),
         flagsInjection = injectionFlagged(plan).isNotEmpty(),
         why =
             injectionFlagged(plan).mapNotNull { id ->
@@ -780,7 +813,16 @@ private fun notesText(
 
 private fun name(op: Op): String =
     when (op) {
-        is SetMetadata -> "set_metadata"
+        // Only the inbox's filing suggestion: OCR's text gives a better one.
+        is SetMetadata ->
+            if ((op.set.keys + op.unset).let { keys ->
+                    keys.isNotEmpty() && keys.all { it.startsWith(NotesMeta.SUGGESTED) }
+                }
+            ) {
+                "suggest"
+            } else {
+                "set_metadata"
+            }
         is Move -> "move"
         is Rename -> "rename"
         is Trash -> "trash"
@@ -790,8 +832,16 @@ private fun name(op: Op): String =
         is Adopt -> "adopt"
         is ImportFile -> "import"
         is Unadopt -> "unadopt"
-        is Ocr -> "ocr"
-        is Unocr -> "unocr"
+        // By what it does to the file: a scan is replaced, an image or a PDF only gets its text, or there is none.
+        is Ocr ->
+            if (op.pdf != null) {
+                "ocr"
+            } else if (!op.text.isNullOrBlank()) {
+                "ocr_text"
+            } else {
+                "ocr_none"
+            }
+        is Unocr -> if (op.from != null) "unocr" else "unocr_text"
         is PairNotes -> "pair"
         is NewId -> "new_id"
         is AcceptEdit -> "accept_edit"
@@ -801,8 +851,66 @@ private fun name(op: Op): String =
         is RenameFolder -> if (op.renumber) "renumber_folder" else "rename_folder"
         is Encrypt -> "encrypt"
         is Decrypt -> "decrypt"
+        is NameFolderNote -> "name_folder_note"
         else -> op::class.simpleName ?: "op"
     }
+
+/** The name an operation itself gives what it changes: a new file, or a folder. */
+private fun ownName(op: Op): String? =
+    when (op) {
+        is ImportFile -> op.name
+        is CreateNote -> op.title
+        is Adopt -> op.path.substringAfterLast('/')
+        is PairNotes -> op.to.substringAfterLast('/')
+        is NewId -> op.notes.substringAfterLast('/').removeSuffix(".md")
+        is NameFolderNote -> op.from
+        is CreateFolder -> op.path.trimEnd('/').substringAfterLast('/')
+        is RemoveFolder -> op.path.trimEnd('/').substringAfterLast('/')
+        is RestoreFolder -> op.path.trimEnd('/').substringAfterLast('/')
+        is RenameFolder -> op.path.trimEnd('/').substringAfterLast('/')
+        else -> null
+    }
+
+/**
+ * A plan's risk for the review page, which does not number the operations: "operation 2 loosens the
+ * tier of …" reads "Loosens the tier of …".
+ */
+internal fun riskText(risk: String): String =
+    risk
+        .replace(NUMBERED, "")
+        .replace(BULK_CHANGE, "$1 changes at once")
+        .replace(SEVERAL, "$1 changes ")
+        .replaceFirstChar { it.uppercase() }
+
+private val NUMBERED = Regex("^operation \\d+:? ")
+private val BULK_CHANGE = Regex("^bulk change: (\\d+) operations$")
+private val SEVERAL = Regex("^(\\d+) operations ")
+
+private fun appliedOp(
+    op: Op,
+    docs: Map<String?, Document>,
+): AppliedOp {
+    val document = op.target?.let { docs[it] }
+    return AppliedOp(
+        op = name(op),
+        target = op.target,
+        doc = document?.meta?.id,
+        name = document?.let { it.meta.title ?: it.fileName } ?: ownName(op),
+        to =
+            when (op) {
+                is Move -> op.to
+                is Rename -> op.name
+                is RenameFolder -> op.name
+                else -> null
+            },
+        keys =
+            if (op is SetMetadata) {
+                (op.set.keys + op.unset).filterNot { it.startsWith(NotesMeta.SUGGESTED) }
+            } else {
+                emptyList()
+            },
+    )
+}
 
 /** One line for an applied operation, with the document's title as it is now. */
 private fun describe(

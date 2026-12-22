@@ -9,6 +9,7 @@ import chiro.core.service.VaultService
 import chiro.core.vault.Document
 import chiro.core.vault.Flags
 import chiro.core.vault.Location
+import chiro.server.web.riskText
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -605,10 +606,37 @@ class OwnerWritesTest {
             val op = plan["ops"]!!.jsonArray.single().obj
             assertEquals("renumber_folder", op.str("op"))
             assertEquals("$category/52.02 Gas", op.str("to"))
+            assertEquals("52.05 Gas", op.str("name"))
             assertTrue(plan["risks"]!!.jsonArray.any { "52.05 → 52.02" in it.jsonPrimitive.content })
             browser.postJson("/api/plans/${plan.str("id")}/apply")
             assertTrue(vault.resolve("$category/52.02 Gas/52.02 Gas.md").exists())
+            // The applied plan says what it did, on what and where to.
+            val applied =
+                browser
+                    .json("/api/history")
+                    .jsonArray
+                    .first { it.str("plan") == plan.str("id") }
+                    .obj["ops"]!!
+                    .jsonArray
+                    .single()
+            assertEquals("renumber_folder", applied.str("op"))
+            assertEquals("52.05 Gas", applied.str("name"))
+            assertEquals("52.02 Gas", applied.str("to"))
         }
+
+    @Test
+    fun `a risk reads as a sentence, without the number of its operation`() {
+        assertEquals(
+            "Loosens the tier of a.pdf from ask to open",
+            riskText("operation 2 loosens the tier of a.pdf from ask to open"),
+        )
+        assertEquals(
+            "8 changes decrypt documents: the files are plain on the server again",
+            riskText("8 operations decrypt documents: the files are plain on the server again"),
+        )
+        assertEquals("30 changes at once", riskText("bulk change: 30 operations"))
+        assertEquals("Numbers change: 52.05 → 52.02", riskText("numbers change: 52.05 → 52.02"))
+    }
 
     @Test
     fun `a folder is renamed and a new one is made by plans you see first, keeping Johnny Decimal numbers`() =

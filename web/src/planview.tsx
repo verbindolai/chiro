@@ -2,17 +2,18 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { api, message } from './api.ts'
 import { GUIDE } from './docs.ts'
 import { byWhom, CLEARABLE, clearable, count, FLAG_NAMES, relative } from './format.ts'
-import type { EncryptionView, FieldChange, InjectionWhy, Json, OpView, PlanView } from './types.ts'
+import type { EncryptionView, InjectionWhy, Json, OpView, PlanView } from './types.ts'
 import { ActionBar, ConfirmButton, DocsLink, ErrorBox, Link, TierBadge } from './ui.tsx'
 import { Icon } from './icons.tsx'
+import { consequence, fieldLabel, groups, groupTitle, kindLabel, planTitle, shortFolder, type PlanGroup } from './planwords.ts'
 import { encryptedFile } from './unlock.ts'
 import { UnlockDialog } from './unlockview.tsx'
 import { decrypt } from './vaultkey.ts'
 
 /**
- * A plan as chiro renders it: risks first, then each operation with chiro's own
- * summary: moves as from → to, tiers before → after, metadata before → after, note edits as a
- * line diff, trash in red. Never a client's own words about it.
+ * A plan as chiro renders it: what it does as the heading, risks, then the documents, each with
+ * what changes on it: folder, name, tier and metadata before → after, note edits as a line diff.
+ * What is the same for all of them is said once. Never a client's own words about it.
  */
 export function PlanCard({
   plan,
@@ -32,6 +33,9 @@ export function PlanCard({
   const [unlocking, setUnlocking] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
   const needsKey = !!plan.needsKey
+  const all = groups(plan.ops)
+  // A plan that only decrypts says so in its heading: the risk would repeat it.
+  const risks = plan.ops.every((op) => op.op === 'decrypt') ? plan.risks.filter((r) => !/decrypts? .*on the server again/.test(r)) : plan.risks
 
   useEffect(() => {
     if (!needsKey) return
@@ -107,11 +111,10 @@ export function PlanCard({
               <div>{plan.title}</div>
             </>
           ) : (
-            <strong>{plan.title}</strong>
+            <strong className={all.length === 1 && dangerous(all[0]) ? 'plan-danger' : undefined}>{planTitle(all)}</strong>
           )}
           <div className="muted">
-            by {plan.byName ?? byWhom(plan.by)} · {relative(plan.created)} · {count(plan.ops.length, 'change')} · expires{' '}
-            {relative(plan.expires)}
+            by {plan.byName ?? byWhom(plan.by)} · {relative(plan.created)} · expires {relative(plan.expires)}
           </div>
         </div>
         <div className="plan-actions">
@@ -156,10 +159,9 @@ export function PlanCard({
           <p>
             Your browser decrypts these documents. After that, they are normal files on the server again.
           </p>
-          {/* A plan that only decrypts has no risk but the one above. */}
-          {plan.risks.length > 0 && plan.ops.some((op) => op.op !== 'decrypt') && (
+          {risks.length > 0 && (
             <ul className="risks">
-              {plan.risks.map((r, i) => (
+              {risks.map((r, i) => (
                 <li key={i}>{r}</li>
               ))}
             </ul>
@@ -167,14 +169,14 @@ export function PlanCard({
           {progress && <p className="muted">{progress}</p>}
         </UnlockDialog>
       )}
-      {plan.risks.length > 0 && (
+      {risks.length > 0 && (
         <ul className="risks" aria-label="Risks">
-          {plan.risks.map((r, i) => (
+          {risks.map((r, i) => (
             <li key={i}>{r}</li>
           ))}
         </ul>
       )}
-      <OpList ops={plan.ops} compact={compact} />
+      <PlanChanges all={all} compact={compact} titled={quarantines(plan)} />
     </article>
   )
 }
@@ -286,7 +288,7 @@ function FlagPlanCard({
         <p className="muted">
           Proposed by {plan.byName ?? byWhom(plan.by)} {relative(plan.created)} · expires {relative(plan.expires)}
         </p>
-        <OpList ops={plan.ops} compact />
+        <PlanChanges all={groups(plan.ops)} compact titled />
       </details>
     </article>
   )
@@ -458,7 +460,7 @@ function score(n: number): string {
 function quarantines(plan: PlanView): boolean {
   if (plan.flagsInjection) return true
   const size = (v: unknown) => (Array.isArray(v) ? v.length : 0)
-  return plan.ops.some((op) => op.changes.some((c) => c.key === 'flags' && size(c.after) > size(c.before)))
+  return plan.ops.some((op) => op.op === 'set_metadata' && op.changes.some((c) => c.key === 'flags' && size(c.after) > size(c.before)))
 }
 
 /**
@@ -488,51 +490,164 @@ function Passage({ why }: { why: InjectionWhy }) {
   )
 }
 
-export function OpList({ ops, compact = false }: { ops: OpView[]; compact?: boolean }) {
-  const [all, setAll] = useState(!compact || ops.length <= 8)
-  const shown = all ? ops : ops.slice(0, 6)
+/** Every change of the group takes something away or opens something up. */
+function dangerous(group: PlanGroup<OpView>): boolean {
+  return group.kind !== null && group.items.every((item) => item.ops.every((op) => op.danger))
+}
+
+/**
+ * The documents a plan changes, under a heading for each kind of change. With one kind only, the
+ * plan's own heading says it, unless [titled].
+ */
+function PlanChanges({ all, compact, titled }: { all: PlanGroup<OpView>[]; compact: boolean; titled: boolean }) {
+  const total = all.reduce((n, g) => n + g.items.length, 0)
+  const [open, setOpen] = useState(!compact || total <= 8)
+  const limit = open ? total : 6
   return (
     <>
-      <ol className="ops">
-        {shown.map((op) => (
-          <OpItem key={op.index} op={op} />
-        ))}
-      </ol>
-      {!all && (
-        <button type="button" className="link handle" onClick={() => setAll(true)}>
-          Show all {count(ops.length, 'change')}
+      {all.map((group, i) => {
+        const above = all.slice(0, i).reduce((n, g) => n + g.items.length, 0)
+        const items = group.items.slice(0, Math.max(0, limit - above))
+        const note = group.kind ? consequence(group.kind, group.items.length) : null
+        // The trash is in the heading already.
+        const said = group.kind === 'trash' ? null : note
+        return (
+          <section className="plan-group" key={group.kind ?? 'several'}>
+            {(all.length > 1 || titled) && <h3 className={dangerous(group) ? 'plan-danger' : undefined}>{groupTitle(group)}</h3>}
+            {said && <p>{said}</p>}
+            {items.length > 0 && (
+              <ul className="plan-items">
+                {items.map((item) => (
+                  <Item key={item.ops[0].index} ops={item.ops} single={group.kind !== null} />
+                ))}
+              </ul>
+            )}
+          </section>
+        )
+      })}
+      {!open && (
+        <button type="button" className="link handle" onClick={() => setOpen(true)}>
+          Show all {total}
         </button>
       )}
     </>
   )
 }
 
-function OpItem({ op }: { op: OpView }) {
-  const note = op.noteBefore !== null && op.noteBefore !== undefined
-  // chiro's summary often starts with the operation's own word ("OCR …"), which the badge shows already.
-  const kind = op.op.replace(/_/g, ' ')
-  const summary = op.summary.toLowerCase().startsWith(`${kind.toLowerCase()} `) ? op.summary.slice(kind.length + 1) : op.summary
+/** A document or folder, and what changes on it. */
+function Item({ ops, single }: { ops: OpView[]; single: boolean }) {
+  const { doc, name, summary } = ops[0]
+  const rows = ops.flatMap((op) => rowsOf(op, single && (ops.length === 1 || op.op !== 'suggest')).map((row) => ({ ...row, key: `${op.index} ${row.label}` })))
   return (
-    <li className={`op ${op.danger ? 'danger' : ''}`} data-op={op.op}>
-      <div className="op-summary">
-        <span className="op-kind">{kind}</span> {op.doc ? <Link to={`/documents/${op.doc}`}>{summary}</Link> : summary}
-        {op.tierBefore && op.tierAfter && op.tierBefore !== op.tierAfter && (
-          <span className="tier-change">
-            {' '}
-            <TierBadge tier={op.tierBefore} /> → <TierBadge tier={op.tierAfter} />
-          </span>
-        )}
-      </div>
-      {(op.from || op.to) && (
-        <div className="op-move">
-          {op.from && <span className="from">{op.from}</span>}
-          {op.from && op.to && ' → '}
-          {op.to && <span className="to">{op.to}</span>}
-        </div>
+    <li>
+      <div className="plan-item-name">{doc ? <Link to={`/documents/${doc}`}>{name ?? summary}</Link> : (name ?? summary)}</div>
+      {rows.length > 0 && (
+        <dl className="plan-rows">
+          {rows.map((row) => (
+            <div key={row.key}>
+              <dt>{row.label}</dt>
+              <dd>{row.value}</dd>
+            </div>
+          ))}
+        </dl>
       )}
-      {op.changes.length > 0 && <Changes changes={op.changes} />}
-      {note && <Diff before={op.noteBefore ?? ''} after={op.noteAfter ?? ''} />}
+      {ops.map(
+        (op) =>
+          op.noteBefore !== null &&
+          op.noteBefore !== undefined && <Diff key={op.index} before={op.noteBefore} after={op.noteAfter ?? ''} />,
+      )}
     </li>
+  )
+}
+
+type Row = { label: string; value: ReactNode }
+
+/** What [op] changes, a line for each property. [single]: its heading says what kind of change it is. */
+function rowsOf(op: OpView, single: boolean): Row[] {
+  const rows: Row[] = []
+  const label = kindLabel(op.op)
+  const folder = (path: string) => <span title={path}>{shortFolder(path)}</span>
+  const parent = (path?: string | null) => {
+    const above = path?.split('/').slice(0, -1).join('/')
+    if (above) rows.push({ label, value: folder(above) })
+  }
+  switch (op.op) {
+    case 'move':
+      rows.push({ label, value: <Change before={op.from && folder(op.from)} after={op.to && folder(op.to)} /> })
+      break
+    case 'restore':
+    case 'create_note':
+      if (op.to) rows.push({ label, value: folder(op.to) })
+      break
+    case 'import':
+      if (op.from) rows.push({ label: 'From', value: op.from })
+      if (op.to) rows.push({ label, value: folder(op.to) })
+      break
+    case 'rename':
+      rows.push({ label, value: op.to })
+      break
+    case 'rename_folder':
+    case 'renumber_folder':
+    case 'name_folder_note': {
+      rows.push({ label, value: op.to?.split('/').pop() })
+      const below = /; the (?:(\d+) documents|document) below it moves? with it$/.exec(op.summary)
+      if (below) rows.push({ label: 'Contains', value: count(Number(below[1] ?? 1), 'document') })
+      break
+    }
+    case 'pair':
+      rows.push({ label, value: <Change before={op.from} after={op.to} /> })
+      break
+    case 'adopt':
+      parent(op.to)
+      break
+    case 'create_folder':
+    case 'restore_folder':
+      parent(op.to)
+      break
+    case 'remove_folder':
+      parent(op.from)
+      if (op.to) rows.push({ label: 'Folder note', value: 'Goes to the trash' })
+      break
+  }
+  if (!single) {
+    const note = consequence(op.op)
+    if (note) rows.push({ label, value: <span className={op.danger ? 'plan-danger' : undefined}>{note}</span> })
+  }
+  const tiers = op.tierAfter && op.tierBefore !== op.tierAfter
+  if (tiers) {
+    rows.push({ label: 'Tier', value: <Change before={op.tierBefore && <TierBadge tier={op.tierBefore} />} after={<TierBadge tier={op.tierAfter} />} /> })
+  }
+  // chiro says what happens to the inbox's own keys in one piece.
+  const inbox = /; (clears the inbox .*|puts it back in the inbox .*)$/.exec(op.op === 'set_metadata' ? op.summary : '')?.[1]
+  for (const c of op.changes) {
+    if (inbox && c.key === 'status') continue
+    // The tier the document ends up with, above, says it.
+    if (tiers && c.key === 'tier' && c.after === op.tierAfter) continue
+    const before = c.before === undefined || c.before === null ? null : <del>{show(c.before)}</del>
+    rows.push({
+      label: fieldLabel(c.key),
+      value: <Change before={before} after={c.removed ? <span className="muted">removed</span> : <ins>{show(c.after)}</ins>} />,
+    })
+  }
+  if (inbox) rows.push({ label: 'Inbox', value: inbox.startsWith('clears') ? 'Leaves the inbox' : 'Goes back to the inbox' })
+  // Nothing above fits: chiro's own summary.
+  if (rows.length === 0 && !consequence(op.op) && (op.noteAfter === null || op.noteAfter === undefined)) {
+    rows.push({ label, value: op.summary })
+  }
+  return rows
+}
+
+/** Before → after; only after where there was nothing. */
+function Change({ before, after }: { before?: ReactNode; after?: ReactNode }) {
+  return (
+    <>
+      {before && (
+        <>
+          <span className="before">{before}</span> <span aria-label="becomes">→</span>{' '}
+        </>
+      )}
+      {after}
+    </>
   )
 }
 
@@ -543,27 +658,9 @@ function show(value: Json | undefined): string {
   return String(value)
 }
 
-function Changes({ changes }: { changes: FieldChange[] }) {
-  return (
-    <table className="changes">
-      <tbody>
-        {changes.map((c) => (
-          <tr key={c.key}>
-            <th>{c.key.replace(/_/g, ' ')}</th>
-            <td className="before">
-              {c.before === undefined || c.before === null ? <span className="muted">—</span> : <del>{show(c.before)}</del>}
-            </td>
-            <td className="after">{c.removed ? <span className="muted">removed</span> : <ins>{show(c.after)}</ins>}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
 /** A line diff (longest common subsequence): enough for notes of a few hundred lines. */
 export function Diff({ before, after }: { before: string; after: string }) {
-  const lines = diffLines(before.split('\n'), after.split('\n'))
+  const lines = diffLines(before ? before.split('\n') : [], after ? after.split('\n') : [])
   return (
     <pre className="diff">
       {lines.map((l, i) => (
