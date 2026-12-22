@@ -413,18 +413,13 @@ export function Copy({ text }: { text: string }) {
 export function PageHeader({
   title,
   description,
-  more,
-  moreLabel = 'How this works',
   docs,
   hidden,
   children,
 }: {
   title: ReactNode
-  /** One sentence; more goes into [more] or the help rail. */
+  /** One sentence; [docs] links to the rest. */
   description?: ReactNode
-  /** What the description leaves out, in a fold under it. */
-  more?: ReactNode
-  moreLabel?: string
   /** The section of the docs site that explains this page. */
   docs?: string
   hidden?: boolean
@@ -444,12 +439,6 @@ export function PageHeader({
               </>
             )}
           </p>
-        )}
-        {more && (
-          <details className="page-more">
-            <summary>{moreLabel}</summary>
-            <div className="page-more-body">{more}</div>
-          </details>
         )}
       </div>
       {children && <div className="page-actions">{children}</div>}

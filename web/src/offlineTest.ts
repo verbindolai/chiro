@@ -75,11 +75,11 @@ export async function secretFor({ rpId, credential, salt }: Pick<Parameters, 'rp
     throw new Error('The browser returned a different passkey. Use the passkey chosen for offline access.')
   }
   if (!answer.secret) {
-    throw new Error('The passkey prompt succeeded, but the browser returned no PRF result. Online sign-in still works. Offline access needs a browser and passkey provider that support PRF.')
+    throw new Error('This passkey doesn’t work offline, because your browser or its provider doesn’t support PRF. You can still sign in with it.')
   }
   if (answer.secret.byteLength !== 32) {
     new Uint8Array(answer.secret).fill(0)
-    throw new Error('The browser returned an invalid PRF result. Offline access is unavailable.')
+    throw new Error('Offline access doesn’t work here, because the browser returned an invalid PRF result.')
   }
   return answer.secret
 }
@@ -95,7 +95,7 @@ export async function prepareSample({ credential, rpId }: { credential: string; 
   const { record, ciphertext } = await sealSample(location.origin, setup, secret)
   void navigator.storage.persist?.().catch(() => false)
   return navigator.locks.request('chiro-offline-test', async () => {
-    if (await testRecord()) throw new Error('An offline test already exists. Open it or remove it first.')
+    if (await testRecord()) throw new Error('There is already a sample ticket on this device. Remove it first.')
     const folder = await directory()
     try {
       const file = await folder.getFileHandle(record.id, { create: true })
@@ -125,7 +125,7 @@ export async function unlockSample(record: Sample) {
     const file = await handle.getFile()
     return await openSample(location.origin, record, secret, await file.arrayBuffer())
   } catch {
-    throw new Error('Cannot open this test. Check the passkey or remove the test and prepare it again online.')
+    throw new Error('The sample ticket can’t be opened. Try the passkey you chose for it, or remove the ticket and prepare it again online.')
   } finally {
     new Uint8Array(secret).fill(0)
   }

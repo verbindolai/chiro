@@ -171,7 +171,7 @@ export async function sync() {
     await navigator.locks.request(SYNC_LOCK, { ifAvailable: true }, async (lock) => {
       if (!lock) throw new SyncError('busy', 'Another tab is syncing.')
       const local = await currentInstallation()
-      if (local?.id !== own.id) throw new SyncError('unknown', 'This device is not registered any more.')
+      if (local?.id !== own.id) throw new SyncError('unknown', 'This device is not registered anymore.')
       // Another tab may have synced since this one read the catalog.
       await own.reload()
       stop.signal.throwIfAborted()

@@ -24,8 +24,8 @@ test('the offline test requires the chosen passkey and a valid PRF result before
     },
   } })
   t.after(() => { Reflect.deleteProperty(navigator, 'credentials') })
-  await assert.rejects(prepareSample(selected), /no PRF result/)
-  await assert.rejects(unlockSample(record), /no PRF result/)
+  await assert.rejects(prepareSample(selected), /support PRF/)
+  await assert.rejects(unlockSample(record), /support PRF/)
   first = new Uint8Array([1, 2]).buffer
   await assert.rejects(unlockSample(record), /invalid PRF result/)
   assert.ok(new Uint8Array(first).every((b) => b === 0))

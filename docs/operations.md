@@ -679,7 +679,7 @@ use it from its icon. Each browser profile and each installed app has its own st
 1. Open **Offline access** from the archive menu (**More** on phones) on the device itself. Upload or
    discard pending shares first.
 2. Choose **Set up this device** and pick the areas you need. **Include up to** sets the highest tier.
-   Documents of the last tier always stay on the server. Without **Keep the files here too** the
+   Documents of the last tier always stay on the server. Without **Store the files too** the
    device gets titles and details only.
 3. **Download to this device** asks for your passkey and starts the download. Keep chiro open until
    the page says **Ready offline**. An interrupted download goes on where it stopped.

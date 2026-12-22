@@ -87,13 +87,13 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
         >
           <ConfirmButton label="Sign out" title="Sign this browser out?" confirm="Sign out" danger={false} onConfirm={() => signOut()}>
             <p>You sign in again with your passkey.</p>
-            {offline.data && <p>The offline test stays on this device and locks. <a href="/offline">Open or remove the test</a>.</p>}
+            {offline.data && <p>The sample ticket for offline access stays on this device. <a href="/offline">Open or remove it</a></p>}
           </ConfirmButton>
         </PageHeader>
       }
     >
       {registration.data && (
-        <p>This browser is registered for offline access. <a href="/offline">Manage local data</a></p>
+        <p>This browser is set up for offline access. <a href="/offline">Open offline documents</a></p>
       )}
       {notice && <Notice kind="ok">{notice}</Notice>}
       {error && <ErrorBox error={error} />}

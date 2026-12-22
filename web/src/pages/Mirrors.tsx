@@ -38,15 +38,9 @@ export default function Mirrors() {
       <PageHeader
         title="Mirrors"
         description={data?.offlinePreview
-          ? 'Manage registered devices and folder mirrors.'
-          : 'Folders a sync tool such as Syncthing or rclone carries to your devices, each with the documents up to its tier.'}
-        more={
-          <p>
-            chiro fills each with the filed documents up to its tier, each with its notes file, and keeps it in step. Nothing a
-            device does changes the vault by itself: with write-back on, a device’s edits, moves and deletes come back as plans
-            for you to review.
-          </p>
-        }
+          ? 'Copies of your documents on other devices.'
+          : 'Folders with a part of your documents, which you sync to your devices with Syncthing or rclone.'}
+        docs={GUIDE.mirrors}
       >
         {data && !adding && (
           <button type="button" className="primary" onClick={() => setAdding(true)}>
@@ -63,7 +57,7 @@ export default function Mirrors() {
       {data && !data.available && (
         <Notice kind="warn">
           <span>
-            To sync folders, mount the data folder at <code>/data</code> or set <code>CHIRO_MIRRORS</code> to a folder outside the vault.
+            To use folder mirrors, mount a data folder at <code>/data</code> in chiro’s container.
           </span>
         </Notice>
       )}
@@ -254,7 +248,7 @@ function MirrorSection({
             up to <TierBadge tier={m.tierLimit} />
           </dd>
           <dt>Protection</dt>
-          <dd>Plain files. Anyone with folder access can read names, originals and notes without chiro’s approval or audit log.</dd>
+          <dd>None. Anyone who can open the folder can read the original files, and so can an AI agent.</dd>
           <dt>Areas</dt>
           <dd>{m.areas ? m.areas.join(', ') : 'all'}</dd>
           <dt>Holds</dt>
@@ -545,12 +539,12 @@ function MirrorEditor({
           placeholder="Syncthing"
           onChange={(e) => setTool(e.target.value)}
         />
-        <p className="setting-help">A note for you; the tool runs outside chiro.</p>
+        <p className="setting-help">Only a note for you. You set up the sync tool yourself.</p>
       </div>
       {active && tier && (
         <Notice kind="warn">
-          This folder exposes names, notes and complete originals for {included.join(', ') || tier}.
-          Anyone with file access, including an AI agent, can read them without redaction, approval or an audit entry.
+          The folder contains the original files from {included.join(', ') || tier}, not encrypted and not redacted. Anyone who can
+                    open it can read them without your approval, and so can an AI agent.
         </Notice>
       )}
       {error && <ErrorBox error={error} />}
@@ -618,10 +612,8 @@ function TextEditor({ view, onSaved }: { view: MirrorsView; onSaved: () => void 
       {open && (
         <>
           <p className="muted">
-            One entry per folder, however many devices its sync tool reaches: its limit must fit the least trusted of them.
-            A name is the folder’s and never comes back; retire a mirror with <code>revoked:</code> rather than deleting it.
-            A mirror that gets more asks you to confirm. Folder mirrors expose names, notes and originals to
-            anyone with file access, including AI agents, without redaction, approval or an audit entry.
+            Each entry is one folder. To retire a mirror, set <code>revoked:</code> instead of deleting the entry, because its name
+                        can’t be used again.
           </p>
           <textarea rows={18} spellCheck={false} aria-label="mirrors.yaml" value={text} onChange={(e) => setText(e.target.value)} />
           {error && <ErrorBox error={error} />}

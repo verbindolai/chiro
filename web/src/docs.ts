@@ -30,6 +30,7 @@ export const GUIDE = {
   import: `${SITE}/setup#import-an-existing-folder`,
   injection: `${SITE}/security/injection#if-a-document-was-flagged`,
   lostDevice: `${SITE}/security/encryption#if-you-lose-a-device`,
+  deviceMirrors: `${SITE}/backups#device-mirrors`,
   masterKey: `${SITE}/install#create-the-master-key`,
   mirrors: `${SITE}/backups#folder-mirrors`,
   plans: `${SITE}/filing#plans`,

@@ -87,7 +87,7 @@ export function SampleTicket({ record }: { record: Sample }) {
   if (removed) return <Notice kind="ok">Sample ticket removed.</Notice>
   return (
     <>
-      {!pdf && <p>Close chiro, switch to airplane mode and reopen it. The same passkey opens the sample ticket.</p>}
+      {!pdf && <p>Close chiro, turn on airplane mode and open chiro again. If your passkey unlocks the ticket, offline access works on this device.</p>}
       {error && <ErrorBox error={error} />}
       <ActionBar start={<button type="button" disabled={busy} onClick={remove}>Remove sample</button>}>
         {pdf ? <button type="button" onClick={() => { lock(); lockOtherReaders() }}>Lock</button>
