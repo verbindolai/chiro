@@ -180,7 +180,7 @@ function PolicyForm({
         if (changed && !busy) void review()
       }}
     >
-      <Tiers offline={p.offlinePreview ?? false} d={d} limit={limits.tiers} onChange={(tiers) => edit({ ...d, tiers })} onText={onText}>
+      <Tiers offline={p.offlinePreview ?? false} encryptionOff={encryption.data?.enabled === false} d={d} limit={limits.tiers} onChange={(tiers) => edit({ ...d, tiers })} onText={onText}>
         <EncryptionSwitch load={encryption} changed={changed} onTurnOn={onTurnOn} />
       </Tiers>
       <Rules d={d} p={p} limit={limits.rules} onChange={(rules) => edit({ ...d, rules })} onText={onText} />
@@ -233,6 +233,7 @@ function Tiers({
   d,
   limit,
   offline,
+  encryptionOff,
   onChange,
   onText,
   children,
@@ -241,6 +242,8 @@ function Tiers({
   limit?: string
   /** Offline access is on. */
   offline: boolean
+  /** The main switch is off, so that a tick encrypts nothing yet. */
+  encryptionOff: boolean
   onChange: (tiers: TierView[]) => void
   onText: () => void
   children: ReactNode
@@ -257,10 +260,6 @@ function Tiers({
   return (
     <section className="panel" aria-labelledby="policy-tiers">
       <h2 id="policy-tiers">Tiers</h2>
-      <p className="section-lead">
-        The tier of a document decides what AI clients get. The model of a local client runs on your own machines, the model of a
-        cloud client runs at a provider.
-      </p>
       {limit && <AsText part="tiers" reason={limit} onText={onText} />}
       <table className="policy-tiers">
         <thead>
@@ -269,7 +268,10 @@ function Tiers({
             <th scope="col">Local clients get</th>
             <th scope="col">Cloud clients get</th>
             <th scope="col">May ask for single values</th>
-            <th scope="col">Allow encryption</th>
+            <th scope="col">
+              Encrypt
+              {encryptionOff && <span className="policy-off">Encryption is off</span>}
+            </th>
             {offline && <th scope="col">Allow offline</th>}
           </tr>
         </thead>
@@ -328,13 +330,13 @@ function Tiers({
                   </td>
                 </>
               )}
-              <td data-label="Allow encryption" className="policy-check">
+              <td data-label={encryptionOff ? 'Encrypt (encryption is off)' : 'Encrypt'} className="policy-check">
                 {limit ? (
                   t.encryption ? 'Yes' : 'No'
                 ) : (
                   <input
                     type="checkbox"
-                    aria-label={`Allow encryption for ${t.name}`}
+                    aria-label={`Encrypt ${t.name}`}
                     checked={t.encryption ?? false}
                     onChange={(e) => set(i, { encryption: e.target.checked })}
                   />
@@ -358,15 +360,6 @@ function Tiers({
           ))}
         </tbody>
       </table>
-      <p className="section-note">
-        <b>May ask for single values:</b> the client can ask you to show it one replaced value, such as an IBAN.
-        {offline && (
-          <>
-            {' '}
-            <b>Allow offline:</b> your devices can store these documents, encrypted.
-          </>
-        )}
-      </p>
       {children}
     </section>
   )
@@ -388,13 +381,12 @@ function EncryptionSwitch({ load, changed, onTurnOn }: { load: EncryptionLoad; c
           </p>
         ) : v.enabled ? (
           <p>
-            Since {formatDate(v.created)}, for documents in {tiers}. {v.plain > 0 && `${count(v.plain, 'document')} still to encrypt. `}
+            Since {formatDate(v.created)}{v.tiers.length > 0 && `, for documents in ${tiers}`}. {v.plain > 0 && `${count(v.plain, 'document')} still to encrypt. `}
             <Link to="/encryption">{v.plain > 0 ? 'Encrypt them' : 'Manage encryption'}</Link>
           </p>
         ) : (
           <p>
-            If you turn it on, documents in the allowed tiers can only be opened with your passkey or a recovery key. chiro and AI
-            clients can’t read them anymore. <DocsLink to={GUIDE.encryption} />
+            Only you can open the documents in the ticked tiers once it is on. <DocsLink to={GUIDE.encryption} />
           </p>
         )}
         {!v.enabled && !v.problem && why && <p className="muted">{why}</p>}
@@ -465,10 +457,6 @@ function Rules({
   return (
     <section className="panel" aria-labelledby="policy-rules">
       <h2 id="policy-rules">Rules</h2>
-      <p className="section-lead">
-        A rule can put documents into a stricter tier or protect them from deletion for some years. If several rules match, the
-        strictest one wins.
-      </p>
       {limit ? (
         <>
           <AsText part="rules" reason={limit} onText={onText} />
@@ -484,8 +472,7 @@ function Rules({
       ) : (
         <>
           <p className="section-note">
-            You can enter several values with commas, and one of them has to match. <code>*</code> stands for any text, as in{' '}
-            <code>tax/*</code>. If you fill in several fields, all of them have to match.
+            Separate values with commas, <code>*</code> stands for any text. <DocsLink to={GUIDE.rules} />
           </p>
           {d.rules.length === 0 && <p className="muted">No rules yet.</p>}
           <ol className="policy-rules">
@@ -696,16 +683,9 @@ function Settings({ d, onChange }: { d: PolicyDraft; onChange: (settings: Policy
           </Field>
         </div>
       </fieldset>
-      <details className="setting-why">
-        <summary>What these mean</summary>
-        <ul>
-          {SETTING_HELP.map(([label, [help, key]]) => (
-            <li key={key}>
-              <b>{label}:</b> {help} <code className="setting-key">{key}</code>
-            </li>
-          ))}
-        </ul>
-      </details>
+      <p className="muted">
+        <DocsLink to={GUIDE.policySettings}>What these settings do</DocsLink>
+      </p>
     </section>
   )
 }
@@ -724,17 +704,6 @@ const HELP = {
     'search_model',
   ],
 } as const satisfies Record<string, readonly [string, string]>
-
-const SETTING_HELP: [string, readonly [string, string]][] = [
-  ['Default tier', HELP.defaultTier],
-  ['Days in the trash', HELP.trash],
-  ['A client’s search finds them', HELP.askSearch],
-  ['A client sees of them', HELP.askMetadata],
-  ['Documents', HELP.documents],
-  ['Kilobytes of text', HELP.kilobytes],
-  ['Requests for single values', HELP.reveals],
-  ['Search model', HELP.searchModel],
-]
 
 /** One setting: its label and its control. Its help and its key in policies.yaml are one click away. */
 function Field({ id, label, help, yaml, children }: { id: string; label: string; help: string; yaml: string; children: ReactNode }) {
@@ -798,8 +767,7 @@ function TextEditor({
       {open && (
         <>
           <p className="muted">
-            This is the file behind the form. Unsaved changes from the form are not included. You can’t change the tier ids or their
-            order.
+            Unsaved changes from the form are not included.
           </p>
           <textarea
             rows={24}

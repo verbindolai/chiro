@@ -8,7 +8,7 @@ import { Icon } from './icons.tsx'
 import { Plain } from './plain.tsx'
 import type { DocDetail, EncryptionView } from './types.ts'
 import { ErrorBox, Link, Loading, Notice } from './ui.tsx'
-import { encryptedFile, heldKey, isUnlocked, lock, plainName, UNLOCK_MINUTES, useUnlocked } from './unlock.ts'
+import { encryptedFile, heldKey, isUnlocked, plainName, UNLOCK_MINUTES, useUnlocked } from './unlock.ts'
 import { Unlock } from './unlockview.tsx'
 import { decrypt } from './vaultkey.ts'
 
@@ -16,6 +16,7 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
   const view = useLoad(() => api.get<EncryptionView>('/api/encryption'), [])
   const [plain, setPlain] = useState<Uint8Array | null>(null)
   const [busy, setBusy] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const recipient = view.data?.recipient
   const unlocked = useUnlocked(recipient)
@@ -51,7 +52,7 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
     return () => {
       live = false
     }
-  }, [unlocked, recipient, id, shown])
+  }, [unlocked, recipient, id, shown, attempt])
 
   // The tab locked, on its own after five quiet minutes or by "Lock" anywhere: what is decrypted
   // here goes with the key, the download's copy too.
@@ -106,16 +107,13 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
           </span>
           <span className="unlocked-actions">
             <Download bytes={plain} name={plainName(detail.doc.fileName)} />
-            <button
-              type="button"
-              onClick={() => {
-                lock()
-                setPlain(null)
-              }}
-            >
-              <Icon name="tierSealed" size={16} />
-              Lock
-            </button>
+            {/* A kept key has its Lock at the top of the page. */}
+            {!unlocked && (
+              <button type="button" onClick={() => setPlain(null)}>
+                <Icon name="tierSealed" size={16} />
+                Close
+              </button>
+            )}
           </span>
         </div>
         <Plain
@@ -134,11 +132,24 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
         <Icon name="tierSealed" size={28} />
         <strong>This document is encrypted.</strong>
       </p>
-      <p className="muted">
-        Unlock it with your passkey or the recovery key. It is only decrypted in this browser.
-      </p>
-      {error && <ErrorBox error={error} />}
-      {busy || (unlocked && !error) ? <Loading what="Decrypting" /> : <Unlock view={view.data} action="Unlock to view" onKey={open} />}
+      {error && (
+        <ErrorBox
+          error={error}
+          onRetry={
+            unlocked
+              ? () => {
+                  setError(null)
+                  setAttempt((n) => n + 1)
+                }
+              : undefined
+          }
+        />
+      )}
+      {busy || (unlocked && !error) ? (
+        <Loading what="Decrypting" />
+      ) : (
+        !unlocked && <Unlock view={view.data} action="Unlock to view" offerKeep onKey={open} />
+      )}
     </section>
   )
 }

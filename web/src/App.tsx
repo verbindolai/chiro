@@ -30,6 +30,7 @@ import Vault from './pages/Vault.tsx'
 import type { Session } from './types.ts'
 import { Icon, Wordmark, type IconName } from './icons.tsx'
 import { lock } from './unlock.ts'
+import { UnlockedBar } from './unlockview.tsx'
 import { currentInstallation } from './deviceMirrors.ts'
 import { lockOtherReaders } from './offlineShell.ts'
 import { PALETTE_KEY } from './format.ts'
@@ -298,6 +299,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
       <main className="content">
         {/* Every page in one container: up to 1400 px, centred on a wider screen. */}
         <div className="frame">
+          <UnlockedBar />
           {counts?.keysLocked && (
             <div className="warning-bar" role="status">
               <span>

@@ -46,7 +46,6 @@ function Locked({ state }: { state: OfflineState }) {
       <SyncProblem problem={state.problem} />
       {local.error ? <ErrorBox error={local.error} onRetry={local.reload} /> : !data ? <Loading what="Checking this device" /> : <>
         {data.head ? <>
-          <p>Unlock the documents on this device with your passkey. You don’t need a connection.</p>
           <p><button type="button" className="primary" disabled={busy} onClick={unlock}>
             <Icon name="passkeys" size={16} /> {busy ? 'Unlocking…' : 'Unlock'}
           </button></p>

@@ -12,7 +12,7 @@ export function tierWords(tiers: { name: string }[]): string {
 
 /** Why encryption cannot be turned on in this browser now, or null when it can. */
 export function cannotTurnOn(view: EncryptionView, passkeys: string | null): string | null {
-  if (view.tiers.length === 0) return 'Allow encryption for at least one tier and save first.'
+  if (view.tiers.length === 0) return 'Tick “Encrypt” for at least one tier and save first.'
   if (!view.rpId) return 'This needs a passkey, and passkeys need an https address (CHIRO_PUBLIC_URL).'
   return passkeys
 }

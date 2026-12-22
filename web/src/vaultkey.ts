@@ -77,7 +77,7 @@ export function parseKey(text: string): string {
     .filter(Boolean)
   if (words.length === 0) throw new Error('Enter the 24 words, or the line that starts with AGE-SECRET-KEY-1.')
   const unknown = words.find((w) => !wordlist.includes(w))
-  if (unknown) throw new Error(`“${unknown}” is not one of the recovery key’s words.`)
+  if (unknown) throw new Error(`“${unknown}” is not on the recovery word list. Check the spelling.`)
   if (words.length !== WORDS) throw new Error(`The recovery key has ${WORDS} words; these are ${words.length}.`)
   try {
     return identityOf(mnemonicToEntropy(words.join(' '), wordlist))
