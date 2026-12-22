@@ -7,7 +7,8 @@ import { useFlight, useLoad } from '../hooks.ts'
 import type { Done, PasskeyInfo, SessionView } from '../types.ts'
 import { ConfirmButton, ErrorBox, FormPage, Loading, Notice, PageHeader } from '../ui.tsx'
 import { lock } from '../unlock.ts'
-import { installation, testRecord } from '../shared.ts'
+import { testRecord } from '../shared.ts'
+import { browserDisk } from '../offlineDisk.ts'
 import { lockOtherReaders } from '../offlineShell.ts'
 import { confirmTouch, createPasskey, passkeyError } from '../webauthn.ts'
 
@@ -15,8 +16,8 @@ type Options = { ceremony: string; publicKey: Record<string, unknown> }
 
 /** The owner's passkeys and signed-in sessions. */
 export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
-  const registration = useLoad(async () => !!(await installation()), [])
-  const offline = useLoad(async () => !!(await testRecord()), [])
+  const stored = useLoad(async () => !!(await browserDisk.head()), [])
+  const sample = useLoad(async () => !!(await testRecord()), [])
   const passkeys = useLoad(() => api.get<PasskeyInfo[]>('/api/passkeys'), [])
   const sessions = useLoad(() => api.get<SessionView[]>('/api/sessions'), [])
   const [name, setName] = useState('')
@@ -87,14 +88,12 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
           docs={GUIDE.passkeys}
         >
           <ConfirmButton label="Sign out" title="Sign this browser out?" confirm="Sign out" danger={false} onConfirm={() => signOut()}>
-            {offline.data && <p>The sample ticket for offline access stays on this device. <a href="/offline">Open or remove it</a></p>}
+            {stored.data && <p>Your offline documents stay on this device. <a href="/offline">Open or remove them</a></p>}
+            {sample.data && <p>The sample ticket for offline access stays on this device. <a href="/offline">Open or remove it</a></p>}
           </ConfirmButton>
         </PageHeader>
       }
     >
-      {registration.data && (
-        <p>This browser is set up for offline access. <a href="/offline">Open offline documents</a></p>
-      )}
       {notice && <Notice kind="ok">{notice}</Notice>}
       {error && <ErrorBox error={error} />}
       <section className="panel">

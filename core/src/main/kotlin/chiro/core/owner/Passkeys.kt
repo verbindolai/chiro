@@ -277,8 +277,8 @@ class Passkeys(
 
     companion object {
         /** How long a session lives from its sign-in, and without a request. */
-        val MAX_AGE: Duration = Duration.ofDays(14)
-        val IDLE: Duration = Duration.ofDays(3)
+        val MAX_AGE: Duration = Duration.ofDays(7)
+        val IDLE: Duration = Duration.ofDays(1)
         val ENROLL_TTL: Duration = Duration.ofMinutes(10)
 
         private val RANDOM = SecureRandom()

@@ -38,7 +38,7 @@ docker compose exec chiro chiro passkeys enroll /vault --name "Laptop"
 ```
 
 From then on, the app's Passkeys page adds passkeys on further devices, lists them and the
-signed-in sessions, and removes them; a session lasts at most 14 days, and ends after 3 days without
+signed-in sessions, and removes them; a session lasts at most 7 days, and ends after 1 day without
 use. A new passkey, on this device or by a link for another, takes the touch of one you have: a
 signed-in browser alone adds none, so a stolen session cannot make itself a way back in. Every
 new passkey sends a push, the one from the shell's link too. To recover (a lost phone, no passkey
