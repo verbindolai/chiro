@@ -11,6 +11,7 @@ import chiro.core.ocr.OcrText
 import chiro.core.policy.Policies
 import chiro.core.policy.TierResolver
 import chiro.core.text.NoteText
+import chiro.core.util.DurableFile
 import chiro.core.util.Ulid
 import chiro.core.vault.Document
 import chiro.core.vault.FileNames
@@ -101,7 +102,10 @@ class PlanEngine(
         val undo: UndoRecord,
         /** The documents the plan left encrypted: no log keeps their text ([UndoLog.redact]). */
         val sealed: Set<String> = emptySet(),
-        /** Those of [sealed] that are files, whose notes stay readable: not Markdown documents. */
+        /**
+         * Those of [sealed] that are files by their name, not Markdown documents: what an undo
+         * record that does not say so itself ([UndoRecord.notes]) takes an `edit_note` of theirs for.
+         */
         val notesOnly: Set<String> = emptySet(),
     )
 
@@ -1188,9 +1192,15 @@ class PlanEngine(
         val rollback = ArrayDeque<() -> Unit>()
         val events = mutableListOf<JournalEvent>()
         val inverse = mutableListOf<Op>()
+        // For each document an `edit_note` names: whether every one of them wrote the `## Notes`
+        // of a notes file, which stay readable, and none a Markdown document's own text.
+        val wroteNotes = mutableMapOf<String, Boolean>()
         afterApply.clear()
         try {
             for (op in plan.ops) {
+                if (op is EditNote) {
+                    wroteNotes.merge(op.doc, docs[op.doc]?.kind != Document.Kind.MARKDOWN) { a, b -> a && b }
+                }
                 val undoThis = execute(op, plan, docs, rollback, events)
                 inverse.addAll(0, undoThis)
             }
@@ -1206,7 +1216,8 @@ class PlanEngine(
         // no text, in this plan's record or an earlier one. What a plan did stays readable; the step
         // that would put earlier text back goes.
         val sealedNow = docs.filter { (id, doc) -> doc.encrypted && byId[id]?.encrypted != true }
-        // A file's `## Notes` stay readable in its notes file anyway; a Markdown document's body does not.
+        // For records that do not say what their `edit_note` wrote: a file's `## Notes` stay
+        // readable in its notes file anyway; a Markdown document's body does not.
         val notesOnly = sealedNow.filterValues { !it.plainName.endsWith(".md", ignoreCase = true) }.keys
         // Undoing "came in and was encrypted" is "goes to the trash", where an encrypted file
         // stays encrypted: that needs no key.
@@ -1220,6 +1231,12 @@ class PlanEngine(
                 ops = plan.ops,
                 inverse = undoing,
                 before = plan.before,
+                notes =
+                    wroteNotes
+                        .takeIf { it.isNotEmpty() }
+                        ?.filterValues { it }
+                        ?.keys
+                        ?.toList(),
             ).withoutTextOf(sealedNow.keys, notesOnly)
         return Applied(events, record, sealedNow.keys, notesOnly)
     }
@@ -1884,7 +1901,10 @@ class PlanEngine(
             } else {
                 FrontmatterWriter.write(OcrText.remove(oldText), data).replace("![[${doc.fileName}]]", "![[$name]]")
             }
-        notes.writeText(text)
+        // On the disk before the plain file and its notes go: a power cut must not leave the encrypted
+        // file with an empty notes file and nothing to write it from. The folder's names go with it,
+        // the encrypted file's too.
+        DurableFile.create(notes, text)
         if (oldNotes != null && oldText != null) {
             Files.delete(oldNotes)
             oldNotesText = oldNotes to oldText
@@ -1976,14 +1996,16 @@ class PlanEngine(
             val body = Frontmatter.parse(plain)?.body ?: plain
             val own = notesSection(fm?.body ?: "").trim()
             val added = if (own.isEmpty()) "" else (if (body.endsWith("\n")) "" else "\n") + "\n## Notes\n$own\n"
-            target.writeText(FrontmatterWriter.write("", data) + body + added)
+            DurableFile.create(target, FrontmatterWriter.write("", data) + body + added)
         } else {
             staged.moveTo(target)
             placed = true
+            // On the disk before the encrypted file goes: the server cannot make these bytes again.
+            DurableFile.settle(target)
             data["file"] = after.fileName
             data["sha256"] = expected
             val text = FrontmatterWriter.write(oldText, data).replace("![[${doc.fileName}]]", "![[${after.fileName}]]")
-            notes.writeText(text)
+            DurableFile.create(notes, text)
         }
         Files.delete(oldNotes)
         notesGone = true

@@ -123,6 +123,8 @@ class AuditLog(
     private val dir: Path,
     private val clock: Clock = Clock.systemUTC(),
     private val sent: Path? = null,
+    /** For [forget]: which months need reading. */
+    private val marks: LogMarks? = null,
 ) {
     @Synchronized
     fun append(record: AuditRecord): AuditRecord {
@@ -162,8 +164,10 @@ class AuditLog(
      * Deletes the kept copies in `released/` of every request that named one of [documents]: they
      * are encrypted now, and a text chiro once gave a client would be a plain copy of some of
      * theirs, in the vault and in every backup of it. A list that named one among others goes
-     * whole: rather one text too many than one too few. The records stay as they are. Returns,
-     * for each document, how many texts went.
+     * whole: rather one text too many than one too few. The records stay as they are. Returns how
+     * many texts went for each document they named: those of [documents], and the others a list
+     * named with them, whose text went too. With [marks], only the months that name one of
+     * [documents] in a request with a kept text are read.
      */
     @Synchronized
     fun forget(documents: Set<String>): Map<String, Int> {
@@ -171,15 +175,35 @@ class AuditLog(
         if (documents.isEmpty() || !folder.isDirectory()) return emptyMap()
         val kept = folder.listDirectoryEntries("*.txt").associateBy { it.name.removeSuffix(".txt") }
         if (kept.isEmpty()) return emptyMap()
-        val gone = mutableSetOf<Pair<String, String>>()
-        for (record in read()) {
-            val file = kept[record.request] ?: continue
-            val named = (listOfNotNull(record.doc) + record.docs.orEmpty()).filter { it in documents }
-            if (named.isEmpty()) continue
-            Files.deleteIfExists(file)
-            named.forEach { gone += it to record.request }
+        // For each request with a kept text: every document its records name.
+        val named = LinkedHashMap<String, MutableSet<String>>()
+        for (file in dir.listDirectoryEntries("*.jsonl").sortedBy { it.name }) {
+            if (marks?.mayHold(file, documents) == false) continue
+            val stamp = LogMarks.Stamp.of(file)
+            val inFile = mutableSetOf<String>()
+            var readAll = true
+            for (line in file.readLines()) {
+                if (line.isBlank()) continue
+                val record = runCatching { json.decodeFromString(AuditRecord.serializer(), line) }.getOrNull()
+                if (record == null) {
+                    readAll = false
+                    continue
+                }
+                if (record.request !in kept) continue
+                val docs = listOfNotNull(record.doc) + record.docs.orEmpty()
+                named.getOrPut(record.request) { mutableSetOf() } += docs
+                inFile += docs
+            }
+            // A line chiro could not read may name anything: such a month is read every time.
+            marks?.note(file, stamp.takeIf { readAll }, inFile)
         }
-        return gone.groupingBy { it.first }.eachCount()
+        val gone = HashMap<String, Int>()
+        for ((request, docs) in named) {
+            if (docs.none { it in documents }) continue
+            Files.deleteIfExists(kept.getValue(request))
+            docs.forEach { gone.merge(it, 1, Int::plus) }
+        }
+        return gone
     }
 
     /** The text [request] released, if a copy was kept. */
@@ -356,6 +380,10 @@ class AuditLog(
         /** [AuditRecord.tool] and [AuditRecord.decision] of the note that a document's kept texts went. */
         const val ENCRYPTION = "encryption"
         const val TEXT_REMOVED = "text removed"
+
+        /** [AuditRecord.reasons] of that note: for the document that was encrypted, and for one a list named with it. */
+        const val ENCRYPTED = "document encrypted"
+        const val LISTED_WITH_ENCRYPTED = "listed with a document that was encrypted"
 
         /**
          * Removes texts in [dir] (`.chiro/sent/`, or a chat's folder in it), what was sent and what

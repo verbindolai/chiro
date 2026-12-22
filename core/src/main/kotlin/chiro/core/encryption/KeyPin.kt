@@ -1,14 +1,13 @@
 package chiro.core.encryption
 
 import chiro.core.config.DataDir
+import chiro.core.util.DurableFile
 import chiro.core.vault.VaultSnapshot
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
-import kotlin.io.path.writeText
 
 /**
  * The public key chiro noted when the owner turned encryption on, kept outside the vault: in
@@ -29,9 +28,8 @@ class KeyPin(
     fun write(recipient: String) {
         require(Encryption.RECIPIENT.matches(recipient)) { "not an age public key" }
         DataDir.ensure(file.parent)
-        val temp = file.resolveSibling("${file.fileName}.tmp")
-        temp.writeText("$recipient\n")
-        Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        // Forced to the disk: a note that came back empty after a power cut would let any key in.
+        DurableFile.replace(file, "$recipient\n", temp = file.resolveSibling("${file.fileName}.tmp"))
     }
 
     fun clear() {
