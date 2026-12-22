@@ -636,7 +636,7 @@ private fun preview(
             releaseWire,
             flags,
             "never",
-            note = "A ${resolution.effective} document never leaves the server: no client sees it, not even in search.",
+            note = "AI clients never get a ${resolution.effective} document, not even in search.",
         )
     }
     val waitNote = if (waits) " A client gets it only after you approve its request." else ""

@@ -123,11 +123,15 @@ text, either only after your approval, or nothing. The default tiers, from most 
 `redacted`, `ask` and `sealed`; `policies.yaml` defines them and can rename or add tiers. A
 document's tier is the most restrictive of its folders' tiers, the rules in `policies.yaml` that
 match it, and its own `tier`; a setting below can tighten a tier, never loosen it. The last tier
-never leaves the server.
+is never released to a client and never in a folder mirror.
 
 `encryption` on a tier says whether its documents are encrypted while encryption is on: `allow` or
 `none`. Without the key, the last tier allows it and every other tier does not. It turns nothing on
 by itself: that takes `encryption.yaml`, described next.
+
+`offline` on a tier says whether your own devices may keep its documents for use without a
+connection: `allow` or `none`. Without the key, every tier but the last allows it. An encrypted
+document goes by the tier it is filed in, and stays encrypted on the device.
 
 ## Encrypted documents
 

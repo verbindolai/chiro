@@ -52,6 +52,8 @@ data class TierView(
      * tier's unless the file says `none`). Null in a request leaves it as it is.
      */
     val encryption: Boolean? = null,
+    /** Whether devices may keep its documents offline (`offline: allow`). Null in a request leaves it as it is. */
+    val offline: Boolean? = null,
 )
 
 @Serializable
@@ -83,6 +85,8 @@ data class PoliciesAnswer(
     val formLimits: Map<String, String> = emptyMap(),
     /** Comments inside the `rules:` block, which a change of the rules in the form drops. */
     val rulesComments: Int = 0,
+    /** Offline access is on, so what tiers allow offline matters. */
+    val offlinePreview: Boolean = false,
 )
 
 @Serializable
@@ -121,6 +125,15 @@ data class TierImpact(
     val releases: List<ReleaseChange> = emptyList(),
     /** Tiers whose documents the change allows to be encrypted, or no longer. */
     val encryption: List<EncryptionChange> = emptyList(),
+    /** Tiers whose documents devices may keep offline now, or no longer. */
+    val offline: List<OfflineChange> = emptyList(),
+)
+
+/** Whether devices may keep a tier's documents offline, where a change of policies changes it. */
+@Serializable
+data class OfflineChange(
+    val tier: String,
+    val allowed: Boolean,
 )
 
 /** Whether a tier's documents are encrypted while encryption is on, where a change of policies changes it. */
@@ -226,6 +239,7 @@ internal fun Route.policyRoutes(context: OwnerContext) {
                         it.cloud.name.lowercase(),
                         it.reveal,
                         p.encrypts(it.id),
+                        p.offline(it.id),
                     )
                 },
                 p.rules.map { r ->
@@ -241,6 +255,7 @@ internal fun Route.policyRoutes(context: OwnerContext) {
                 formEditable = shape.limits.isEmpty(),
                 formLimits = shape.limits,
                 rulesComments = shape.rulesComments,
+                offlinePreview = context.offlinePreview,
             ),
         )
     }
@@ -436,8 +451,8 @@ private fun impactOf(
     val last = next.tiers.lastOrNull()
     if (last != null && (last.local.name != "DENY" || last.cloud.name != "DENY")) {
         errors +=
-            "the last tier, ${last.id}, is server-only: local and cloud stay deny, so what it holds never " +
-            "leaves this server"
+            "the last tier, ${last.id}, is closed to AI clients: local and cloud stay deny, so no client " +
+            "ever gets what it holds"
     }
     if (!next.isKnown(next.defaultTier)) errors += "default_tier names no tier"
     next.rules.filter { it.tier != null && !next.isKnown(it.tier!!) }.forEach {
@@ -462,6 +477,10 @@ private fun impactOf(
         revealOn = next.tiers.filter { it.reveal && !current.reveals(it.id) }.map { it.id },
         releases = releases,
         encryption = encryptionChanges(context, snapshot, current, next),
+        offline =
+            next.tiers
+                .filter { next.offline(it.id) != current.offline(it.id) }
+                .map { OfflineChange(it.id, next.offline(it.id)) },
     )
 }
 

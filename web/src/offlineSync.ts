@@ -3,7 +3,7 @@
 // with the server once more at the end counts as complete. An interruption anywhere leaves a copy
 // that opens, and the next sync goes on from it.
 
-import { LockedError, type Catalog, type Entry, type OfflineDocument, type OpenCopy, type StoredFile } from './offlineStore.ts'
+import { LockedError, type Catalog, type Entry, type OfflineDocument, type OpenCopy, type StoredFile, type VaultKey } from './offlineStore.ts'
 import { Sha256 } from './sha256.ts'
 import type { Scope } from './deviceMirrors.ts'
 
@@ -15,6 +15,7 @@ export type Manifest = {
   tiers: { id: string; name: string }[]
   unavailable: number
   documents: OfflineDocument[]
+  key?: VaultKey | null
 }
 
 /** The server, as an installation that proved itself sees it. */
@@ -111,6 +112,7 @@ function take(copy: OpenCopy, m: Manifest): Omit<Catalog, 'synced'> {
     scope: m.scope,
     tiers: m.tiers,
     unavailable: m.unavailable,
+    key: m.key,
     documents: m.documents.map((d) => ({ ...d, file: d.sha256 ? files.get(d.id) : undefined })),
     complete: false,
   }

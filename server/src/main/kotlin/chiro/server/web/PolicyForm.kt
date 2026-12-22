@@ -74,7 +74,7 @@ internal object PolicyForm {
     const val TIERS = "tiers"
     const val RULES = "rules"
 
-    private val TIER_KEYS = setOf("id", "name", "local", "cloud", "reveal", "encryption")
+    private val TIER_KEYS = setOf("id", "name", "local", "cloud", "reveal", "encryption", "offline")
     private val RULE_KEYS = setOf("name", "match", "tier", "hold_years")
     private val MATCH_KEYS = setOf("tags", "type", "correspondent", "path")
     private val REDACTING = setOf(Release.REDACTED, Release.APPROVE_REDACTED)
@@ -235,9 +235,10 @@ internal object PolicyForm {
                     return null
                 }
                 // What the file leaves to the default stays unsaid until it differs.
-                val said = current.tiers.first { it.id == t.id }.encryption
-                val encryption = t.encryption?.takeIf { it != current.encrypts(t.id) } ?: said
-                Tier(t.id, t.name.trim(), local, cloud, t.reveal, encryption)
+                val said = current.tiers.first { it.id == t.id }
+                val encryption = t.encryption?.takeIf { it != current.encrypts(t.id) } ?: said.encryption
+                val offline = t.offline?.takeIf { it != current.offline(t.id) } ?: said.offline
+                Tier(t.id, t.name.trim(), local, cloud, t.reveal, encryption, offline)
             }
         val changed = next.indices.filter { next[it] != current.tiers[it] }
         if (changed.isEmpty()) return null
@@ -248,8 +249,10 @@ internal object PolicyForm {
         changed.forEach { i ->
             val t = next[i]
             if (i == next.lastIndex) {
-                if (t.copy(encryption = null) != current.tiers[i].copy(encryption = null)) {
-                    errors += "the last tier, ${t.id}, never leaves the server; the form changes only its encryption"
+                val was = current.tiers[i]
+                if (t.copy(encryption = was.encryption, offline = was.offline) != was) {
+                    errors +=
+                        "AI clients never get the last tier, ${t.id}: the form changes only its encryption and offline use"
                 }
                 return@forEach
             }
@@ -307,6 +310,7 @@ internal object PolicyForm {
                     Triple("cloud", a.cloud != b.cloud, b.cloud.name.lowercase()),
                     Triple("reveal", a.reveal != b.reveal, if (b.reveal) "approve" else "none"),
                     Triple("encryption", a.encryption != b.encryption, if (b.encryption == true) "allow" else "none"),
+                    Triple("offline", a.offline != b.offline, if (b.offline == true) "allow" else "none"),
                 ).filter { it.second }
             // A key the item lacks goes below its last line, indented like its first key.
             val missing = fields.filter { item.tuple(it.first) == null && !(it.first == "reveal" && !b.reveal) }

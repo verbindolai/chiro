@@ -1,5 +1,6 @@
 package chiro.server.web
 
+import chiro.core.encryption.Encryption
 import chiro.core.mirror.MirrorSelection
 import chiro.core.policy.Policies
 import chiro.core.vault.VaultSnapshot
@@ -40,12 +41,16 @@ private data class Preview(
     val originals: Int,
     val originalBytes: Long,
     val unavailable: Int,
+    /** Of [documents], the encrypted ones: opening one asks for the passkey again. */
+    val encrypted: Int,
 )
 
 @Serializable
 private data class TestPasskey(
     val credential: String,
     val name: String,
+    /** It opens encrypted documents too. */
+    val unlocks: Boolean,
 )
 
 @Serializable
@@ -65,10 +70,17 @@ internal fun Route.deviceMirrorRoutes(context: OwnerContext) {
         if (rp == null || current == null) {
             throw ApiException(HttpStatusCode.Conflict, "Sign in with a passkey at chiro’s HTTPS address.")
         }
-        val choices = context.passkeys.all().map { TestPasskey(it.id, it.name) }
         val snapshot = context.snapshot()
+        val wraps =
+            Encryption
+                .of(snapshot)
+                ?.passkeys
+                .orEmpty()
+                .filter { it.rp == rp.id }
+                .map { it.credential }
+        val choices = context.passkeys.all().map { TestPasskey(it.id, it.name, it.id in wraps) }
         call.respond(
-            TestPasskeys(rp.id, current.passkey, choices, tierChoices(context, snapshot), areaChoices(snapshot)),
+            TestPasskeys(rp.id, current.passkey, choices, offlineTiers(context, snapshot), areaChoices(snapshot)),
         )
     }
     val registry = DeviceRegistry(context.data, context.vault.vault)
@@ -152,20 +164,29 @@ private fun preview(
         if (selection.areas.isEmpty() ||
             selection.areas.distinct().size != selection.areas.size ||
             selection.areas.any { it !in areas } ||
-            !policies.isKnown(limit) ||
-            limit == policies.serverOnly
+            !policies.isKnown(limit)
         ) {
             throw ApiException(
                 HttpStatusCode.BadRequest,
                 "Choose an available tier and at least one vault area.",
             )
         }
-        val selected = MirrorSelection(limit, selection.areas).device(snapshot, policies)
+        // The owner confirms what they saw: the tiers as they are now, none left out in silence.
+        val offline =
+            policies.tiers.map { it.id }.filter {
+                policies.offline(it) &&
+                    policies.rank(it) <= policies.rank(limit)
+            }
+        if (limit !in offline || selection.tiers != offline) {
+            throw ApiException(HttpStatusCode.Conflict, "The tiers allowed offline changed. Reload and choose again.")
+        }
+        val selected = MirrorSelection(limit, selection.areas).device(snapshot, policies, selection.tiers)
         Preview(
             selected.documents.size,
             if (selection.originals) selected.documents.size else 0,
             if (selection.originals) selected.originalBytes else 0L,
             selected.unavailable,
+            selected.documents.count { it.encrypted },
         )
     }
 

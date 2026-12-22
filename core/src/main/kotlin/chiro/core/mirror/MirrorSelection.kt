@@ -39,18 +39,33 @@ class MirrorSelection(
         }
     }
 
-    /** A device must be able to identify a document even after it moves. Never guess on a broken scan. */
+    /**
+     * A device must be able to identify a document even after it moves. Never guess on a broken scan.
+     * Of the tiers up to the limit it gets those that allow offline copies and that its owner
+     * confirmed for it ([confirmed]; null: every one): a tier allowed again waits for that. An
+     * encrypted document goes by the tier it is filed in; the device gets the encrypted file.
+     */
     fun device(
         snapshot: VaultSnapshot,
         policies: Policies,
+        confirmed: List<String>? = null,
     ): DeviceSelection {
-        require(!areas.isNullOrEmpty() && tierLimit != null && takesTier(policies, tierLimit))
+        require(!areas.isNullOrEmpty() && tierLimit != null && policies.isKnown(tierLimit))
         check(snapshot.problems.none { it.code in inconsistent })
         val ids = snapshot.documents.mapNotNull { it.meta.id }
         check(ids.distinct().size == ids.size)
         check(snapshot.folderNotes.values.none { it.tier?.let(policies::isKnown) == false })
         check(snapshot.documents.none { it.meta.tier?.let(policies::isKnown) == false })
-        val candidates = documents(snapshot, policies)
+        val resolver = TierResolver(policies, snapshot.folderNotes)
+        val candidates =
+            snapshot.documents.filter {
+                val tier = resolver.resolve(it).wanted
+                it.location.zone == Location.Zone.VAULT &&
+                    takesArea(it.path) &&
+                    policies.rank(tier) in 0..policies.rank(tierLimit) &&
+                    policies.offline(tier) &&
+                    (confirmed == null || tier in confirmed)
+            }
         val eligible =
             candidates.filter {
                 it.location.id != null &&

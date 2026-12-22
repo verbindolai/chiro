@@ -9,7 +9,7 @@ const written = new WeakMap<Entry, string>()
 function words(d: Entry) {
   let text = written.get(d)
   if (text === undefined) {
-    text = fold([d.title, d.correspondent, d.folder, d.fileName, d.date, d.type?.replace(/[-_]+/g, ' '), ...(d.tags ?? []), d.notes].filter(Boolean).join('\n'))
+    text = fold([d.title, d.correspondent, d.folder, d.fileName, d.date, d.type?.replace(/[-_]+/g, ' '), ...(d.tags ?? []), !d.encrypted && d.notes].filter(Boolean).join('\n'))
     written.set(d, text)
   }
   return text

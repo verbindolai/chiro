@@ -1,6 +1,8 @@
 package chiro.server
 
 import chiro.core.config.Environment
+import chiro.core.encryption.Encryption
+import chiro.core.encryption.PasskeyWrap
 import chiro.core.knownsecrets.KnownSecretsSource
 import chiro.core.service.VaultService
 import io.ktor.client.request.get
@@ -30,10 +32,13 @@ import java.util.UUID
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.name
+import kotlin.io.path.readBytes
 import kotlin.io.path.readText
+import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -82,10 +87,13 @@ class DeviceSyncApiTest {
             areas: String,
             tier: String,
             originals: Boolean,
+            tiers: List<String> = listOf("open", "redacted", "ask").let { it.take(it.indexOf(tier) + 1) },
         ) {
             val key = b64.encodeToString(keys.public.encoded)
             val bound = if (version == 0L) "" else ",\"vault\":\"$binding\""
-            val scope = """{"areas":[$areas],"tierLimit":"$tier","originals":$originals}"""
+            val scope = """{"areas":[$areas],"tierLimit":"$tier","originals":$originals,"tiers":[${tiers.joinToString {
+                "\"$it\""
+            }}]}"""
             val change =
                 """{"id":"$id","name":"Phone","scope":$scope,"version":$version,"publicKey":"$key"$bound}"""
             val asked = owner.postJson("$base/options", change).obj
@@ -308,6 +316,101 @@ class DeviceSyncApiTest {
                 note.writeText(before)
                 assertEquals(HttpStatusCode.OK, phone.file(document).status, note.name)
             }
+        }
+
+    @Test
+    fun `a tier no longer allowed offline leaves the device, and comes back only once it is confirmed`() =
+        testApplication {
+            val phone = installation()
+            phone.save("\"30-39\"", "ask", true)
+            phone.prove()
+            val policies = vault.resolve("00-09 System/01 Chiro/policies.yaml")
+            val before = policies.readText()
+
+            suspend fun held() =
+                phone
+                    .manifest()
+                    .documents
+                    .map { it.str("tier") }
+                    .toSet()
+            val all = phone.manifest().documents
+            val ask = all.first { it.str("tier") == "ask" }
+            assertTrue(held().size > 1)
+            policies.writeText(
+                before.replace("    cloud: approve_redacted\n", "    cloud: approve_redacted\n    offline: none\n"),
+            )
+            assertFalse("ask" in held())
+            assertEquals(HttpStatusCode.Conflict, phone.file(ask).status)
+            // Allowed again, it waits for the owner's confirmation on the device.
+            policies.writeText(before)
+            assertFalse("ask" in held())
+            // A tier in the middle can be left out.
+            policies.writeText(before.replace("    cloud: redacted\n", "    cloud: redacted\n    offline: none\n"))
+            assertFalse("redacted" in held())
+            phone.save("\"30-39\"", "ask", true, listOf("open", "ask"))
+            phone.prove()
+            assertTrue("ask" in held())
+            // Allowed again: still nothing of it until the owner confirms on the device.
+            policies.writeText(before)
+            assertFalse("redacted" in held())
+            phone.save("\"30-39\"", "ask", true)
+            phone.prove()
+            assertEquals(all.size, phone.manifest().documents.size)
+        }
+
+    @Test
+    fun `the last tier syncs once it is allowed, and an encrypted document as its age file with the wrapped key`() =
+        testApplication {
+            // What chiro leaves behind when it encrypts a document; the file only has to be opaque here.
+            val file = vaultFile("Jahreslizenz Code-Editor.pdf")
+            val cipher = "age-encryption.org/v1 opaque".toByteArray()
+            val notes = file.resolveSibling("${file.name}.md")
+            val plain = sha256(file.readBytes())
+            val sealing = "tier: sealed\nencrypted: age\nplain_sha256: $plain"
+            val own =
+                notes
+                    .readText()
+                    .replace("file: \"${file.name}\"", "file: \"${file.name}.age\"")
+                    .replace("sha256: $plain", "sha256: ${sha256(cipher)}")
+                    .replaceFirst("---\n", "---\n$sealing\n")
+            val age = file.resolveSibling("${file.name}.age")
+            age.writeBytes(cipher)
+            age.resolveSibling("${age.name}.md").writeText(own)
+            Files.delete(file)
+            Files.delete(notes)
+            val wrap = PasskeyWrap("Y3JlZA", "Phone", "localhost", "2026-01-02", "A".repeat(16), "d3JhcA")
+            val encryption = Encryption("age1" + "q".repeat(58), "2026-01-02", "A".repeat(43), listOf(wrap))
+            vault.resolve("00-09 System/01 Chiro/encryption.yaml").writeText(encryption.yaml())
+            val phone = installation()
+            phone.save("\"30-39\"", "ask", true)
+            phone.prove()
+            val closed = phone.manifest()
+            assertTrue(closed.documents.none { it.str("fileName") == file.name })
+            assertTrue(closed["key"] in setOf(null, JsonNull))
+
+            val policies = vault.resolve("00-09 System/01 Chiro/policies.yaml")
+            val sealed = policies.readText().substringAfter("id: sealed").substringBefore("\nrules:")
+            policies.writeText(policies.readText().replace(sealed, sealed.trimEnd() + "\n    offline: allow\n"))
+            assertEquals(closed.documents.size, phone.manifest().documents.size, "it waits for the owner")
+            phone.save("\"30-39\"", "sealed", true, listOf("open", "redacted", "ask", "sealed"))
+            phone.prove()
+            val manifest = phone.manifest()
+            val document = manifest.documents.single { it.str("fileName") == file.name }
+            assertEquals("sealed", document.str("tier"))
+            assertEquals("pdf", document.str("media"))
+            assertEquals("true", document.str("encrypted"))
+            assertEquals(1, manifest.documents.count { it.str("encrypted") == "true" })
+            assertContentEquals(cipher, phone.file(document).bodyAsBytes())
+            val key = manifest["key"]!!
+            assertEquals(encryption.recipient, key.str("recipient"))
+            assertEquals(encryption.prfSalt, key.str("prfSalt"))
+            val sent = key.obj["wraps"]!!.jsonArray.single()
+            assertEquals(wrap.wrapped, sent.str("wrapped"))
+            assertEquals(setOf("credential", "rp", "nonce", "wrapped"), sent.obj.keys)
+            // Titles and details alone need no key.
+            phone.save("\"30-39\"", "sealed", false, listOf("open", "redacted", "ask", "sealed"))
+            phone.prove()
+            assertTrue(phone.manifest()["key"] in setOf(null, JsonNull))
         }
 
     @Test

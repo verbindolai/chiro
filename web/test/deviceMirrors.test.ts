@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { findDevice, type Installation } from '../src/deviceMirrors.ts'
+import { findDevice, offlineTiers, tierState, type Installation } from '../src/deviceMirrors.ts'
 import { getPasskeyWithSecret } from '../src/webauthn.ts'
 
 test('only an exact installation and vault match can identify a retirement', () => {
@@ -37,4 +37,13 @@ test('device confirmation can check PRF while keeping it out of the signed-in AP
   assert.equal(result, secret.buffer)
   assert.deepEqual(credential.clientExtensionResults, {})
   assert.equal(credential.id, id)
+})
+
+test('a tier waits for a confirmation, or stops, as the policies say', () => {
+  const tiers = [{ id: 'open', name: 'Open' }, { id: 'redacted', name: 'Redacted', offline: false }, { id: 'ask', name: 'Ask' }]
+  const ids = (list: { id: string }[]) => list.map((t) => t.id)
+  assert.deepEqual(ids(offlineTiers(tiers, 'ask')), ['open', 'ask'])
+  assert.deepEqual(offlineTiers(tiers, 'gone'), [])
+  const state = tierState(tiers, { areas: [], originals: true, tierLimit: 'ask', tiers: ['open', 'redacted'] })
+  assert.deepEqual([ids(state.held), ids(state.waiting), ids(state.stopped)], [['open'], ['ask'], ['redacted']])
 })

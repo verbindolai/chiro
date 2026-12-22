@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, message } from '../api.ts'
 import {
-  currentInstallation, devicesPath, findDevice, forgetInstallation, registeredDevices, saveDevice, startCopy,
-  type Device, type Scope,
+  currentInstallation, devicesPath, findDevice, forgetInstallation, offlineTiers, registeredDevices, saveDevice, startCopy, tierState,
+  type Device, type Scope, type TierChoice,
 } from '../deviceMirrors.ts'
 import { GUIDE } from '../docs.ts'
 import { bytes, count, formatDate, relative } from '../format.ts'
@@ -17,16 +17,20 @@ import type { MirrorsView } from '../types.ts'
 import { ActionBar, ConfirmButton, DocsLink, ErrorBox, FormPage, Link, Loading, Notice, PageHeader } from '../ui.tsx'
 import { passkeyError, passkeysAvailable } from '../webauthn.ts'
 
-type Preview = { documents: number; originals: number; originalBytes: number; unavailable: number }
-type Choices = Pick<MirrorsView, 'tiers' | 'areas'>
-type Passkeys = Choices & { credential: string; rpId: string; passkeys: { credential: string; name: string }[] }
+type Preview = { documents: number; originals: number; originalBytes: number; unavailable: number; encrypted: number }
+type Choices = Pick<MirrorsView, 'areas'> & { tiers: TierChoice[] }
+type Passkeys = Choices & { credential: string; rpId: string; passkeys: { credential: string; name: string; unlocks: boolean }[] }
 
 function Selection({ device, view }: { device: Device; view: Choices }) {
-  const { areas, tierLimit, originals } = device.scope
+  const { areas, originals } = device.scope
+  const { held, waiting, stopped } = tierState(view.tiers, device.scope)
+  const names = (tiers: TierChoice[]) => tiers.map((t) => t.name).join(', ')
   return (
     <>
       <p>{areas.map((a) => view.areas.find((v) => v.number === a)?.folder ?? a).join(' · ')}</p>
-      <p className="muted">{originals ? 'With files' : 'Only titles and details'} · Up to {view.tiers.find((t) => t.id === tierLimit)?.name ?? tierLimit}</p>
+      <p className="muted">{originals ? 'With files' : 'Only titles and details'} · {held.length ? names(held) : 'No tier'}</p>
+      {stopped.length > 0 && <p>{names(stopped)}: no longer allowed offline. The next sync removes these documents.</p>}
+      {waiting.length > 0 && <p>{names(waiting)}: allowed offline again. Save the selection on the device to add these documents.</p>}
     </>
   )
 }
@@ -69,7 +73,7 @@ export function DeviceMirrors({ view }: { view: MirrorsView }) {
             <article key={device.id} className="surface offline-device">
               <div>
                 <strong>{device.name}</strong> {current?.id === device.id && <span className="flag">This device</span>}
-                <Selection device={device} view={view} />
+                <Selection device={device} view={{ areas: view.areas, tiers: view.offlineTiers }} />
                 <Synced device={device} />
               </div>
               <ConfirmButton label="Retire" title={'Retire ' + device.name + '?'} confirm="Retire device" onConfirm={() => retire(device)}>
@@ -249,24 +253,33 @@ export default function OfflineAccess() {
               window.location.assign('/offline')
             })}>{busy ? 'Preparing…' : 'Prepare sample'}</button>
           </ActionBar>
-        </section> : <Setup view={data.key} device={device} busy={busy} blocked={!!blocked} submit={save} free={data.free} cancel={cancel} passkey={passkey} />}
+        </section> : <Setup view={data.key} device={device} busy={busy} blocked={!!blocked} submit={save} free={data.free} cancel={cancel} passkey={passkey}
+          unlocks={!!choices.find((p) => p.credential === (device ? local?.credential : choice?.credential))?.unlocks} />}
         {error && <ErrorBox error={error} />}
       </>}
     </FormPage>
   )
 }
 
-function Setup({ view, device, busy, blocked, submit, free, cancel, passkey }: {
+function Setup({ view, device, busy, blocked, submit, free, cancel, passkey, unlocks }: {
+  /** The passkey opens encrypted documents too. */
+  unlocks: boolean
   view: Choices; device?: Device; busy: boolean; blocked: boolean; free?: number; cancel: ReactNode; passkey: ReactNode
   submit: (name: string, scope: Scope) => void
 }) {
   const [name, setName] = useState(() => device?.name ?? deviceName())
-  const [scope, setScope] = useState<Scope>(device?.scope ?? { tierLimit: view.tiers[0]?.id ?? '', areas: [], originals: true })
+  const [scope, setScope] = useState<Scope>(() => {
+    const offered = offlineTiers(view.tiers, view.tiers.at(-1)?.id ?? '')
+    const before = device && offlineTiers(view.tiers, device.scope.tierLimit).at(-1)
+    const tierLimit = (before ?? offered[0])?.id ?? ''
+    return { areas: [], originals: true, ...device?.scope, tierLimit, tiers: offlineTiers(view.tiers, tierLimit).map((t) => t.id) }
+  })
   const [preview, setPreview] = useState<{ scope: Scope; result?: Preview; error?: string }>()
   const { areas, tierLimit, originals } = scope
   const current = preview?.scope === scope ? preview : undefined
   const estimate = current?.result
   const valid = areas.length > 0 && !!tierLimit
+  const skipped = view.tiers.slice(0, view.tiers.findIndex((t) => t.id === tierLimit)).filter((t) => t.offline === false)
   useEffect(() => {
     if (!valid) return
     let live = true
@@ -297,10 +310,12 @@ function Setup({ view, device, busy, blocked, submit, free, cancel, passkey }: {
         </fieldset>
         <div className="setting-field">
           <label htmlFor="offline-tier">Include up to</label>
-          <select id="offline-tier" value={tierLimit} onChange={(e) => setScope({ ...scope, tierLimit: e.target.value })}>
-            {view.tiers.map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}
+          <select id="offline-tier" value={tierLimit} onChange={(e) => setScope({
+            ...scope, tierLimit: e.target.value, tiers: offlineTiers(view.tiers, e.target.value).map((t) => t.id),
+          })}>
+            {offlineTiers(view.tiers, view.tiers.at(-1)?.id ?? '').map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}
           </select>
-          <p className="setting-help">Documents in the strictest tier always stay on the server.</p>
+          <p className="setting-help">{skipped.length > 0 && `${skipped.map((t) => t.name).join(', ')} ${skipped.length > 1 ? 'are' : 'is'} not allowed offline. `}You choose the tiers under <Link to="/policies">Policies</Link>.</p>
         </div>
         <label className="check">
           <input type="checkbox" checked={originals} onChange={(e) => setScope({ ...scope, originals: e.target.checked })} />
@@ -313,13 +328,16 @@ function Setup({ view, device, busy, blocked, submit, free, cancel, passkey }: {
         </div>
       </fieldset>
       <div className="surface" role="status">
-        {!tierLimit ? 'Check your vault policies.' : !valid ? 'Choose at least one area.' :
+        {!tierLimit ? 'No tier is allowed offline. Allow one under Policies.' : !valid ? 'Choose at least one area.' :
           current?.error ? <ErrorBox error={current.error} onRetry={() => setScope({ ...scope })} /> :
           !estimate ? 'Estimating…' : <>
             <strong>{count(estimate.documents, 'document')}</strong>
             {originals && <> · {bytes(estimate.originalBytes)}</>}
             {free != null && <span className="muted"> · {bytes(free)} free on this device</span>}
             {estimate.unavailable > 0 && <p className="muted">{count(estimate.unavailable, 'more document')} can’t be stored offline, because of quarantine, damage or a missing ID.</p>}
+            {originals && estimate.encrypted > 0 && <p className="muted">{count(estimate.encrypted, 'document')} {estimate.encrypted === 1 ? 'is' : 'are'} encrypted. {unlocks
+              ? 'You unlock each one with your passkey when you open it.'
+              : <>Your passkey can’t open {estimate.encrypted === 1 ? 'it' : 'them'} yet. Allow it under <Link to="/encryption">Encryption</Link>.</>}</p>}
             {free != null && estimate.originalBytes > free && <p>There is not enough space for these files. Choose fewer areas.</p>}
           </>}
       </div>

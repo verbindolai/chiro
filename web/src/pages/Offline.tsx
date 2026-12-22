@@ -160,7 +160,8 @@ function Row({ entry, onOpen }: { entry: Entry; onOpen: (d: Entry) => void }) {
       <span className="doc-tier"><TierBadge tier={entry.tier} compact /></span>
       <span className="doc-main">
         <span className="doc-title">{entry.title}</span>
-        {is === 'ready' ? <span className="offline-ready" title={help}><Icon name="check" size={14} label={label} /></span> : <span className="flag" title={help}>{label}</span>}
+        {entry.encrypted && <span className="muted" title="Encrypted: opens with your passkey."><Icon name="lock" size={14} label="Encrypted" /></span>}
+        {is === 'ready' ? !entry.encrypted && <span className="offline-ready" title={help}><Icon name="check" size={14} label={label} /></span> : <span className="flag" title={help}>{label}</span>}
       </span>
       <span className="doc-from">{entry.correspondent}</span>
       <span className="doc-where" title={entry.folder}><AreaTab path={entry.folder} />{number && <span className="jd">{number}</span>}</span>
@@ -178,13 +179,17 @@ function Reader({ entry, tiers }: { entry: Entry; tiers: Catalog['tiers'] }) {
   const object = entry.file?.object
   const is = availability(entry)
   const opens = is === 'ready' || is === 'stale'
+  const locked = !!entry.encrypted
+  // The tap that opened this page asks for the passkey; a later version does not ask by itself.
+  const [asked, setAsked] = useState(object)
 
   // A new version replaces the shown one; what was decrypted is wiped when it leaves the screen.
   useEffect(() => {
-    if (!object || !opens) return
+    if (!object || !opens || (locked && asked !== object)) return
     let live = true
     let held: Uint8Array | undefined
-    readFile(entry).then((data) => {
+    // A moment later, so that an effect undone at once asks for no passkey.
+    Promise.resolve().then(() => (live ? readFile(entry) : new Uint8Array())).then((data) => {
       if (!live) return void data.fill(0)
       held = data
       setError('')
@@ -198,7 +203,7 @@ function Reader({ entry, tiers }: { entry: Entry; tiers: Catalog['tiers'] }) {
       setPlain(undefined)
     }
     // The object names the content; the entry around it changes with every sync.
-  }, [object, opens, tries]) // oxlint-disable-line react-hooks/exhaustive-deps
+  }, [object, opens, tries, asked]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   return (
     <article>
@@ -210,8 +215,9 @@ function Reader({ entry, tiers }: { entry: Entry; tiers: Catalog['tiers'] }) {
       {is === 'unsupported' && <Notice>chiro can’t show this type of file offline. <a href={`/documents/${encodeURIComponent(entry.id)}`}>Open it on the server</a> when you have a connection.</Notice>}
       {error ? <ErrorBox error={error} onRetry={() => { setError(''); setTries(tries + 1) }} /> : opens && (plain
         ? <Plain media={entry.media} name={entry.fileName} title={entry.title} bytes={plain} instead="Open it on the server when you have a connection." />
-        : <Loading what="Decrypting" />)}
-      {entry.notes && <section className="panel"><h2>Notes</h2><Markdown source={entry.notes} /></section>}
+        : locked && asked !== object ? <p><button type="button" className="primary" onClick={() => setAsked(object)}><Icon name="lock" size={16} /> Unlock</button></p>
+        : <Loading what={locked ? 'Waiting for your passkey' : 'Decrypting'} />)}
+      {entry.notes && (!locked || plain) && <section className="panel"><h2>Notes</h2><Markdown source={entry.notes} /></section>}
       <h2>Details</h2>
       <dl className="facts">
         {entry.type && <><dt>Type</dt><dd>{typeName(entry.type)}</dd></>}

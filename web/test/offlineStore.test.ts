@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import type { Disk, Head } from '../src/offlineDisk.ts'
-import { availability, createCopy, narrowed, openCopy, type OfflineDocument, type OpenCopy } from '../src/offlineStore.ts'
+import { Encrypter } from 'age-encryption'
+import { availability, createCopy, narrowed, openCopy, readEncrypted, type AskPasskey, type OfflineDocument, type OpenCopy, type VaultKey } from '../src/offlineStore.ts'
 import { SyncError, synchronize, type Manifest, type Remote } from '../src/offlineSync.ts'
+import { fromB64url, newIdentity, recipientOf, toB64url, wrap } from '../src/vaultkey.ts'
 
 const origin = 'https://example.invalid'
 const random = () => crypto.getRandomValues(new Uint8Array(32))
@@ -39,6 +41,7 @@ class MemoryDisk implements Disk {
 class Server implements Remote {
   files = new Map<string, Uint8Array>()
   documents: OfflineDocument[] = []
+  key: VaultKey | null = null
   scope = { areas: ['10-19', '20-29'], tierLimit: 'redacted', originals: true }
   version = 1
   vault = 'vault'
@@ -57,7 +60,7 @@ class Server implements Remote {
   current(): Manifest {
     const body = {
       vault: this.vault, version: this.version, scope: this.scope, unavailable: 0,
-      tiers: [{ id: 'open', name: 'Open' }, { id: 'redacted', name: 'Redacted' }], documents: this.documents,
+      tiers: [{ id: 'open', name: 'Open' }, { id: 'redacted', name: 'Redacted' }], documents: this.documents, key: this.key,
     }
     return structuredClone({ ...body, generation: hash(text(JSON.stringify(body))) })
   }
@@ -273,4 +276,57 @@ test('a removed copy cannot be written back by a sync that still runs', async ()
   server.onFile = () => { disk.record = undefined }
   await assert.rejects(run(copy, server))
   assert.equal(disk.record, undefined)
+})
+
+/** An encrypted document on the device, and what the owner's passkeys say to the vault's salt. */
+async function sealed(credentials: { credential: string; rp: string }[]) {
+  const all = await fresh()
+  const identity = newIdentity()
+  const recipient = await recipientOf(identity)
+  const prfSalt = toB64url(random())
+  const vaultSecret = random()
+  const wraps = await Promise.all(credentials.map(async (c) => ({ ...c, ...(await wrap(identity, vaultSecret, prfSalt, recipient, c.credential)) })))
+  const encrypter = new Encrypter()
+  encrypter.addRecipient(recipient)
+  const cipher = await encrypter.encrypt('secret document')
+  all.server.add('S', '', { encrypted: true, size: cipher.length, sha256: hash(cipher) })
+  all.server.files.set('S', cipher)
+  all.server.key = { recipient, prfSalt, wraps }
+  await run(all.copy, all.server)
+  const asked: string[][] = []
+  const ask: AskPasskey = async (rpId, ids, salt) => {
+    assert.equal(rpId, 'example.invalid')
+    assert.deepEqual(salt, fromB64url(prfSalt))
+    asked.push(ids)
+    return { credential: ids[0], secret: vaultSecret.slice().buffer }
+  }
+  return { ...all, asked, ask, identity }
+}
+
+test('an encrypted document stays encrypted in an open copy, and asks for the passkey each time', async () => {
+  const { copy, disk, secret, ask, asked, identity } = await sealed([
+    { credential: 'other', rp: 'example.invalid' }, { credential: 'key', rp: 'example.invalid' }, { credential: 'key', rp: 'elsewhere.invalid' },
+  ])
+  const file = entry(copy, 'S')!.file!
+  assert.ok(!new TextDecoder().decode(await copy.read(file)).includes('secret document'))
+  assert.ok(!JSON.stringify(copy.catalog).includes(identity))
+  for (let i = 0; i < 2; i++) assert.equal(new TextDecoder().decode(await readEncrypted(copy, file, ask)), 'secret document')
+  // The passkey that opened the copy, not any other.
+  assert.deepEqual(asked, [['key'], ['key']])
+  // Without a connection too: everything it needs is in the copy.
+  const again = await openCopy(disk, origin, secret.slice().buffer)
+  assert.equal(new TextDecoder().decode(await readEncrypted(again, entry(again, 'S')!.file!, ask)), 'secret document')
+  await assert.rejects(readEncrypted(copy, file, async (_, ids) => ({ credential: ids[0], secret: random().buffer })), /does not open/)
+  await assert.rejects(readEncrypted(copy, file, async (_, ids) => ({ credential: ids[0], secret: null })), /can’t open encrypted/)
+})
+
+test('a passkey that cannot unlock the vault says so without a prompt, and a lock ends the opening', async () => {
+  const none = await sealed([{ credential: 'key', rp: 'elsewhere.invalid' }])
+  await assert.rejects(readEncrypted(none.copy, entry(none.copy, 'S')!.file!, none.ask), /under Encryption/)
+  assert.deepEqual(none.asked, [])
+  // Another passkey of the owner's may answer when this device's own cannot.
+  const other = await sealed([{ credential: 'other', rp: 'example.invalid' }])
+  const file = entry(other.copy, 'S')!.file!
+  assert.equal(new TextDecoder().decode(await readEncrypted(other.copy, file, other.ask)), 'secret document')
+  await assert.rejects(readEncrypted(other.copy, file, async (...args) => { other.copy.close(); return other.ask(...args) }), /locked/)
 })

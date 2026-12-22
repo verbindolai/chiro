@@ -24,6 +24,11 @@ data class Tier(
      * is on; null where the file does not say. [Policies.encrypts] knows the default.
      */
     val encryption: Boolean? = null,
+    /**
+     * `offline: allow` or `none`: whether a device may keep this tier's documents for offline use;
+     * null where the file does not say. [Policies.offline] knows the default.
+     */
+    val offline: Boolean? = null,
 )
 
 data class Rule(
@@ -174,7 +179,7 @@ data class Policies(
             .all { (it.tier == null || rank(it.tier) <= tier) && (it.holdYears == null || it.holdYears <= hold) }
     }
 
-    /** The server-only tier: never released, never mirrored. */
+    /** The last tier: never released to a client, never in a folder mirror. */
     val serverOnly: String get() = tiers.last().id
 
     /**
@@ -186,6 +191,13 @@ data class Policies(
 
     /** The tiers whose documents are encrypted while encryption is on, most open first. */
     val encrypted: List<Tier> get() = tiers.filter { encrypts(it.id) }
+
+    /**
+     * Whether the owner's devices may keep documents of [tier] offline: as its `offline` says, else
+     * every tier but the last. AI clients and folder mirrors get nothing by it.
+     */
+    fun offline(tier: String): Boolean =
+        tiers.firstOrNull { it.id == tier }?.let { it.offline ?: (it.id != serverOnly) } ?: false
 
     /** Whether [tier] releases nothing to cloud clients, such as Sealed; true for an unknown id. */
     fun deniesCloud(tier: String): Boolean =
@@ -221,6 +233,15 @@ data class Policies(
                             else ->
                                 throw IllegalArgumentException(
                                     "encryption of tier \"${it["id"]}\" is \"$value\"; it must be allow or none",
+                                )
+                        },
+                        when (val value = it["offline"]?.toString()) {
+                            null -> null
+                            "allow" -> true
+                            "none" -> false
+                            else ->
+                                throw IllegalArgumentException(
+                                    "offline of tier \"${it["id"]}\" is \"$value\"; it must be allow or none",
                                 )
                         },
                     )

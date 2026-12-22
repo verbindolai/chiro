@@ -4090,6 +4090,19 @@ details.setup[open] {
   max-width: 100%;
 }
 
+/* Six columns: smaller words, so that names and choices show whole. */
+@media (min-width: 641px) {
+  .policy-tiers select,
+  .policy-tier-name input {
+    padding-inline: 0.5rem;
+    font-size: var(--fs-small);
+  }
+}
+
+.policy-tier-name input {
+  min-width: 5.5rem;
+}
+
 .policy-check input[type='checkbox'] {
   width: 1.1rem;
   height: 1.1rem;

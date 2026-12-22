@@ -254,7 +254,7 @@ class MirrorsApiTest {
             val options = result["passkeys"]!!.jsonArray
             assertEquals(setOf(first, second), options.map { it.str("credential")!! }.toSet())
             for (option in options) {
-                assertEquals(setOf("credential", "name"), option.obj.keys)
+                assertEquals(setOf("credential", "name", "unlocks"), option.obj.keys)
                 assertEquals("Test passkey", option.str("name"))
             }
         }
@@ -264,7 +264,8 @@ class MirrorsApiTest {
         testApplication {
             start(null, offline = true)
             val path = "/api/device-mirrors/preview"
-            val body = """{"areas":["10-19","50-59"],"tierLimit":"ask","originals":true}"""
+            val tiers = """["open","redacted","ask"]"""
+            val body = """{"areas":["10-19","50-59"],"tierLimit":"ask","originals":true,"tiers":$tiers}"""
             assertEquals(HttpStatusCode.Unauthorized, client.post(path).status)
             val owner = signedIn(vault)
             val view = owner.json("/api/mirrors").obj
@@ -281,7 +282,7 @@ class MirrorsApiTest {
             val response = owner.post(path, body)
             assertEquals("no-store", response.headers["Cache-Control"])
             val full = OwnerBrowser.parsed(response).obj
-            assertEquals(setOf("documents", "originals", "originalBytes", "unavailable"), full.keys)
+            assertEquals(setOf("documents", "originals", "originalBytes", "unavailable", "encrypted"), full.keys)
             assertTrue(full.str("originalBytes")!!.toLong() > 0)
             assertEquals(full.str("documents"), full.str("originals"))
             val catalog = owner.postJson(path, body.replace("true", "false")).obj
@@ -289,12 +290,13 @@ class MirrorsApiTest {
             assertEquals("0", catalog.str("originalBytes"))
             assertEquals("0", catalog.str("originals"))
             for (bad in listOf(
-                body.replace("ask", "sealed"),
                 body.replace("ask", "unknown"),
                 body.replace("10-19", "00-09"),
             )) {
                 assertEquals(HttpStatusCode.BadRequest, owner.post(path, bad).status)
             }
+            // The last tier waits until the policies allow it.
+            assertEquals(HttpStatusCode.Conflict, owner.post(path, body.replace("ask", "sealed")).status)
             val policies = vault.resolve("00-09 System/01 Chiro/policies.yaml")
             policies.writeText("broken: [")
             assertEquals(HttpStatusCode.Conflict, owner.post(path, body).status)
@@ -322,7 +324,8 @@ class MirrorsApiTest {
             var keys = generator.generateKeyPair()
             val b64 = Base64.getUrlEncoder().withoutPadding()
             val key = b64.encodeToString(keys.public.encoded)
-            val scope = """{"areas":["10-19"],"tierLimit":"open","originals":false}"""
+            val tiers = """["open","redacted","ask"]"""
+            val scope = """{"areas":["10-19"],"tierLimit":"open","originals":false,"tiers":["open"]}"""
             val change = """{"id":"$id","name":"Phone","scope":$scope,"version":0,"publicKey":"$key"}"""
 
             suspend fun signed(json: String): String {
@@ -344,7 +347,7 @@ class MirrorsApiTest {
             assertEquals(HttpStatusCode.Forbidden, owner.post(path, wrong).status)
             val changed = signed(change).replace("open", "ask")
             assertEquals(HttpStatusCode.Conflict, owner.post(path, changed).status)
-            assertEquals(HttpStatusCode.BadRequest, owner.post(path, signed(change.replace("open", "sealed"))).status)
+            assertEquals(HttpStatusCode.Conflict, owner.post(path, signed(change.replace("open", "sealed"))).status)
             assertTrue(
                 owner
                     .json(path)
@@ -365,7 +368,8 @@ class MirrorsApiTest {
                     .single()
                     .str("id"),
             )
-            val update = change.replace("\"version\":0", "\"version\":1,\"vault\":\"$binding\"").replace("open", "ask")
+            val wider = scope.replace("\"tierLimit\":\"open\"", "\"tierLimit\":\"ask\"").replace("[\"open\"]", tiers)
+            val update = change.replace("\"version\":0", "\"version\":1,\"vault\":\"$binding\"").replace(scope, wider)
             assertEquals(HttpStatusCode.OK, owner.put("$path/$id", signed(update)).status)
             assertEquals(HttpStatusCode.Conflict, owner.put("$path/$id", signed(update)).status)
             val initialKeys = keys

@@ -116,7 +116,7 @@ function ruleDraft(r: RuleView): RuleDraft {
 export function draftOf(p: PoliciesAnswer): PolicyDraft {
   return {
     settings: { ...p.settings, searchModel: p.settings.searchModel ?? 'idle' },
-    tiers: p.tiers.map((t) => ({ id: t.id, name: t.name, local: t.local, cloud: t.cloud, reveal: t.reveal ?? false, encryption: t.encryption ?? false })),
+    tiers: p.tiers.map((t) => ({ id: t.id, name: t.name, local: t.local, cloud: t.cloud, reveal: t.reveal ?? false, encryption: t.encryption ?? false, offline: t.offline ?? undefined })),
     rules: p.rules.map(ruleDraft),
   }
 }
@@ -134,7 +134,7 @@ export function requestOf(d: PolicyDraft, p: PoliciesAnswer): PolicyFormRequest 
   return {
     sha256: p.sha256,
     settings: d.settings,
-    tiers: limits.tiers ? undefined : d.tiers.map((t) => ({ id: t.id, name: t.name, local: t.local, cloud: t.cloud, reveal: t.reveal ?? false, encryption: t.encryption ?? false })),
+    tiers: limits.tiers ? undefined : d.tiers.map((t) => ({ id: t.id, name: t.name, local: t.local, cloud: t.cloud, reveal: t.reveal ?? false, encryption: t.encryption ?? false, offline: t.offline ?? undefined })),
     rules: limits.rules
       ? undefined
       : d.rules.map((r) => ({

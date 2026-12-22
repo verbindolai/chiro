@@ -7,7 +7,24 @@ import { installation } from './shared.ts'
 import { getPasskeyWithSecret, toB64url } from './webauthn.ts'
 
 export const devicesPath = '/api/device-mirrors'
-export type Scope = { areas: string[]; tierLimit: string; originals: boolean }
+/** `tiers`: those up to the limit that allowed offline copies when the owner confirmed; none from before they could say. */
+export type Scope = { areas: string[]; tierLimit: string; originals: boolean; tiers?: string[] | null }
+export type TierChoice = { id: string; name: string; offline?: boolean }
+
+/** The tiers up to [limit] that allow offline copies now. */
+export function offlineTiers(tiers: TierChoice[], limit: string) {
+  return tiers.slice(0, tiers.findIndex((t) => t.id === limit) + 1).filter((t) => t.offline !== false)
+}
+
+/** What a device's selection holds now, and which tiers changed since its owner confirmed it. */
+export function tierState(tiers: TierChoice[], { tierLimit, tiers: confirmed }: Scope) {
+  const allowed = offlineTiers(tiers, tierLimit)
+  return {
+    held: allowed.filter((t) => !confirmed || confirmed.includes(t.id)),
+    waiting: confirmed ? allowed.filter((t) => !confirmed.includes(t.id)) : [],
+    stopped: tiers.filter((t) => t.offline === false && confirmed?.includes(t.id)),
+  }
+}
 /** A complete copy as the device last reported it. */
 export type Synced = { generation: string; at: string; documents: number; files: number; bytes: number }
 export type Device = { id: string; name: string; scope: Scope; version: number; retired?: string | null; synced?: Synced | null }

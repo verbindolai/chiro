@@ -26,6 +26,8 @@ internal data class DeviceScope(
     val tierLimit: String,
     val areas: List<String>,
     val originals: Boolean,
+    /** The tiers up to the limit that allowed offline copies when the owner confirmed; null from before they could say. */
+    val tiers: List<String>? = null,
 )
 
 @Serializable
@@ -233,6 +235,24 @@ internal class DeviceRegistry(
             val device = active(state, id).device
             if (device.version != version) conflict()
             val next = device.copy(synced = copy)
+            val entries = state!!.entries.map { if (it.device.id == id) it.copy(device = next) else it }
+            save(file, state.copy(entries = entries))
+            next
+        }
+
+    /**
+     * Notes the [tiers] a device holds from now on, never more than its owner confirmed: one that
+     * stopped being allowed offline comes back only with a new confirmation.
+     */
+    fun holds(
+        id: String,
+        version: Long,
+        tiers: List<String>,
+    ): DeviceView =
+        locked { file, _, state ->
+            val device = active(state, id).device
+            if (device.version != version || device.scope.tiers?.containsAll(tiers) == false) conflict()
+            val next = device.copy(scope = device.scope.copy(tiers = tiers))
             val entries = state!!.entries.map { if (it.device.id == id) it.copy(device = next) else it }
             save(file, state.copy(entries = entries))
             next
