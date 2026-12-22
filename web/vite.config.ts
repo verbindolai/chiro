@@ -47,6 +47,8 @@ function pdfjsData(): Plugin {
 
 // Only emitted app files and these public icons are installable. A missing asset that
 // the server answers with the SPA fallback must fail the install, even with HTTP 200.
+// The manifest and the apple-touch-icon are left out: a server with CHIRO_APP_NAME answers them
+// with its own, which would fail the check. A browser reads them only to install or update the app.
 function offlineBuild(): Plugin {
   return {
     name: 'chiro-offline-build',
@@ -54,7 +56,7 @@ function offlineBuild(): Plugin {
     writeBundle({ dir }, bundle) {
       if (!dir) throw new Error('Missing output directory')
       const names = Object.keys(bundle).filter((file) => file.startsWith('assets/') || file.startsWith('pdfjs/'))
-      names.push('index.html', 'manifest.webmanifest', 'apple-touch-icon.png', 'favicon-32.png', 'favicon.svg',
+      names.push('index.html', 'favicon-32.png', 'favicon.svg',
         'icon-192.png', 'icon-512.png', 'icon-maskable-512.png')
       let size = 0
       const assets = names.sort().map((file) => {

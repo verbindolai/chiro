@@ -11,3 +11,7 @@ render icon-src/any.svg 192 public/icon-192.png
 render icon-src/any.svg 512 public/icon-512.png
 render icon-src/maskable.svg 512 public/icon-maskable-512.png
 render icon-src/square.svg 180 public/apple-touch-icon.png
+render icon-src/named-any.svg 192 public/icon-named-192.png
+render icon-src/named-any.svg 512 public/icon-named-512.png
+render icon-src/named-maskable.svg 512 public/icon-named-maskable-512.png
+render icon-src/named-square.svg 180 public/apple-touch-icon-named.png
