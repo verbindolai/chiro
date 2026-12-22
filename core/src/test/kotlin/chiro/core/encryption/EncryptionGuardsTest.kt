@@ -1,6 +1,7 @@
 package chiro.core.encryption
 
 import chiro.core.intake.Capture
+import chiro.core.journal.AuditLog
 import chiro.core.journal.AuditRecord
 import chiro.core.journal.JournalEvent
 import chiro.core.knownsecrets.Age
@@ -432,15 +433,61 @@ class EncryptionGuardsTest {
         assertTrue(records.any { it.request == read.request && it.releasedSha256 == read.releasedSha256 })
         assertEquals(false, audit.isKept(read))
         assertEquals(true, audit.isKept(about))
-        val note = records.single { it.tool == "encryption" && it.decision == "text removed" }
-        assertEquals(id, note.doc)
+        val notes = records.filter { it.tool == "encryption" && it.decision == "text removed" }.associateBy { it.doc }
+        assertEquals(setOf<String?>(id, other), notes.keys)
+        val note = notes.getValue(id)
         assertEquals(2, note.results)
         assertEquals(plan, note.plan)
         assertEquals("user", note.by)
+        assertEquals(listOf(AuditLog.ENCRYPTED), note.reasons)
+        // The other document's line went with the list: its activity says so too.
+        assertEquals(1, notes.getValue(other).results)
+        assertEquals(listOf(AuditLog.LISTED_WITH_ENCRYPTED), notes.getValue(other).reasons)
 
         // Nothing more to remove: no second note, at the next plan or the next full sync.
         service.sync(full = true)
-        assertEquals(1, audit.read().count { it.decision == "text removed" })
+        assertEquals(2, audit.read().count { it.decision == "text removed" })
+    }
+
+    @Test
+    fun `an encrypted note keeps its readable notes in the undo log, and undoing an earlier edit is refused`() {
+        turnOn()
+        val undoLog = vault.resolve("00-09 System/01 Chiro/undo")
+
+        fun logged(): String = undoLog.listDirectoryEntries("*.jsonl").joinToString("\n") { it.readText() }
+
+        // A note that began empty, so that the way back from its first text is an empty text.
+        val made = service.propose(listOf(CreateNote(power, "Ablesung", "")), "user").also { service.applyPlan(it.id) }
+        val id = (made.ops.first() as CreateNote).id!!
+        val first = apply(EditNote(id, "Zaehler 0815: 777 kWh"))
+        apply(Move(id, doctors))
+        assertTrue(doc(id).encrypted)
+        assertFalse(logged().contains("777 kWh"))
+
+        // From now on edit_note writes the `## Notes` beside the encrypted file: plain there, and kept here.
+        val later = apply(EditNote(id, "Beim Termin mitnehmen"))
+        service.sync(full = true)
+        assertContains(logged(), "Beim Termin mitnehmen")
+        assertFailsWith<IllegalArgumentException> { service.undo(first) }
+        assertContains(vault.resolve(doc(id).notesPath!!).readText(), "Beim Termin mitnehmen")
+        assertTrue(service.undo(later).ops.single() is EditNote)
+    }
+
+    @Test
+    fun `a text put back into a log that was read before goes at the next full sync`() {
+        turnOn()
+        val id =
+            sample("inbox-pharmacy-photo").let { photo ->
+                apply(Ocr(photo.meta.id!!, hash(photo.path), text = "Eisen 100mg"))
+                photo.meta.id!!
+            }
+        val month = vault.resolve("00-09 System/01 Chiro/undo").listDirectoryEntries("*.jsonl").single()
+        val before = month.readText()
+        apply(Move(id, doctors))
+        assertFalse(month.readText().contains("Eisen 100mg"))
+        month.writeText(before)
+        service.sync(full = true)
+        assertFalse(month.readText().contains("Eisen 100mg"), "a log put back from elsewhere keeps the text")
     }
 
     @Test
