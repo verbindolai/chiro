@@ -643,6 +643,16 @@ kbd {
   flex-wrap: wrap;
 }
 
+@media (max-width: 640px) {
+  /* A title with only the link to the docs: one line. */
+  .page-title.brief {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.75rem;
+  }
+}
+
 /* Shorter labels on a phone: the long one wide, the short one narrow. */
 .narrow-only {
   display: none;
@@ -1355,6 +1365,11 @@ button.menu-item.danger:hover:not(:disabled) {
   color: var(--muted);
 }
 
+/* A folder's path wraps part by part with the crumbs before it. */
+.crumbs .folder-path {
+  display: contents;
+}
+
 .crumbs a,
 .crumbs > span {
   color: var(--muted);
@@ -1507,26 +1522,6 @@ button.menu-item.danger:hover:not(:disabled) {
   margin-bottom: 0.25rem;
 }
 
-.tree-root {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--text);
-  font-weight: 600;
-  padding: 0.15rem 0.4rem;
-  border-radius: var(--radius);
-}
-
-.tree-root:hover {
-  text-decoration: none;
-  background: var(--surface-2);
-}
-
-.tree-root.selected {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
 label.switch {
   flex-direction: row;
   align-items: center;
@@ -1674,6 +1669,17 @@ label.switch {
   min-width: 0;
 }
 
+@media (max-width: 640px) {
+  .facet {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.3rem;
+  }
+
+  .facet .facet-note {
+    grid-column: 1;
+  }
+}
+
 .facet-title {
   font-size: var(--fs-small);
   color: var(--muted);
@@ -1686,7 +1692,7 @@ label.switch {
   align-items: flex-end;
   gap: 0.2rem;
   overflow-x: auto;
-  height: 2.9rem;
+  height: 3rem;
 }
 
 .year {
@@ -1775,6 +1781,17 @@ label.switch {
 
 .results-head .section-title {
   margin: 0;
+}
+
+/* The count and the three orders fit in one line of the narrowest phone. */
+@media (max-width: 640px) {
+  .results-head {
+    column-gap: 0.5rem;
+  }
+
+  .results-head .segmented button {
+    padding-inline: 0.55rem;
+  }
 }
 
 .doc-group-head {
@@ -1882,8 +1899,13 @@ dialog.sheet::backdrop {
     min-width: 0;
   }
 
-  .folder-button {
-    max-width: 75%;
+  /* The folder's name gives way; the button beside it keeps its size. */
+  .scope-row .chip {
+    flex: none;
+  }
+
+  .scope-row .folder-button {
+    flex: 0 1 auto;
     padding: 0.3rem 0.75rem;
     font-size: var(--fs-small);
   }
@@ -2568,6 +2590,16 @@ dialog.sheet::backdrop {
   color: var(--muted);
 }
 
+@media (max-width: 640px) {
+  .tabs {
+    gap: 0;
+  }
+
+  .tab {
+    padding-inline: 0.55rem;
+  }
+}
+
 .tab.active {
   color: var(--text);
   border-bottom-color: var(--accent);
@@ -2683,6 +2715,11 @@ mark.placeholder {
   overflow-x: auto;
 }
 
+/* A table scrolls sideways rather than break its words letter by letter. */
+.markdown .table-wrap {
+  overflow-wrap: normal;
+}
+
 table {
   border-collapse: collapse;
   width: 100%;
@@ -2734,7 +2771,8 @@ table.list {
     border-bottom: none;
   }
 
-  table.phone-cards td {
+  table.phone-cards td,
+  table.compact.phone-cards td {
     padding: 0;
     border: none;
   }
@@ -2744,11 +2782,48 @@ table.list {
     color: var(--muted);
   }
 
+  /* "Trashed: 5 minutes ago by you" is one line. */
+  table.phone-cards td[data-label] > div {
+    display: inline;
+    margin-left: 0.3rem;
+  }
+
   table.phone-cards td.actions {
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
     padding-top: 0.2rem;
+  }
+
+  table.phone-cards td.actions:empty {
+    display: none;
+  }
+
+  /* A ghost button has no edge to see: its text lines up with the card's. */
+  table.phone-cards td.actions > button.ghost:first-child {
+    margin-left: -0.85rem;
+  }
+
+  /* A row with one button: beside the text, not under it. */
+  table.one-action tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+  }
+
+  table.one-action td {
+    grid-column: 1;
+  }
+
+  table.phone-cards.one-action td.actions {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    align-self: center;
+    width: auto;
+    padding: 0;
+  }
+
+  table.phone-cards.one-action td.actions > button.ghost {
+    margin: 0 -0.5rem 0 0;
   }
 }
 
@@ -2767,6 +2842,10 @@ td.actions {
 .inline-form input {
   flex: 1;
   min-width: 12rem;
+}
+
+.inline-form + h3 {
+  margin-top: 1.25rem;
 }
 
 .pair-link {
@@ -3163,8 +3242,8 @@ a.button.primary:hover {
 
   .setup-nav {
     position: static;
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.25rem;
   }
 
@@ -3273,6 +3352,12 @@ a.button.primary:hover {
   align-items: flex-start;
 }
 
+/* A long word, such as an address or a model's name, breaks before it pushes the button out. */
+.plan-head > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .plan-actions,
 .form-actions {
   display: flex;
@@ -3343,8 +3428,7 @@ a.button.primary:hover {
 
 /* The inbox's "Not an attack" for several: under the filter, as wide as the list. */
 .inbox-naa {
-  width: 100%;
-  margin: 0 0 0.6rem;
+  justify-content: center;
 }
 
 /* In a quarantine banner's actions it takes a row of its own. */
@@ -3608,6 +3692,10 @@ label.check {
   align-items: center;
   gap: 0.5rem;
   color: var(--text);
+}
+
+label.check > input {
+  flex: none;
 }
 
 .client.inactive {
@@ -4084,6 +4172,7 @@ details.setup[open] {
 
 .policy-rule {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.6rem;
   padding: 0.9rem 0;
   border-top: 1px solid var(--line);
@@ -4101,7 +4190,7 @@ details.setup[open] {
 }
 
 .policy-rule-name {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   max-width: 30rem;
   font-weight: 600;
 }
@@ -4524,6 +4613,11 @@ details summary {
   .folder-value-path {
     flex: 1 1 calc(100% - 1.6rem);
   }
+
+  .folder-value > .icon:first-child {
+    align-self: flex-start;
+    margin-top: 0.25rem;
+  }
 }
 
 .browse-button {
@@ -4762,21 +4856,14 @@ details summary {
   min-width: 0;
 }
 
+/* The filters over the list are as wide as the list. */
 .inbox-filter {
   margin: 0;
-  align-self: flex-start;
 }
 
-.inbox-from {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0;
-}
-
-.inbox-from select {
+.inbox-filter button {
   flex: 1;
-  min-width: 0;
+  justify-content: center;
 }
 
 .inbox-filter .quarantine-filter.active {
@@ -5308,6 +5395,21 @@ dialog.confirm-dialog::backdrop {
   overflow-wrap: anywhere;
 }
 
+@media (max-width: 640px) {
+  /* Name over state, the button beside both. */
+  .mirror-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 1rem;
+  }
+
+  .mirror-head > button {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+    margin-right: -0.85rem;
+  }
+}
+
 /* A column, not a grid: a grid item sticks only inside its own row, and the form's bar sticks. */
 .mirror-editor {
   display: flex;
@@ -5676,6 +5778,10 @@ button.tile[aria-pressed='true'] .tile-icon {
   flex-wrap: nowrap;
 }
 
+.wizard-head .page-title {
+  min-width: 0;
+}
+
 .wizard-step {
   display: grid;
   gap: 1rem;
@@ -5857,8 +5963,10 @@ button.tile[aria-pressed='true'] .tile-icon {
     min-height: 44px;
   }
 
-  /* An approval's three answers: full-width rows, Approve on top and Deny last, not three staggered
-     rows of different widths. */
+  /* Three buttons do not fit side by side (an approval's answers, a setup step): full-width rows, the
+     way forward on top, not staggered rows of different widths. */
+  .action-bar:not(.sticky):has(.action-end > :nth-child(3)),
+  .action-bar:not(.sticky) .action-end:has(> :nth-child(3)),
   .request-actions .action-bar,
   .request-actions .action-start,
   .request-actions .action-end {
@@ -5868,6 +5976,8 @@ button.tile[aria-pressed='true'] .tile-icon {
     margin-right: 0;
   }
 
+  .action-bar:not(.sticky):has(.action-end > :nth-child(3)) button,
+  .action-bar:not(.sticky):has(.action-end > :nth-child(3)) .button,
   .request-actions .action-bar button {
     width: 100%;
     justify-content: center;
@@ -6034,6 +6144,39 @@ button.tile[aria-pressed='true'] .tile-icon {
 
 .chat-thread .page-actions {
   flex-shrink: 0;
+}
+
+/* On a phone the choice of the chat is a row of its own under the title. */
+@media (max-width: 640px) {
+  .chat-thread .page-header:has(.chat-pick) {
+    flex-wrap: wrap;
+  }
+
+  .chat-thread .page-header:has(.chat-pick) > * {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .chat-pick {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .chat-pick select {
+    width: 100%;
+  }
+
+  .chat-composer textarea {
+    min-height: 44px;
+  }
+
+  /* The title is the first question, which stands in full right below. */
+  .chat-thread .page-title h1 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
 }
 
 .chat-line .icon {
@@ -6768,18 +6911,21 @@ button.doc-row {
 }
 
 @media (max-width: 640px) {
-  .offline .filters {
+  .filters {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .offline .filters select {
+  .filters :is(select, input:not([type='checkbox'])) {
     width: 100%;
-    min-width: 0;
   }
 
-  .offline .filters .check {
+  .filters :is(.check, .wide) {
     grid-column: 1 / -1;
+  }
+
+  .filters > button {
+    justify-self: start;
   }
 }
 

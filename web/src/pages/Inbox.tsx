@@ -214,6 +214,11 @@ export default function Inbox() {
             <button type="button" className="menu-item" disabled={busy || withFolder === 0} onClick={() => void acceptAll()}>
               Accept all suggestions{withFolder ? ` (${withFolder})` : ''}…
             </button>
+            {suspects.length > 1 && (
+              <button type="button" className="menu-item" disabled={busy} onClick={() => setClearing(!clearing)}>
+                Not an attack ({suspects.length} flagged)…
+              </button>
+            )}
           </Menu>
         ) : (
           <>
@@ -300,21 +305,22 @@ export default function Inbox() {
               </div>
             )}
             {origins.length > 0 && (
-              <label className="inbox-from">
-                From
-                <select value={from ?? ''} onChange={(e) => navigate(inboxUrl(onlyQuarantine, e.target.value || null), { replace: true })}>
-                  <option value="">Everyone ({all.length})</option>
-                  {origins.map((o) => (
-                    <option key={o.key} value={o.key}>
-                      {o.name} ({o.count})
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <select
+                aria-label="From"
+                value={from ?? ''}
+                onChange={(e) => navigate(inboxUrl(onlyQuarantine, e.target.value || null), { replace: true })}
+              >
+                <option value="">From everyone ({all.length})</option>
+                {origins.map((o) => (
+                  <option key={o.key} value={o.key}>
+                    From {o.key === 'you' ? 'you' : o.name} ({o.count})
+                  </option>
+                ))}
+              </select>
             )}
-            {suspects.length > 1 && (
+            {suspects.length > 1 && !phone && (
               <button type="button" className="inbox-naa" aria-expanded={clearing} disabled={busy} onClick={() => setClearing(!clearing)}>
-                Not an attack… ({suspects.length} flagged)
+                Not an attack ({suspects.length} flagged)…
               </button>
             )}
             <ul className="inbox-list" aria-label="Documents in the inbox">

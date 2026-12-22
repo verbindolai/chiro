@@ -76,7 +76,7 @@ export default function Ocr() {
               {count(data.candidates.length, 'document')} · {count(pages, 'page')}
             </strong>
           </p>
-          <table className="list phone-cards">
+          <table className="list phone-cards one-action">
             <tbody>
               {data.candidates.map((c) => (
                 <tr key={c.doc.id ?? c.doc.path}>
@@ -86,8 +86,9 @@ export default function Ocr() {
                       {folderName(c.doc.folder)}
                     </div>
                   </td>
-                  <td>{c.need}</td>
-                  <td>{count(c.pages, 'page')}</td>
+                  <td>
+                    {c.need} · {count(c.pages, 'page')}
+                  </td>
                   <td className="actions">
                     {c.doc.id && data.available && (
                       <button disabled={!!running} onClick={() => void start([c.doc.id!])}>

@@ -180,7 +180,7 @@ export function SearchPalette({
             ref={input}
             type="search"
             enterKeyHint="go"
-            placeholder={pick ? 'Attach a document or a folder' : chats.length ? 'Search, or ask a chat' : 'Search documents, folders and pages'}
+            placeholder={pick ? 'Attach a document or a folder' : chats.length ? 'Search, or ask a chat' : wide ? 'Search documents, folders and pages' : 'Search'}
             aria-label={
               pick
                 ? 'Find a document or a folder to attach'

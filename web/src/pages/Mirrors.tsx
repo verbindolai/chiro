@@ -133,7 +133,7 @@ function MirrorSection({
   const [editing, setEditing] = useState(false)
   return (
     <section aria-labelledby={`mirror-${m.name}`}>
-      <div className="section-head">
+      <div className="section-head mirror-head">
         <h2 id={`mirror-${m.name}`}>{m.name}</h2>
         <span className="muted">{stateOf(m, available)}</span>
         {!m.revoked && !editing && (
@@ -515,8 +515,10 @@ function MirrorEditor({
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Active
       </label>
       <label className="check">
-        <input type="checkbox" checked={writeBack} onChange={(e) => setWriteBack(e.target.checked)} /> Write-back:
-        changes on a device become plans <DocsLink to={GUIDE.writeBack} />
+        <input type="checkbox" checked={writeBack} onChange={(e) => setWriteBack(e.target.checked)} />
+        <span>
+          Write-back: changes on a device become plans <DocsLink to={GUIDE.writeBack} />
+        </span>
       </label>
       <div className="setting-field">
         <label htmlFor={`mirror-tool-${initial?.name ?? 'new'}`}>Carried by</label>
