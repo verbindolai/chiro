@@ -57,6 +57,7 @@ import chiro.server.web.SetupGate
 import chiro.server.web.SetupInfo
 import chiro.server.web.UPLOAD_PATH
 import chiro.server.web.Workers
+import chiro.server.web.namedApp
 import chiro.server.web.ownerApi
 import chiro.server.web.sentence
 import chiro.server.web.uploadLinkRoutes
@@ -668,6 +669,8 @@ fun Application.chiroModule(
             call.response.header(HttpHeaders.Location, "$SHARE_PATH?missed=1")
             call.respond(HttpStatusCode.SeeOther)
         }
+
+        environment["CHIRO_APP_NAME"]?.let { namedApp(it) }
 
         // The web app. Paths of its own pages fall back to index.html.
         singlePageApplication {

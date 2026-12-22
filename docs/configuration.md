@@ -41,6 +41,7 @@ ignores them.
 | Variable | Default | What |
 |---|---|---|
 | `CHIRO_PUBLIC_URL` | – | Where browsers reach chiro: https with a name. Passkeys need it, and so do the links in pushes and `/connect`. Clients' upload links use it too; without it, the address the client reached chiro at. |
+| `CHIRO_APP_NAME` | `chiro` | The name of the installed app on a phone or computer. Set it, for example to `chiro-test`, on a second instance: its app then also gets an orange icon, so you can tell the two apart. [Installed apps](operations.md#two-instances-on-one-phone) change some time later. |
 | `CHIRO_COMPANIONS` | compose sets it from `COMPOSE_PROFILES` | The companions that run beside chiro. chiro then uses `http://ollama:11434`, `http://pii:3000` and `http://ntfy/chiro`, unless the variable below names another address. |
 | `CHIRO_OLLAMA_URL` | the `ollama` companion, else off | Ollama, for search by meaning. chiro pulls its model into it. |
 | `CHIRO_EMBED_MODEL` | `embeddinggemma` | The embedding model. Changing it embeds the vault again. |
