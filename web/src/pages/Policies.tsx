@@ -175,7 +175,7 @@ function PolicyForm({
         if (changed && !busy) void review()
       }}
     >
-      <Tiers d={d} limit={limits.tiers} onChange={(tiers) => edit({ ...d, tiers })} onText={onText}>
+      <Tiers offline={p.offlinePreview ?? false} d={d} limit={limits.tiers} onChange={(tiers) => edit({ ...d, tiers })} onText={onText}>
         <EncryptionSwitch load={encryption} changed={changed} onTurnOn={onTurnOn} />
       </Tiers>
       <Rules d={d} p={p} limit={limits.rules} onChange={(rules) => edit({ ...d, rules })} onText={onText} />
@@ -227,12 +227,15 @@ function PolicyForm({
 function Tiers({
   d,
   limit,
+  offline,
   onChange,
   onText,
   children,
 }: {
   d: PolicyDraft
   limit?: string
+  /** Offline access is on. */
+  offline: boolean
   onChange: (tiers: TierView[]) => void
   onText: () => void
   children: ReactNode
@@ -262,6 +265,7 @@ function Tiers({
             <th scope="col">Cloud clients get</th>
             <th scope="col">May ask for single values</th>
             <th scope="col">Allow encryption</th>
+            {offline && <th scope="col">Allow offline</th>}
           </tr>
         </thead>
         <tbody>
@@ -331,6 +335,22 @@ function Tiers({
                   />
                 )}
               </td>
+              {offline && (
+                <td data-label="Allow offline" className="policy-check">
+                  {limit ? (
+                    t.offline ? 'Yes' : 'No'
+                  ) : (
+                    <input
+                      type="checkbox"
+                      aria-label={`Allow offline for ${t.name}`}
+                      title={i === last ? 'The last tier never leaves the server' : undefined}
+                      disabled={i === last}
+                      checked={t.offline ?? false}
+                      onChange={(e) => set(i, { offline: e.target.checked })}
+                    />
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -338,6 +358,12 @@ function Tiers({
       <p className="section-note">
         <b>May ask for single values:</b> a client that got redacted text may ask you to show one value, such as an IBAN. You
         approve each request, once.
+        {offline && (
+          <>
+            {' '}
+            <b>Allow offline:</b> your own devices may keep these documents, encrypted, for use without a connection.
+          </>
+        )}
       </p>
       {children}
       <details className="setting-why">
@@ -868,9 +894,10 @@ export function Impact({ impact, tiers }: { impact: TierImpact; tiers?: TierView
   const releases = impact.releases ?? []
   const reveal = impact.revealOn ?? []
   const encryption = impact.encryption ?? []
+  const offline = impact.offline ?? []
   const entries = Object.entries(impact.changes)
   const more = impact.looser > 0 || reveal.length > 0 || releases.some((r) => r.looser)
-  const quiet = entries.length === 0 && releases.length === 0 && reveal.length === 0 && encryption.length === 0
+  const quiet = entries.length === 0 && releases.length === 0 && reveal.length === 0 && encryption.length === 0 && offline.length === 0
   return (
     <Notice kind={more || encryption.some((c) => c.asks) ? 'warn' : quiet ? 'ok' : 'info'}>
       {more && <strong>This gives clients more than before.</strong>}
@@ -901,6 +928,14 @@ export function Impact({ impact, tiers }: { impact: TierImpact; tiers?: TierView
                 {c.on && c.documents > 0 && `${count(c.documents, 'document')} stay encrypted until you apply the plan that decrypts them, with your key.`}
               </>
             )}
+          </li>
+        ))}
+        {offline.map((c) => (
+          <li key={`offline-${c.tier}`}>
+            {name(c.tier)}:{' '}
+            {c.allowed
+              ? 'devices may keep these documents offline. A device that is set up already adds them once you confirm its selection there.'
+              : 'no longer allowed offline. Each device removes these documents at its next sync.'}
           </li>
         ))}
         {impact.looser > 0 && (

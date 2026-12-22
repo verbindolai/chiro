@@ -129,6 +129,9 @@ never leaves the server.
 `none`. Without the key, the last tier allows it and every other tier does not. It turns nothing on
 by itself: that takes `encryption.yaml`, described next.
 
+`offline` on a tier says whether your own devices may keep its documents for use without a
+connection: `allow`, the default, or `none`. The last tier is never kept offline.
+
 ## Encrypted documents
 
 Off unless you turn it on in the web app, in the tiers under **Policies**. A vault without

@@ -264,7 +264,8 @@ class MirrorsApiTest {
         testApplication {
             start(null, offline = true)
             val path = "/api/device-mirrors/preview"
-            val body = """{"areas":["10-19","50-59"],"tierLimit":"ask","originals":true}"""
+            val tiers = """["open","redacted","ask"]"""
+            val body = """{"areas":["10-19","50-59"],"tierLimit":"ask","originals":true,"tiers":$tiers}"""
             assertEquals(HttpStatusCode.Unauthorized, client.post(path).status)
             val owner = signedIn(vault)
             val view = owner.json("/api/mirrors").obj
@@ -322,7 +323,8 @@ class MirrorsApiTest {
             var keys = generator.generateKeyPair()
             val b64 = Base64.getUrlEncoder().withoutPadding()
             val key = b64.encodeToString(keys.public.encoded)
-            val scope = """{"areas":["10-19"],"tierLimit":"open","originals":false}"""
+            val tiers = """["open","redacted","ask"]"""
+            val scope = """{"areas":["10-19"],"tierLimit":"open","originals":false,"tiers":["open"]}"""
             val change = """{"id":"$id","name":"Phone","scope":$scope,"version":0,"publicKey":"$key"}"""
 
             suspend fun signed(json: String): String {
@@ -365,7 +367,8 @@ class MirrorsApiTest {
                     .single()
                     .str("id"),
             )
-            val update = change.replace("\"version\":0", "\"version\":1,\"vault\":\"$binding\"").replace("open", "ask")
+            val wider = scope.replace("\"tierLimit\":\"open\"", "\"tierLimit\":\"ask\"").replace("[\"open\"]", tiers)
+            val update = change.replace("\"version\":0", "\"version\":1,\"vault\":\"$binding\"").replace(scope, wider)
             assertEquals(HttpStatusCode.OK, owner.put("$path/$id", signed(update)).status)
             assertEquals(HttpStatusCode.Conflict, owner.put("$path/$id", signed(update)).status)
             val initialKeys = keys

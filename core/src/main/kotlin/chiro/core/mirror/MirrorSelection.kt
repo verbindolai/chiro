@@ -39,10 +39,15 @@ class MirrorSelection(
         }
     }
 
-    /** A device must be able to identify a document even after it moves. Never guess on a broken scan. */
+    /**
+     * A device must be able to identify a document even after it moves. Never guess on a broken scan.
+     * Of the tiers up to the limit it gets those that allow offline copies and that its owner
+     * confirmed for it ([confirmed]; null: every one): a tier allowed again waits for that.
+     */
     fun device(
         snapshot: VaultSnapshot,
         policies: Policies,
+        confirmed: List<String>? = null,
     ): DeviceSelection {
         require(!areas.isNullOrEmpty() && tierLimit != null && takesTier(policies, tierLimit))
         check(snapshot.problems.none { it.code in inconsistent })
@@ -50,7 +55,12 @@ class MirrorSelection(
         check(ids.distinct().size == ids.size)
         check(snapshot.folderNotes.values.none { it.tier?.let(policies::isKnown) == false })
         check(snapshot.documents.none { it.meta.tier?.let(policies::isKnown) == false })
-        val candidates = documents(snapshot, policies)
+        val resolver = TierResolver(policies, snapshot.folderNotes)
+        val candidates =
+            documents(snapshot, policies).filter {
+                val tier = resolver.resolve(it).effective
+                policies.offline(tier) && (confirmed == null || tier in confirmed)
+            }
         val eligible =
             candidates.filter {
                 it.location.id != null &&

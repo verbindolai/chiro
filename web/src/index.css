@@ -4106,7 +4106,13 @@ details.setup[open] {
 }
 
 .policy-tiers select {
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
+}
+
+.policy-tier-name input {
+  min-width: 6.5rem;
 }
 
 .policy-check input[type='checkbox'] {

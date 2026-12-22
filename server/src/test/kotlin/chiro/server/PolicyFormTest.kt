@@ -340,6 +340,12 @@ class PolicyFormTest {
         val plain = PolicyForm.build(after, parsed, PolicyFormRequest("", tiers = stopped)).text!!
         assertContains(plain, "  cloud: deny\n  encryption: none\nrules:")
 
+        // Offline copies: allowed unless a tier says none.
+        val online = parsed.tiers.map { viewOf(it).copy(offline = it.id == "a") }
+        val offline = PolicyForm.build(after, parsed, PolicyFormRequest("", tiers = online)).text!!
+        assertContains(offline, "  reveal: approve\n  offline: none\n- id: z")
+        assertEquals(listOf(true, false, false), Policies.parse(offline).let { p -> p.tiers.map { p.offline(it.id) } })
+
         // No rules: the key line and its comment stay; without a rules key, the form adds one.
         val none = PolicyForm.build(after, parsed, PolicyFormRequest("", rules = emptyList())).text!!
         assertContains(none, "rules: []   # at least\n# about the trash")

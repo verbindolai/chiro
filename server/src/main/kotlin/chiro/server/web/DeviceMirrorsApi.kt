@@ -160,7 +160,16 @@ private fun preview(
                 "Choose an available tier and at least one vault area.",
             )
         }
-        val selected = MirrorSelection(limit, selection.areas).device(snapshot, policies)
+        // The owner confirms what they saw: the tiers as they are now, none left out in silence.
+        val offline =
+            policies.tiers.map { it.id }.filter {
+                policies.offline(it) &&
+                    policies.rank(it) <= policies.rank(limit)
+            }
+        if (limit !in offline || selection.tiers != offline) {
+            throw ApiException(HttpStatusCode.Conflict, "The tiers allowed offline changed. Reload and choose again.")
+        }
+        val selected = MirrorSelection(limit, selection.areas).device(snapshot, policies, selection.tiers)
         Preview(
             selected.documents.size,
             if (selection.originals) selected.documents.size else 0,

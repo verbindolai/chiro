@@ -70,7 +70,7 @@ internal data class DeviceManifest(
     val vault: String,
     val version: Long,
     val scope: DeviceScope,
-    /** The tiers up to the limit, in order. */
+    /** The tiers the device may hold now, in order. */
     val tiers: List<TierChoice>,
     /** Documents of the selection that stay on the server: flagged, damaged or without an id. */
     val unavailable: Int,
@@ -220,7 +220,7 @@ internal fun Route.deviceSyncRoutes(
     get("/device-mirrors/{id}/manifest") {
         val active = active(call)
         val proof = proofs.require(call, active)
-        val manifest = withContext(Dispatchers.IO) { manifest(context, active) }
+        val manifest = withContext(Dispatchers.IO) { manifest(context, registry, active) }
         // A retirement or another selection while the vault was read ends this answer.
         proofs.require(call, active(call))
         proof.issued =
@@ -263,20 +263,28 @@ internal fun Route.deviceSyncRoutes(
 
 private fun manifest(
     context: OwnerContext,
+    registry: DeviceRegistry,
     active: ActiveDevice,
 ): DeviceManifest =
     selected(context) { snapshot, policies ->
-        val scope = active.device.scope
-        val selection = MirrorSelection(scope.tierLimit, scope.areas).device(snapshot, policies)
+        val asked = active.device.scope
+        val most = policies.rank(asked.tierLimit)
+        val tiers =
+            policies.tiers.filter {
+                policies.rank(it.id) in 0..most && policies.offline(it.id) && asked.tiers?.contains(it.id) != false
+            }
+        val held = tiers.map { it.id }
+        val scope =
+            if (asked.tiers == held) asked else registry.holds(active.device.id, active.device.version, held).scope
+        val selection = MirrorSelection(scope.tierLimit, scope.areas).device(snapshot, policies, scope.tiers)
         val resolver = TierResolver(policies, snapshot.folderNotes)
-        val limit = policies.rank(scope.tierLimit)
         val manifest =
             DeviceManifest(
                 generation = "",
                 vault = active.vault,
                 version = active.device.version,
                 scope = scope,
-                tiers = policies.tiers.filter { policies.rank(it.id) in 0..limit }.map { TierChoice(it.id, it.name) },
+                tiers = tiers.map { TierChoice(it.id, it.name) },
                 unavailable = selection.unavailable,
                 documents =
                     selection.documents
@@ -342,7 +350,7 @@ private fun original(
     selected(context, { asScanned(it, id) }) { snapshot, policies: Policies ->
         val document =
             MirrorSelection(scope.tierLimit, scope.areas)
-                .device(snapshot, policies)
+                .device(snapshot, policies, scope.tiers)
                 .documents
                 .takeIf { scope.originals }
                 ?.singleOrNull { it.meta.id == id }

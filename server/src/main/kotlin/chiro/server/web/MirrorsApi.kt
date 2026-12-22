@@ -104,6 +104,8 @@ data class MirrorsView(
 data class TierChoice(
     val id: String,
     val name: String,
+    /** Whether devices may keep its documents offline. */
+    val offline: Boolean = true,
 )
 
 @Serializable
@@ -386,7 +388,7 @@ internal fun tierChoices(
     snapshot: chiro.core.vault.VaultSnapshot,
 ): List<TierChoice> {
     val policies = runCatching { context.policies(snapshot) }.getOrNull() ?: return emptyList()
-    return policies.tiers.dropLast(1).map { TierChoice(it.id, it.name) }
+    return policies.tiers.dropLast(1).map { TierChoice(it.id, it.name, policies.offline(it.id)) }
 }
 
 /** The vault's areas, `00-09 System` left out: it is never mirrored. */

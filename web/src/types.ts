@@ -732,7 +732,7 @@ export type PolicySettings = {
 }
 
 /** A tier as policies.yaml defines it; `local` and `cloud` are release words such as `full`. */
-export type TierView = { id: string; name: string; local: string; cloud: string; reveal?: boolean; encryption?: boolean | null }
+export type TierView = { id: string; name: string; local: string; cloud: string; reveal?: boolean; encryption?: boolean | null; offline?: boolean | null }
 
 export type RuleView = {
   name: string
@@ -760,6 +760,8 @@ export type PoliciesAnswer = {
   formLimits?: Record<string, string>
   /** Comments inside the `rules:` block, which a change of the rules in the form drops. */
   rulesComments?: number
+  /** Offline access is on, so what tiers allow offline matters. */
+  offlinePreview?: boolean
 }
 
 /** A tier gives one kind of client something else now. */
@@ -788,6 +790,8 @@ export type TierImpact = {
   /** What tiers now give local or cloud clients; a looser one needs the confirmation. */
   releases?: ReleaseChange[]
   encryption?: EncryptionChange[]
+  /** Tiers devices may keep offline now, or no longer. */
+  offline?: { tier: string; allowed: boolean }[]
 }
 
 export type FolderSettings = {

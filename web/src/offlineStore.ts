@@ -280,7 +280,8 @@ async function sha256(bytes: Bytes): Promise<string> {
 export function narrowed(catalog: Catalog, scope: Scope): Catalog {
   const limit = catalog.tiers.findIndex((t) => t.id === scope.tierLimit)
   // A limit this catalog does not know is above its own: all its tiers stay.
-  const tiers = limit < 0 ? catalog.tiers : catalog.tiers.slice(0, limit + 1)
+  const upTo = limit < 0 ? catalog.tiers : catalog.tiers.slice(0, limit + 1)
+  const tiers = upTo.filter((t) => !scope.tiers || scope.tiers.includes(t.id))
   const documents = catalog.documents
     .filter((d) => scope.areas.includes(d.folder.slice(0, 5)) && tiers.some((t) => t.id === d.tier))
     .map((d) => (scope.originals ? d : { ...d, file: undefined, sha256: undefined, notes: undefined }))

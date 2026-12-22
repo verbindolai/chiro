@@ -82,10 +82,13 @@ class DeviceSyncApiTest {
             areas: String,
             tier: String,
             originals: Boolean,
+            tiers: List<String> = listOf("open", "redacted", "ask").let { it.take(it.indexOf(tier) + 1) },
         ) {
             val key = b64.encodeToString(keys.public.encoded)
             val bound = if (version == 0L) "" else ",\"vault\":\"$binding\""
-            val scope = """{"areas":[$areas],"tierLimit":"$tier","originals":$originals}"""
+            val scope = """{"areas":[$areas],"tierLimit":"$tier","originals":$originals,"tiers":[${tiers.joinToString {
+                "\"$it\""
+            }}]}"""
             val change =
                 """{"id":"$id","name":"Phone","scope":$scope,"version":$version,"publicKey":"$key"$bound}"""
             val asked = owner.postJson("$base/options", change).obj
@@ -308,6 +311,46 @@ class DeviceSyncApiTest {
                 note.writeText(before)
                 assertEquals(HttpStatusCode.OK, phone.file(document).status, note.name)
             }
+        }
+
+    @Test
+    fun `a tier no longer allowed offline leaves the device, and comes back only once it is confirmed`() =
+        testApplication {
+            val phone = installation()
+            phone.save("\"30-39\"", "ask", true)
+            phone.prove()
+            val policies = vault.resolve("00-09 System/01 Chiro/policies.yaml")
+            val before = policies.readText()
+
+            suspend fun held() =
+                phone
+                    .manifest()
+                    .documents
+                    .map { it.str("tier") }
+                    .toSet()
+            val all = phone.manifest().documents
+            val ask = all.first { it.str("tier") == "ask" }
+            assertTrue(held().size > 1)
+            policies.writeText(
+                before.replace("    cloud: approve_redacted\n", "    cloud: approve_redacted\n    offline: none\n"),
+            )
+            assertFalse("ask" in held())
+            assertEquals(HttpStatusCode.Conflict, phone.file(ask).status)
+            // Allowed again, it waits for the owner's confirmation on the device.
+            policies.writeText(before)
+            assertFalse("ask" in held())
+            // A tier in the middle can be left out.
+            policies.writeText(before.replace("    cloud: redacted\n", "    cloud: redacted\n    offline: none\n"))
+            assertFalse("redacted" in held())
+            phone.save("\"30-39\"", "ask", true, listOf("open", "ask"))
+            phone.prove()
+            assertTrue("ask" in held())
+            // Allowed again: still nothing of it until the owner confirms on the device.
+            policies.writeText(before)
+            assertFalse("redacted" in held())
+            phone.save("\"30-39\"", "ask", true)
+            phone.prove()
+            assertEquals(all.size, phone.manifest().documents.size)
         }
 
     @Test

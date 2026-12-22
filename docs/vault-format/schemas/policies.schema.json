@@ -20,7 +20,8 @@
           "local": { "$ref": "#/$defs/release" },
           "cloud": { "$ref": "#/$defs/release" },
           "reveal": { "enum": ["none", "approve"] },
-          "encryption": { "enum": ["none", "allow"] }
+          "encryption": { "enum": ["none", "allow"] },
+          "offline": { "enum": ["none", "allow"] }
         },
         "additionalProperties": false
       }

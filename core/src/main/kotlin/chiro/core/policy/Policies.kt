@@ -24,6 +24,11 @@ data class Tier(
      * is on; null where the file does not say. [Policies.encrypts] knows the default.
      */
     val encryption: Boolean? = null,
+    /**
+     * `offline: allow` or `none`: whether a device may keep this tier's documents for offline use;
+     * null where the file does not say. [Policies.offline] knows the default.
+     */
+    val offline: Boolean? = null,
 )
 
 data class Rule(
@@ -187,6 +192,13 @@ data class Policies(
     /** The tiers whose documents are encrypted while encryption is on, most open first. */
     val encrypted: List<Tier> get() = tiers.filter { encrypts(it.id) }
 
+    /**
+     * Whether devices may keep documents of [tier] offline: unless its `offline` says `none`. Never
+     * the last tier, whatever the file says: it does not leave the server.
+     */
+    fun offline(tier: String): Boolean =
+        tier != serverOnly && tiers.firstOrNull { it.id == tier }?.let { it.offline ?: true } ?: false
+
     /** Whether [tier] releases nothing to cloud clients, such as Sealed; true for an unknown id. */
     fun deniesCloud(tier: String): Boolean =
         tiers.firstOrNull { it.id == tier }?.cloud?.let { it == Release.DENY } ?: true
@@ -221,6 +233,15 @@ data class Policies(
                             else ->
                                 throw IllegalArgumentException(
                                     "encryption of tier \"${it["id"]}\" is \"$value\"; it must be allow or none",
+                                )
+                        },
+                        when (val value = it["offline"]?.toString()) {
+                            null -> null
+                            "allow" -> true
+                            "none" -> false
+                            else ->
+                                throw IllegalArgumentException(
+                                    "offline of tier \"${it["id"]}\" is \"$value\"; it must be allow or none",
                                 )
                         },
                     )
