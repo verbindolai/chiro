@@ -1,0 +1,225 @@
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { currentInstallation } from '../deviceMirrors.ts'
+import { bytes, count, formatDate, typeName } from '../format.ts'
+import { useFlight, useLoad } from '../hooks.ts'
+import { Icon, Wordmark } from '../icons.tsx'
+import { Markdown } from '../markdown.tsx'
+import { browserDisk } from '../offlineDisk.ts'
+import { SampleTicket } from '../offlinesample.tsx'
+import { AVAILABILITY, foldersOf, searchDocuments } from '../offlineSearch.ts'
+import { lockCopy, readFile, sync, unlockCopy, useOffline, type OfflineState } from '../offlineSession.ts'
+import { availability, type Catalog, type Entry } from '../offlineStore.ts'
+import type { Sample } from '../offlineTest.ts'
+import { CopyStatus, Removed, RemoveDevice, StorageNote, SyncProblem } from '../offlineview.tsx'
+import { Plain } from '../plain.tsx'
+import { testRecord } from '../shared.ts'
+import { AreaTab, Empty, ErrorBox, Loading, Notice, TierBadge } from '../ui.tsx'
+import { passkeyError } from '../webauthn.ts'
+
+/** A local entry point: it starts without asking the server anything. */
+export default function Offline() {
+  const state = useOffline()
+  if (state.catalog) return <Library state={state} catalog={state.catalog} />
+  return <Locked state={state} />
+}
+
+function Locked({ state }: { state: OfflineState }) {
+  const [removed, setRemoved] = useState<boolean>()
+  const local = useLoad(async () => ({
+    head: !!(await browserDisk.head()), device: !!(await currentInstallation()), sample: await testRecord<Sample>(),
+  }), [removed, state.problem?.kind])
+  const [error, setError] = useState('')
+  const [busy, run] = useFlight()
+  const data = local.data
+
+  function unlock() {
+    setError('')
+    void run(() => unlockCopy().catch((e: unknown) => setError(passkeyError(e))))
+  }
+
+  return (
+    <main className="sign-in">
+      <h1><Wordmark /></h1>
+      <h2>Offline documents</h2>
+      {removed !== undefined && <Removed told={removed} />}
+      {error && <ErrorBox error={error} />}
+      <SyncProblem problem={state.problem} />
+      {local.error ? <ErrorBox error={local.error} onRetry={local.reload} /> : !data ? <Loading what="Checking this device" /> : <>
+        {data.head ? <>
+          <p>Unlock with your passkey to open the documents on this device. No connection needed.</p>
+          <p><button type="button" className="primary" disabled={busy} onClick={unlock}>
+            <Icon name="passkeys" size={16} /> {busy ? 'Unlocking…' : 'Unlock'}
+          </button></p>
+          {state.syncing && <p className="muted">The sync goes on in the background.</p>}
+        </> : data.device ? <p>No documents are stored on this device yet. Open <a href="/offline-access">Offline access</a> while online to download them.</p>
+          : !data.sample && removed === undefined && <p>Nothing is stored on this device. Set up <a href="/offline-access">Offline access</a> while online.</p>}
+        {data.sample && <details open={!data.head}>
+          <summary>Sample ticket</summary>
+          <SampleTicket record={data.sample} />
+        </details>}
+        {(data.head || data.device) && <details>
+          <summary>Manage this device</summary>
+          <StorageNote />
+          <RemoveDevice onRemoved={setRemoved} />
+        </details>}
+      </>}
+      <p><a href="/vault">Full archive</a> <span className="muted">(needs a connection)</span></p>
+    </main>
+  )
+}
+
+/** The most rows shown at once: a search finds the others. */
+const ROWS = 200
+
+function Library({ state, catalog }: { state: OfflineState; catalog: Catalog }) {
+  const [text, setText] = useState('')
+  const [folder, setFolder] = useState('')
+  const [type, setType] = useState('')
+  const [here, setHere] = useState(false)
+  const [rows, setRows] = useState(ROWS)
+  const [open, setOpen] = useState<string | null>(null)
+  const words = useDeferredValue(text)
+  const { documents } = catalog
+  const found = useMemo(() => searchDocuments(documents, { text: words, folder, type, here }), [documents, words, folder, type, here])
+  const folders = useMemo(() => foldersOf(documents), [documents])
+  const types = useMemo(() => [...new Set(documents.flatMap((d) => d.type ?? []))].sort(), [documents])
+  const shown = open === null ? undefined : documents.find((d) => d.id === open)
+
+  // The way back closes the document. The history learns that one was open, not which.
+  useEffect(() => {
+    const back = () => {
+      setOpen(null)
+    }
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  }, [])
+
+  function show(d: Entry) {
+    window.history.pushState({ document: true }, '')
+    setOpen(d.id)
+    window.scrollTo(0, 0)
+  }
+
+  return (
+    <main className="offline">
+      <header className="offline-bar">
+        <Wordmark />
+        <span className="offline-actions">
+          <button type="button" disabled={state.syncing} onClick={() => void sync()}>{state.syncing ? 'Syncing…' : 'Sync now'}</button>
+          <button type="button" onClick={() => lockCopy()}><Icon name="lock" size={16} /> Lock</button>
+        </span>
+      </header>
+      {open !== null && (shown ? <Reader key={shown.id} entry={shown} tiers={catalog.tiers} /> : <>
+        <Back />
+        <Notice>This document is no longer part of this device’s selection.</Notice>
+      </>)}
+      {/* Kept while a document is open, so the list stands as it was on the way back. */}
+      <div hidden={open !== null}>
+        <h1>Offline documents</h1>
+        <CopyStatus state={state} />
+        <div className="vault-search" role="search">
+          <Icon name="search" />
+          <input type="search" autoComplete="off" placeholder="Search titles, senders, folders, tags and notes" aria-label="Search offline documents"
+            value={text} onChange={(e) => { setText(e.target.value); setRows(ROWS) }} />
+        </div>
+        <div className="filters">
+          <label>Folder
+            <select value={folder} onChange={(e) => setFolder(e.target.value)}>
+              <option value="">all</option>
+              {folders.map((f) => <option key={f} value={f}>{'\u00a0'.repeat(3 * (f.split('/').length - 1)) + f.split('/').pop()}</option>)}
+            </select>
+          </label>
+          {types.length > 0 && <label>Type
+            <select value={type} onChange={(e) => setType(e.target.value)}>
+              <option value="">all</option>
+              {types.map((t) => <option key={t} value={t}>{typeName(t)}</option>)}
+            </select>
+          </label>}
+          <label className="check">
+            <input type="checkbox" checked={here} onChange={(e) => setHere(e.target.checked)} />
+            Only what opens offline
+          </label>
+        </div>
+        {found.length === 0 ? <Empty icon="search">{documents.length ? 'No document matches.' : state.syncing ? 'The first documents are on their way.' : 'No documents yet.'}</Empty> : <>
+          <p className="muted" role="status">{count(found.length, 'document')}</p>
+          <div className="doc-list">{found.slice(0, rows).map((d) => <Row key={d.id} entry={d} onOpen={show} />)}</div>
+          {found.length > rows && <button type="button" onClick={() => setRows(rows + ROWS)}>Show more</button>}
+        </>}
+        <p className="offline-foot"><a href="/offline-access">Offline access settings</a> · <a href="/vault">Full archive</a> <span className="muted">(both need a connection)</span></p>
+      </div>
+    </main>
+  )
+}
+
+function Row({ entry, onOpen }: { entry: Entry; onOpen: (d: Entry) => void }) {
+  const is = availability(entry)
+  const { label, help } = AVAILABILITY[is]
+  const number = /^[\d.]+/.exec(entry.folder.split('/').pop() ?? '')?.[0]
+  return (
+    <button type="button" className="doc-row" onClick={() => onOpen(entry)}>
+      <span className="doc-tier"><TierBadge tier={entry.tier} compact /></span>
+      <span className="doc-main">
+        <span className="doc-title">{entry.title}</span>
+        {is === 'ready' ? <span className="offline-ready" title={help}><Icon name="check" size={14} label={label} /></span> : <span className="flag" title={help}>{label}</span>}
+      </span>
+      <span className="doc-from">{entry.correspondent}</span>
+      <span className="doc-where" title={entry.folder}><AreaTab path={entry.folder} />{number && <span className="jd">{number}</span>}</span>
+      <span className="doc-date">{entry.date ? formatDate(entry.date) : ''}</span>
+    </button>
+  )
+}
+
+const Back = () => <p><button type="button" className="ghost" onClick={() => window.history.back()}><Icon name="chevronLeft" size={16} /> All documents</button></p>
+
+function Reader({ entry, tiers }: { entry: Entry; tiers: Catalog['tiers'] }) {
+  const [plain, setPlain] = useState<Uint8Array>()
+  const [error, setError] = useState('')
+  const [tries, setTries] = useState(0)
+  const object = entry.file?.object
+  const is = availability(entry)
+  const opens = is === 'ready' || is === 'stale'
+
+  // A new version replaces the shown one; what was decrypted is wiped when it leaves the screen.
+  useEffect(() => {
+    if (!object || !opens) return
+    let live = true
+    let held: Uint8Array | undefined
+    readFile(entry).then((data) => {
+      if (!live) return void data.fill(0)
+      held = data
+      setError('')
+      setPlain(data)
+    }, (e: unknown) => {
+      if (live) setError(passkeyError(e))
+    })
+    return () => {
+      live = false
+      held?.fill(0)
+      setPlain(undefined)
+    }
+    // The object names the content; the entry around it changes with every sync.
+  }, [object, opens, tries]) // oxlint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <article>
+      <Back />
+      <h1>{entry.title}</h1>
+      <p className="muted">{[entry.correspondent, entry.date && formatDate(entry.date)].filter(Boolean).join(' · ')}</p>
+      {is === 'stale' && <Notice kind="warn">This is an older copy. A newer version is on the server and comes with the next sync.</Notice>}
+      {is === 'missing' && <Notice>{entry.sha256 ? 'This file is not on this device yet. It comes with the next complete sync.' : 'This device keeps the catalog only. The file is on the server.'} <a href={`/documents/${encodeURIComponent(entry.id)}`}>Open it in the full archive</a> when connected.</Notice>}
+      {is === 'unsupported' && <Notice>chiro cannot show this type of file offline. <a href={`/documents/${encodeURIComponent(entry.id)}`}>Open it in the full archive</a> when connected.</Notice>}
+      {error ? <ErrorBox error={error} onRetry={() => { setError(''); setTries(tries + 1) }} /> : opens && (plain
+        ? <Plain media={entry.media} name={entry.fileName} title={entry.title} bytes={plain} instead="Open it in the full archive when connected." />
+        : <Loading what="Decrypting" />)}
+      {entry.notes && <section className="panel"><h2>Notes</h2><Markdown source={entry.notes} /></section>}
+      <h2>Details</h2>
+      <dl className="facts">
+        {entry.type && <><dt>Type</dt><dd>{typeName(entry.type)}</dd></>}
+        <dt>Folder</dt><dd>{entry.folder.split('/').join(' › ')}</dd>
+        <dt>Tier</dt><dd>{tiers.find((t) => t.id === entry.tier)?.name ?? entry.tier}</dd>
+        {!!entry.tags?.length && <><dt>Tags</dt><dd>{entry.tags.join(', ')}</dd></>}
+        <dt>File</dt><dd className="break">{entry.fileName} <span className="muted">({bytes(entry.file?.size ?? entry.size)})</span></dd>
+      </dl>
+    </article>
+  )
+}

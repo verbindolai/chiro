@@ -281,6 +281,46 @@ class VaultService(
      */
     private fun current(): Boolean = watched && snapshot != null && noticed.get() == scannedAt
 
+    /**
+     * Read a selection and its policies together. A preview must never run repairs or publish a partial scan.
+     *
+     * [asScanned] lets a device that fetches file after file reuse the last scan while the watcher
+     * vouches for it. A change reaches the watcher a moment late, so [asScanned] holds what [read]
+     * depends on against the disk itself; without it every read scans.
+     */
+    fun <T> readComplete(
+        asScanned: ((VaultSnapshot) -> Boolean)? = null,
+        read: (VaultSnapshot) -> T,
+    ): T =
+        locked {
+            repeat(SCAN_ATTEMPTS) {
+                val before = noticed.get()
+                val known = complete?.takeIf { watched && it.noticed == before && it.basis === snapshot }?.scan
+                val scan =
+                    known?.takeIf { asScanned?.invoke(it) == true }
+                        ?: VaultScanner(
+                            vault,
+                            cache = FingerprintCache(cacheDir.resolve("fingerprints.json")),
+                            requireComplete = true,
+                        ).scan()
+                val result = read(scan)
+                if (before == noticed.get()) {
+                    complete = CompleteScan(before, snapshot, scan)
+                    return@locked result
+                }
+            }
+            error("The vault keeps changing during the scan.")
+        }
+
+    /** A complete scan, when it began ([noticed]) and chiro's own snapshot then: its changes replace that one. */
+    private class CompleteScan(
+        val noticed: Long,
+        val basis: VaultSnapshot?,
+        val scan: VaultSnapshot,
+    )
+
+    private var complete: CompleteScan? = null
+
     /** The snapshot, synced first unless the watcher vouches for it: outside changes are journalled before ours. */
     private fun currentLocked(): VaultSnapshot {
         if (!current()) syncLocked(false)
@@ -1008,6 +1048,9 @@ class VaultService(
 
         /** A sync or apply that takes this long is logged at INFO, with where the time went. */
         private const val SLOW_MILLIS = 1000L
+
+        /** How often a complete read starts over because the vault changed under it. */
+        private const val SCAN_ATTEMPTS = 3
 
         private fun millisSince(start: Long) = (System.nanoTime() - start) / 1_000_000
     }

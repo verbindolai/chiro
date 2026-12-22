@@ -42,7 +42,7 @@ function bytesOf(identity: string): Uint8Array {
   return decoded.bytes
 }
 
-function identityOf(bytes: Uint8Array): string {
+export function identityOf(bytes: Uint8Array): string {
   return bech32.encodeFromBytes(PREFIX, bytes).toUpperCase()
 }
 
@@ -136,10 +136,10 @@ function randomBelow(max: number): number {
   return box[0] % max
 }
 
-async function wrappingKey(secret: BufferSource, salt: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+export async function wrappingKey(secret: BufferSource, salt: Uint8Array<ArrayBuffer>, purpose = WRAP_INFO): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey'])
   return crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt, info: utf8(WRAP_INFO) },
+    { name: 'HKDF', hash: 'SHA-256', salt, info: utf8(purpose) },
     base,
     { name: 'AES-GCM', length: 256 },
     false,

@@ -183,7 +183,7 @@ class WebAuthn(
     private val clock: Clock = Clock.systemUTC(),
 ) {
     /** [CONFIRM]: a signed-in owner's touch for one step that a session alone may not take. */
-    enum class Kind { ENROLL, REGISTER, LOGIN, CONFIRM }
+    enum class Kind { ENROLL, REGISTER, LOGIN, CONFIRM, DEVICE }
 
     /**
      * The step a confirming touch is for. A challenge is made for one of them and for one

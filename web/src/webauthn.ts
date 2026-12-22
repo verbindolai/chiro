@@ -15,7 +15,7 @@ function fromB64url(value: string): ArrayBuffer {
   return bytes.buffer
 }
 
-function toB64url(buffer: ArrayBuffer | null | undefined): string | null {
+export function toB64url(buffer: ArrayBuffer | null | undefined): string | null {
   if (!buffer) return null
   const bytes = new Uint8Array(buffer)
   let raw = ''

@@ -5,6 +5,7 @@
 
 const DB_NAME = 'chiro-shared'
 const STORE = 'files'
+const TEST = 'offline-test'
 
 /** The share target's address (manifest.webmanifest) and the page that lists what waits. */
 export const SHARE_PATH = '/inbox/shared'
@@ -16,8 +17,11 @@ export type SharedFile = { id: string; name: string; type: string; size: number;
 function open(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null)
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1)
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' })
+    const request = indexedDB.open(DB_NAME, 2)
+    request.onupgradeneeded = (event) => {
+      if (event.oldVersion < 1) request.result.createObjectStore(STORE, { keyPath: 'id' })
+      request.result.createObjectStore(TEST)
+    }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error ?? new Error('This browser’s storage could not be opened.'))
   })
@@ -43,6 +47,13 @@ async function withStore<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore
 export async function sharedFiles(): Promise<SharedFile[]> {
   const all = (await withStore<SharedFile[]>('readonly', (store) => store.getAll() as IDBRequest<SharedFile[]>)) ?? []
   return all.sort((a, b) => a.added - b.added || a.name.localeCompare(b.name))
+}
+
+/** Setup needs a definite answer. Do not treat a failed read as an empty queue. */
+export async function hasPendingShares(): Promise<boolean> {
+  const count = await withStore<number>('readonly', (store) => store.count())
+  if (count === null) throw new Error('Cannot check this browser’s pending shares.')
+  return count > 0
 }
 
 /** How many files wait; 0 where nothing can. */
@@ -93,10 +104,55 @@ export function uploadName(name: string, type: string): string {
   return `${base.slice(0, MAX_NAME - suffix.length).trim()}${suffix}`
 }
 
+export function registerWorker() {
+  return navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
+}
+
 /** Registers the service worker that receives shares. Nothing where the browser has none or refuses. */
 export function registerShareTarget() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => undefined)
+    registerWorker().catch(() => undefined)
   })
+}
+
+// Separate slots let a sample be removed without deleting a device registration.
+const SAMPLE = 1
+const INSTALLATION = 2
+
+export function installation<T>(change?: { add: T } | { update: T } | 'remove') {
+  return offlineRecord<T>(INSTALLATION, change)
+}
+
+export function testRecord<T>(change?: { add: T } | 'remove') {
+  return offlineRecord<T>(SAMPLE, change)
+}
+
+/** The worker checks both slots before committing a shared file. */
+async function offlineRecord<T>(slot: number, change?: { add: T } | { update: T } | 'remove'): Promise<T | undefined> {
+  const db = await open()
+  if (!db) throw new Error('This browser has no local database.')
+  try {
+    return await new Promise<T | undefined>((resolve, reject) => {
+      const tx = db.transaction([STORE, TEST], change ? 'readwrite' : 'readonly')
+      const records = tx.objectStore(TEST)
+      const current = records.get(slot)
+      if (change === 'remove') records.delete(slot)
+      else if (change && 'update' in change) records.put(change.update, slot)
+      else if (change) {
+        const waiting = tx.objectStore(STORE).count()
+        waiting.onsuccess = () => {
+          if (waiting.result > 0) {
+            reject(new Error('Add or discard pending shares in the Inbox first.'))
+          } else if (current.result) {
+            reject(new Error('Already set up in another tab. Reload and check this device.'))
+          } else records.add(change.add, slot)
+        }
+      }
+      tx.oncomplete = () => resolve(current.result)
+      tx.onabort = () => reject(tx.error ?? new Error('The local database refused the change.'))
+    })
+  } finally {
+    db.close()
+  }
 }
