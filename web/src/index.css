@@ -1522,26 +1522,6 @@ button.menu-item.danger:hover:not(:disabled) {
   margin-bottom: 0.25rem;
 }
 
-.tree-root {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--text);
-  font-weight: 600;
-  padding: 0.15rem 0.4rem;
-  border-radius: var(--radius);
-}
-
-.tree-root:hover {
-  text-decoration: none;
-  background: var(--surface-2);
-}
-
-.tree-root.selected {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
 label.switch {
   flex-direction: row;
   align-items: center;

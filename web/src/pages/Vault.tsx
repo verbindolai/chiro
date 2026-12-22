@@ -79,6 +79,7 @@ export default function Vault() {
     root: tree.data!,
     selected: p.folder,
     hits,
+    total: facets?.everywhere,
     linkFor: (path: string) => vaultUrl({ ...p, folder: path }),
   }
 
@@ -102,7 +103,7 @@ export default function Vault() {
         <div className="scope-row">
           <button className="chip folder-button" onClick={() => setSheet(true)} aria-haspopup="dialog">
             <Icon name={p.folder ? 'folder' : 'vault'} size={15} />
-            {p.folder ? <FolderName path={p.folder} /> : 'Whole vault'}
+            {p.folder ? <FolderName path={p.folder} /> : 'All documents'}
             <Icon name="chevronDown" size={14} />
           </button>
           {facets && facets.total > 0 && (
@@ -402,19 +403,18 @@ function VaultHeader({
           />
         </div>
       )}
-      {node && (
+      {node && p.folder && (
         <div className="folder-facts">
           <span>
             <TierBadge tier={node.tier} />
             <span className="muted">
               {', '}
-              {p.folder ? (node.ownTier ? 'set by this folder' : 'inherited') : 'unless a folder sets a tier'}
+              {node.ownTier ? 'set by this folder' : 'inherited'}
             </span>
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            {node.documents} {node.documents === 1 ? 'document' : 'documents'}
-            {p.folder ? ' here and below' : ' filed'}
+            {node.documents} {node.documents === 1 ? 'document' : 'documents'} here and below
           </span>
           {/* The open settings panel shows these itself. */}
           {!open &&
@@ -425,7 +425,7 @@ function VaultHeader({
                   {FOLDER_PROCESSING[key].chip}
                 </span>
               ))}
-          {p.folder && !node.hasNote && <span className="muted">no folder note</span>}
+          {!node.hasNote && <span className="muted">no folder note</span>}
         </div>
       )}
       {open && <FolderSettingsForm key={p.folder} folder={p.folder} onSaved={onChanged} />}

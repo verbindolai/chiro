@@ -11,6 +11,8 @@ type TreeProps = {
   selected: string
   /** With a search: hits per folder. Without: the folders show how many documents they hold. */
   hits: Record<string, number> | null
+  /** With a search: its hits in every folder together. */
+  total?: number
   /** Where a folder's link goes, when the tree navigates. */
   linkFor?: (path: string) => string
   /**
@@ -38,7 +40,7 @@ function storedOnlyHits(key: string, fallback: boolean): boolean {
  * The vault's folders. With a search they show where its hits lie: a count beside each
  * folder with hits, the others dimmed or hidden, the branches with hits open.
  */
-export function FolderTree({ root, selected, hits, linkFor, onSelect, onPick, onlyHitsByDefault = false }: TreeProps) {
+export function FolderTree({ root, selected, hits, total, linkFor, onSelect, onPick, onlyHitsByDefault = false }: TreeProps) {
   const key = onlyHitsByDefault ? 'chiro.vault.onlyHits.sheet' : 'chiro.vault.onlyHits'
   // Opened by what is shown: the open folder's way down, and with a search every branch with hits.
   // A click on a twisty changes it until the folder or the hits change.
@@ -162,22 +164,26 @@ export function FolderTree({ root, selected, hits, linkFor, onSelect, onPick, on
   return (
     <div className="folder-tree">
       {!onSelect && (
-        <div className="tree-head">
-          <Link
-            to={linkFor?.('') ?? '#'}
-            className={`tree-root${selected === '' ? ' selected' : ''}`}
-            aria-current={selected === '' ? 'page' : undefined}
-            onClick={onPick}
-          >
-            Whole vault
-          </Link>
+        <>
           {hits && (
-            <label className="switch">
-              <input type="checkbox" checked={onlyHits} onChange={(e) => setOnly(e.target.checked)} />
-              <span>Only with hits</span>
-            </label>
+            <div className="tree-head">
+              <label className="switch">
+                <input type="checkbox" checked={onlyHits} onChange={(e) => setOnly(e.target.checked)} />
+                <span>Only with hits</span>
+              </label>
+            </div>
           )}
-        </div>
+          <div className={`tree-row level-area${selected === '' ? ' selected' : ''}`}>
+            <span className="twisty" />
+            <Link to={linkFor?.('') ?? '#'} aria-current={selected === '' ? 'page' : undefined} onClick={onPick}>
+              <span className="folder-label">All documents</span>
+            </Link>
+            <span className="tree-count">
+              {hits ? total : root.documents}
+              <span className="visually-hidden"> {hits ? 'hits' : 'documents'}</span>
+            </span>
+          </div>
+        </>
       )}
       <ul>{rows(root.children)}</ul>
     </div>
