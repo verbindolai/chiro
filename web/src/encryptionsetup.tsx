@@ -1,5 +1,5 @@
 // Turning encryption on: what it costs, the recovery key, the check that it was saved, and the
-// passkey's touch. Opened from the tiers on the Policies page, where a tier allows encryption.
+// passkey's touch. Opened from the Encryption page, once a tier allows encryption.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from './api.ts'
 import { GUIDE } from './docs.ts'

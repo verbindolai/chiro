@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { api } from '../api.ts'
 import { GUIDE } from '../docs.ts'
-import { failure, tierWords } from '../encryption.ts'
+import { cannotTurnOn, failure, tierWords } from '../encryption.ts'
+import { EncryptionSetup } from '../encryptionsetup.tsx'
 import { count, formatDate } from '../format.ts'
 import { useLoad } from '../hooks.ts'
 import { PlanCard } from '../planview.tsx'
@@ -10,14 +11,31 @@ import { ActionBar, ConfirmButton, Copy, DocsLink, ErrorBox, FormPage, Link, Loa
 import { lock } from '../unlock.ts'
 import { TestRecoveryKey, UnlockDialog } from '../unlockview.tsx'
 import { fromB64url, wrap } from '../vaultkey.ts'
-import { getPasskeyWithSecret } from '../webauthn.ts'
+import { getPasskeyWithSecret, passkeysAvailable } from '../webauthn.ts'
 
-/** Where encryption stands: its documents, keys and passkeys. It is turned on in the tiers, on the Policies page. */
+/** Where encryption stands: its documents, keys and passkeys, and the switch. Which tiers it covers is set on the Policies page. */
 export default function Encryption() {
   const view = useLoad(() => api.get<EncryptionView>('/api/encryption'), [])
+  const [turningOn, setTurningOn] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
   if (view.error && !view.data) return <ErrorBox error={view.error} onRetry={view.reload} />
   if (!view.data) return <Loading />
   const v = view.data
+
+  if (turningOn) {
+    return (
+      <EncryptionSetup
+        view={v}
+        onCancel={() => setTurningOn(false)}
+        onDone={(said) => {
+          setTurningOn(false)
+          setNotice(said)
+          view.reload()
+          window.scrollTo({ top: 0 })
+        }}
+      />
+    )
+  }
 
   return (
     <FormPage
@@ -29,24 +47,38 @@ export default function Encryption() {
         />
       }
     >
+      {notice && <Notice kind="ok">{notice}</Notice>}
       {v.problem && (
         <Notice kind="error">
           {v.problem} You can still open every encrypted file with the recovery key. <Link to="/doctor">Doctor</Link> shows what to
           do.
         </Notice>
       )}
-      {v.enabled ? <On view={v} reload={view.reload} /> : <Off view={v} />}
+      {v.enabled ? <On view={v} reload={view.reload} /> : <Off view={v} onTurnOn={() => setTurningOn(true)} />}
     </FormPage>
   )
 }
 
-function Off({ view }: { view: EncryptionView }) {
+function Off({ view, onTurnOn }: { view: EncryptionView; onTurnOn: () => void }) {
+  const why = view.problem ? null : cannotTurnOn(view, passkeysAvailable())
   return (
     <section className="panel">
       <h2>Off</h2>
-      <p>
-        Turn it on under <Link to="/policies">Policies</Link>.
-      </p>
+      {view.tiers.length === 0 ? (
+        <p>
+          No tier is set to be encrypted. Choose one under <Link to="/policies">Policies</Link>.
+        </p>
+      ) : (
+        <p>
+          For documents in {tierWords(view.tiers)}. <Link to="/policies">Change tiers</Link>
+        </p>
+      )}
+      {why && view.tiers.length > 0 && <p className="muted">{why}</p>}
+      {!view.problem && (
+        <button type="button" className="primary" disabled={why !== null} onClick={onTurnOn}>
+          Turn on encryption…
+        </button>
+      )}
       {view.encrypted > 0 && (
         <Notice kind="warn">
           {count(view.encrypted, 'document')} {view.encrypted === 1 ? 'is' : 'are'} encrypted, but the encryption settings are missing.
@@ -238,7 +270,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
           </UnlockDialog>
         )}
         <p className="muted">
-          <DocsLink to={GUIDE.lostDevice}>If you lost a device</DocsLink>
+          Lost a device? Remove its passkey under <Link to="/passkeys">Passkeys</Link>. <DocsLink to={GUIDE.lostDevice} />
         </p>
       </section>
 

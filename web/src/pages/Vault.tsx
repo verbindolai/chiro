@@ -6,7 +6,7 @@ import { Flight } from '../flight.ts'
 import { NewFolderForm, RenameFolderForm } from '../folderforms.tsx'
 import { FolderSettingsForm } from '../folders.tsx'
 import { FolderSheet, FolderTree } from '../foldertree.tsx'
-import { FOLDER_PROCESSING, areaOf, count, splitFolderName } from '../format.ts'
+import { FOLDER_PROCESSING, FOLDER_PROCESSING_KEYS, areaOf, count, splitFolderName } from '../format.ts'
 import { useLoad, useMedia, useRemembered } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { PlanCard } from '../planview.tsx'
@@ -417,7 +417,7 @@ function VaultHeader({
           </span>
           {/* The open settings panel shows these itself. */}
           {!open &&
-            (['ocrOff', 'searchMetadata', 'injectionPatterns'] as const)
+            FOLDER_PROCESSING_KEYS
               .filter((key) => node[key])
               .map((key) => (
                 <span key={key} className="flag" title={FOLDER_PROCESSING[key].help}>

@@ -102,6 +102,8 @@ data class FolderNode(
     val searchMetadata: Boolean = false,
     /** `injection: patterns` here or above. */
     val injectionPatterns: Boolean = false,
+    /** `backup: exclude` here or above. */
+    val backupExclude: Boolean = false,
     val children: List<FolderNode> = emptyList(),
 )
 
@@ -748,6 +750,7 @@ private fun tree(
             ocrOff = location.chain.any { snapshot.folderNotes[it]?.ocrOff == true },
             searchMetadata = SearchIndex.metadataOnlyBy(path, snapshot.folderNotes) != null,
             injectionPatterns = location.chain.any { snapshot.folderNotes[it]?.injectionPatterns == true },
+            backupExclude = location.chain.any { snapshot.folderNotes[it]?.backupExcluded == true },
             children = children,
         )
     }
