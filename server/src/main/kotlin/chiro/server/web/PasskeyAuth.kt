@@ -199,7 +199,7 @@ class WebAuthn(
         /** A one-time link that makes a passkey on another device. */
         PASSKEY_LINK("link"),
 
-        /** Turning encryption of the last tier on. */
+        /** Turning encryption on. */
         ENCRYPTION_ON("encryption.on"),
 
         /** Letting the passkey that answers unlock the vault's key. */
@@ -263,7 +263,7 @@ class WebAuthn(
                     put("userVerification", "required")
                 }
                 // A passkey made with PRF can give the secret that unlocks the vault's key, when
-                // the last tier is encrypted. What it gives stays in the browser.
+                // documents are encrypted. What it gives stays in the browser.
                 putJsonObject("extensions") { putJsonObject("prf") {} }
                 putJsonArray("excludeCredentials") {
                     passkeys.all().forEach { p ->

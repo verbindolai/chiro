@@ -24,13 +24,13 @@ data class PasskeyWrap(
 )
 
 /**
- * `encryption.yaml` in `00-09 System/01 …`: that the documents of the last tier are encrypted, to
+ * `encryption.yaml` in `00-09 System/01 …`: that the documents of the tiers that allow it are encrypted, to
  * which public key, and the passkeys that can unlock the private one. The file being there is the
  * switch. It holds nothing secret: the private key is only in the owner's recovery key and,
  * wrapped, in [passkeys].
  */
 data class Encryption(
-    /** The age recipient (`age1…`) every document of the last tier is encrypted to. */
+    /** The age recipient (`age1…`) every encrypted document is encrypted to. */
     val recipient: String,
     val created: String,
     /** What a passkey is asked with to give its secret, base64url, 32 bytes; the same for every passkey. */

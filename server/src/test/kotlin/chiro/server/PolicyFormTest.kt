@@ -327,6 +327,19 @@ class PolicyFormTest {
         assertTrue(parsed.tiers[1].reveal)
         assertEquals(listOf("z", null), parsed.rules.map { it.tier })
 
+        // A tier's encryption: the default stays unsaid until it differs.
+        assertEquals(listOf(null, null, null), parsed.tiers.map { it.encryption })
+        val allowed = parsed.tiers.map { viewOf(it).copy(encryption = it.id != "a") }
+        val encrypted = PolicyForm.build(after, parsed, PolicyFormRequest("", tiers = allowed)).text!!
+        assertContains(
+            encrypted,
+            "  reveal: approve\n  encryption: allow\n- id: z\n  name: Z\n  local: deny\n  cloud: deny\nrules:",
+        )
+        assertEquals(listOf("b", "z"), Policies.parse(encrypted).encrypted.map { it.id })
+        val stopped = parsed.tiers.map { viewOf(it).copy(encryption = false) }
+        val plain = PolicyForm.build(after, parsed, PolicyFormRequest("", tiers = stopped)).text!!
+        assertContains(plain, "  cloud: deny\n  encryption: none\nrules:")
+
         // No rules: the key line and its comment stay; without a rules key, the form adds one.
         val none = PolicyForm.build(after, parsed, PolicyFormRequest("", rules = emptyList())).text!!
         assertContains(none, "rules: []   # at least\n# about the trash")

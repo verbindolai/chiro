@@ -8,6 +8,7 @@ import chiro.core.encryption.Sealed
 import chiro.core.knownsecrets.Age
 import chiro.core.knownsecrets.KnownSecretsSource
 import chiro.core.owner.Passkeys
+import chiro.core.plan.Decrypt
 import chiro.core.plan.Encrypt
 import chiro.core.policy.Policies
 import chiro.core.service.VaultService
@@ -15,10 +16,15 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.nio.file.Path
 import java.util.Base64
@@ -195,6 +201,83 @@ class EncryptionGuardsApiTest {
             val third = browser.put("/api/folders/settings", body.toString())
             assertEquals(HttpStatusCode.OK, third.status, third.bodyAsText())
             assertEquals(emptyList(), encrypting())
+        }
+
+    /** The Policies form as loaded, with `encryption` of the tier [id] as [allowed]. */
+    private suspend fun OwnerBrowser.allowing(
+        id: String,
+        allowed: Boolean,
+        confirm: Boolean = false,
+    ): String {
+        val answer = Json.parseToJsonElement(get("/api/policies").bodyAsText()).jsonObject
+        return buildJsonObject {
+            put("sha256", answer["sha256"]!!)
+            put("confirm", confirm)
+            putJsonArray("tiers") {
+                answer["tiers"]!!.jsonArray.map { it.jsonObject }.forEach { tier ->
+                    val own = tier["id"]!!.jsonPrimitive.content == id
+                    add(JsonObject(if (own) tier + ("encryption" to JsonPrimitive(allowed)) else tier))
+                }
+            }
+        }.toString()
+    }
+
+    @Test
+    fun `a tier's encryption is allowed in the policies, and existing documents wait for a plan`() =
+        testApplication {
+            start()
+            val laptop = SoftAuthenticator(origin)
+            val browser = signedInWith(laptop, vault)
+            val policies = vault.resolve("00-09 System/01 Chiro/policies.yaml")
+            val before = policies.readText()
+
+            // Without a tier that allows it, encryption cannot be turned on.
+            val none = browser.put("/api/policies/form", browser.allowing("sealed", false))
+            assertEquals(HttpStatusCode.OK, none.status, none.bodyAsText())
+            assertEquals(before.replace("encryption: allow", "encryption: none"), policies.readText())
+            val refused = browser.post("/api/encryption/setup", """{"recipient":"$recipient"}""")
+            assertEquals(HttpStatusCode.Conflict, refused.status)
+            assertContains(refused.bodyAsText(), "No tier allows encryption")
+            browser.put("/api/policies/form", browser.allowing("sealed", true))
+            assertEquals(before, policies.readText())
+            browser.turnOn(laptop)
+
+            // For a tier clients get something of, it needs the owner's confirmation.
+            val impact =
+                browser.postJson("/api/policies/form/check", browser.allowing("ask", true)).jsonObject["encryption"]!!
+            val change = impact.jsonArray.single().jsonObject
+            assertEquals("ask", change["tier"]!!.jsonPrimitive.content)
+            assertEquals("true", change["hides"]!!.jsonPrimitive.content)
+            val count = change["documents"]!!.jsonPrimitive.content.toInt()
+            assertTrue(count > 0)
+            assertEquals(
+                HttpStatusCode.Conflict,
+                browser.put("/api/policies/form", browser.allowing("ask", true)).status,
+            )
+            val saved = browser.put("/api/policies/form", browser.allowing("ask", true, confirm = true))
+            assertEquals(HttpStatusCode.OK, saved.status, saved.bodyAsText())
+            assertContains(saved.bodyAsText(), "are in Ask now and not encrypted: a plan that encrypts them waits")
+            val plan = service.pendingPlans().single { p -> p.ops.any { it is Encrypt } }
+            assertEquals(count, plan.ops.size)
+            assertTrue(service.snapshot!!.documents.none { it.encrypted }, "nothing is encrypted by the save")
+            service.applyPlan(plan.id)
+            assertEquals(count, service.snapshot!!.documents.count { it.encrypted })
+
+            // No longer allowed: the documents stay encrypted until a plan with the owner's key.
+            assertEquals(
+                HttpStatusCode.Conflict,
+                browser.put("/api/policies/form", browser.allowing("ask", false)).status,
+            )
+            val stopped = browser.put("/api/policies/form", browser.allowing("ask", false, confirm = true))
+            assertContains(stopped.bodyAsText(), "a plan that decrypts them with your key waits")
+            assertEquals(
+                count,
+                service
+                    .pendingPlans()
+                    .single { p -> p.ops.all { it is Decrypt } }
+                    .ops.size,
+            )
+            assertEquals(count, service.snapshot!!.documents.count { it.encrypted })
         }
 
     @Test

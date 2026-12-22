@@ -481,18 +481,28 @@ encrypted with the master key, and never shows one again: to change one, set it 
 
 ## Encryption
 
-Off unless you turn it on, on the web app's **Encryption** page. With it on, every document in the
-last tier (Sealed, unless `policies.yaml` names it otherwise) is an
+Off unless you turn it on. Both parts are in the tiers on the web app's **Policies** page:
+
+- **Allow encryption**, a box for each tier: on for the last tier (Sealed, unless `policies.yaml`
+  names it otherwise), off for the others. It encrypts nothing by itself.
+- **Turn on encryption…**, below the tiers. The **Encryption** page then shows what is encrypted
+  and holds the passkeys and the way to turn it off.
+
+With it on, every document in a tier that allows it (an encrypted tier, below) is an
 [age](https://age-encryption.org) file on disk, `… .pdf.age`. chiro holds only the public key: it
 encrypts a document and can never open one again. You open it in the browser, where a touch of
 your passkey unlocks the key for that tab, or anywhere with the recovery key and the `age` tool.
-The more open tiers stay plain files.
+The other tiers stay plain files.
 
 **What it costs.** chiro cannot read an encrypted document, so it is found by title, sender,
 date, tags and folder, not by its text; it has no OCR, no thumbnail and no check for hidden text.
 File names, folders and notes files (title, date, sender, tags, your own notes) are not encrypted:
-nothing secret belongs in a sealed document's title or notes. And without the recovery key and
+nothing secret belongs in an encrypted document's title or notes. And without the recovery key and
 without a passkey that can unlock, the documents are gone, for you as for everyone else.
+
+**Allowing it for a more open tier** takes its documents from your AI clients: whatever the tier
+gives them, they no longer see an encrypted document, not even its title, since chiro has no text
+to give or to redact. The review before you save says so and asks for your confirmation.
 
 **Turning it on** takes four steps, and a browser signed in with a passkey:
 
@@ -506,21 +516,24 @@ without a passkey that can unlock, the documents are gone, for you as for everyo
 4. A touch of your passkey turns encryption on. chiro checks that touch like a sign-in, and
    checks that your key opens what it encrypts.
 
-Nothing is encrypted yet. The page says how many documents are in the last tier and offers
-**Encrypt them…**, a plan you review and apply like any other. From then on:
+Nothing is encrypted yet. The Encryption page says how many documents are in encrypted tiers and
+offers **Encrypt them…**, a plan you review and apply like any other. From then on:
 
-- **Filing into the last tier encrypts.** A plan that takes a document there (filing from the
+- **Filing into an encrypted tier encrypts.** A plan that takes a document there (filing from the
   inbox, an import, a move, a restore from the trash, a `tier` set on the document) ends with an
   `encrypt` operation. Until then the document was plain on the server: an upload, a share and a
   scan all arrive readable. A file you put into an ID folder there yourself is encrypted at
   chiro's next sync, when it gets its notes file.
-- **A tier that changes under documents** takes them into the last tier without a plan of their
+- **A tier that changes under documents** takes them into an encrypted tier without a plan of their
   own. Changed in the web app (a folder's settings, the policies), chiro makes the plan that
   encrypts what the change took there and says so; it waits under Plans for your **Apply**. Changed outside
   chiro (a folder note or `policies.yaml` edited by hand), the documents stay plain until you
   apply **Encrypt them…**: the doctor lists each as a problem, and its daily check pushes it.
+- **Allowing or stopping a tier's encryption** changes no file by itself. After you save, chiro
+  makes a plan that encrypts the tier's documents, or one that decrypts them with your key. Until
+  you apply it they stay as they are; new documents follow the new setting at once.
 - **The trash follows.** OCR keeps the scan it replaced in the trash, with the same pages: it is
-  encrypted with its document, and decrypted with it. A document trashed from the last tier
+  encrypted with its document, and decrypted with it. A document trashed from an encrypted tier
   before it was encrypted is part of **Encrypt them…** and of the doctor's list.
 - **What chiro had read goes.** With the file, chiro deletes what its cache held of it: the text,
   the thumbnails, a waiting OCR result, what the checks kept, and the texts a model was sent that
@@ -538,12 +551,12 @@ Nothing is encrypted yet. The page says how many documents are in the last tier 
   anything else as a download. The key stays in that tab's memory for 5 minutes after its last
   use (a box in the dialog turns that off) and is gone on **Lock**, on signing out, a reload or a
   closed tab. Reading counts as use; when the tab locks, the document leaves the page with it.
-- **Taking a document out of the last tier decrypts**, and needs your key: the plan's button reads
+- **Taking a document out of the encrypted tiers decrypts**, and needs your key: the plan's button reads
   **Unlock and apply**. The browser decrypts the file and hands it to chiro, which checks it
   against the hash it kept (`plain_sha256`). Undoing a plan that encrypted works the same way.
   `chiro apply` cannot apply such a plan and says so. A plan of a client or a mirror that moves an
-  encrypted document somewhere more open leaves it encrypted, and it keeps counting as the last
-  tier; the Encryption page lists such documents under **Settle…**.
+  encrypted document to a tier that is not encrypted leaves it as it is, and it keeps counting as
+  the last tier; the Encryption page lists such documents under **Settle…**.
 - **Passkeys.** The page lists your passkeys and which can unlock. **Let this passkey unlock**
   adds one that this device holds, once the tab is unlocked by another passkey or the recovery
   key; it takes a touch of that passkey, which chiro checks like a sign-in. A passkey removed on
@@ -563,7 +576,7 @@ Nothing is encrypted yet. The page says how many documents are in the last tier 
   where a synced device or anything else with the folder could put another public key into it.
   So chiro notes the public key in its data folder when you turn encryption on, and holds the
   file against it before every plan. If the file names another key, is gone or cannot be read,
-  chiro encrypts nothing, refuses every plan that would file a document into the last tier (it
+  chiro encrypts nothing, refuses every plan that would file a document into an encrypted tier (it
   would lie there plain), sends an urgent push, and the doctor says what to do. A vault that
   arrives with encryption on (restored, or moved to a new server) has no noted key there yet:
   chiro notes the file's key at first sight and tells you by push. Without a data folder the
@@ -571,12 +584,12 @@ Nothing is encrypted yet. The page says how many documents are in the last tier 
   cannot write the note at all, it does not turn encryption on; for a vault that arrives
   encrypted it tells you by push, and the doctor lists it until the folder can be written.
 - **Turning it off** works once nothing is encrypted: **Decrypt all…** is a plan, applied with
-  your key, then the switch. Turning it on again makes a new key and a new recovery key.
-- **The doctor** lists, as problems, a document of the last tier that is not encrypted (the trash
+  your key, then the switch, both on the Encryption page. Turning it on again makes a new key and a new recovery key.
+- **The doctor** lists, as problems, a document of an encrypted tier that is not encrypted (the trash
   included, and a file there that has no notes file yet), an `encryption.yaml` that is gone,
   unreadable or names another key, a key chiro cannot note, and a plain file left under
   `.chiro/encrypting/` by a plan that broke off; and, as a notice, a document that is
-  encrypted and no longer belongs in the last tier.
+  encrypted though its tier is not.
 
 **Without chiro**, with [age](https://age-encryption.org) or [rage](https://github.com/str4d/rage)
 and the file you downloaded:

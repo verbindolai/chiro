@@ -19,6 +19,11 @@ data class Tier(
      * the default, never.
      */
     val reveal: Boolean = false,
+    /**
+     * `encryption: allow` or `none`: whether this tier's documents are encrypted while encryption
+     * is on; null where the file does not say. [Policies.encrypts] knows the default.
+     */
+    val encryption: Boolean? = null,
 )
 
 data class Rule(
@@ -172,6 +177,16 @@ data class Policies(
     /** The server-only tier: never released, never mirrored. */
     val serverOnly: String get() = tiers.last().id
 
+    /**
+     * Whether documents of [tier] are encrypted while encryption is on: as its `encryption` says,
+     * else only those of the last tier. Allowing it encrypts nothing by itself.
+     */
+    fun encrypts(tier: String): Boolean =
+        tiers.firstOrNull { it.id == tier }?.let { it.encryption ?: (it.id == serverOnly) } ?: false
+
+    /** The tiers whose documents are encrypted while encryption is on, most open first. */
+    val encrypted: List<Tier> get() = tiers.filter { encrypts(it.id) }
+
     /** Whether [tier] releases nothing to cloud clients, such as Sealed; true for an unknown id. */
     fun deniesCloud(tier: String): Boolean =
         tiers.firstOrNull { it.id == tier }?.cloud?.let { it == Release.DENY } ?: true
@@ -197,6 +212,15 @@ data class Policies(
                             else ->
                                 throw IllegalArgumentException(
                                     "reveal of tier \"${it["id"]}\" is \"$value\"; it must be approve or none",
+                                )
+                        },
+                        when (val value = it["encryption"]?.toString()) {
+                            null -> null
+                            "allow" -> true
+                            "none" -> false
+                            else ->
+                                throw IllegalArgumentException(
+                                    "encryption of tier \"${it["id"]}\" is \"$value\"; it must be allow or none",
                                 )
                         },
                     )

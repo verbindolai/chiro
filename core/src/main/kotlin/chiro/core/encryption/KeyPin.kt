@@ -76,7 +76,7 @@ class EncryptionState(
     val settings: Encryption?,
     /**
      * Why nothing is encrypted though encryption is on: the file is gone or unreadable, or names
-     * another key than the noted one. While it stands, nothing is filed into the last tier.
+     * another key than the noted one. While it stands, nothing is filed into an encrypted tier.
      */
     val refused: String?,
 ) {
@@ -98,7 +98,7 @@ class EncryptionState(
                     noted?.let {
                         "${Encryption.FILE} is gone, though encryption is on (chiro noted its public key, " +
                             "${short(it)}, when it was turned on). Nothing is encrypted and nothing is filed " +
-                            "into the last tier until the file is back, from a backup"
+                            "into an encrypted tier until the file is back, from a backup"
                     }
                 return EncryptionState(null, gone)
             }
@@ -107,7 +107,7 @@ class EncryptionState(
                     return EncryptionState(
                         null,
                         "${it.message ?: "${Encryption.FILE} cannot be read"}. Nothing is encrypted and nothing " +
-                            "is filed into the last tier until the file is right",
+                            "is filed into an encrypted tier until the file is right",
                     )
                 }
             if (noted != null && noted != settings.recipient) {
@@ -115,7 +115,7 @@ class EncryptionState(
                     settings,
                     "${Encryption.FILE} names the public key ${short(settings.recipient)}, not the one chiro noted " +
                         "when encryption was turned on (${short(noted)}): someone or something changed the file. " +
-                        "Nothing is encrypted and nothing is filed into the last tier until the file is the one " +
+                        "Nothing is encrypted and nothing is filed into an encrypted tier until the file is the one " +
                         "from before, from a backup",
                 )
             }

@@ -366,6 +366,7 @@ class VaultWriter(
                 name: Sealed
                 local: deny
                 cloud: deny
+                encryption: allow         # encrypted once encryption is turned on
 
             $RULES
 

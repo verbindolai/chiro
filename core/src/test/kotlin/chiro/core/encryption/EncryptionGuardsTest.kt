@@ -260,7 +260,7 @@ class EncryptionGuardsTest {
         // An encrypt that ends outside the last tier is still refused.
         val other = sample(bill).meta.id!!
         val refused = assertFailsWith<PlanRejected> { service.propose(listOf(Encrypt(other)), "user") }
-        assertContains(refused.reasons.single(), "only documents of the last tier are encrypted")
+        assertContains(refused.reasons.single(), "does not allow encryption for that tier")
     }
 
     @Test
@@ -522,7 +522,7 @@ class EncryptionGuardsTest {
         assertFalse(doc(id).encrypted)
         assertContains(
             assertFailsWith<PlanRejected> { service.propose(listOf(Move(moved, doctors)), "user") }.reasons.single(),
-            "nothing is filed into the last tier",
+            "nothing is filed into an encrypted tier",
         )
         assertTrue(doctor().problems.any { it.code == Problem.Code.ENCRYPTION_KEY })
         service.sync()
@@ -608,7 +608,7 @@ class EncryptionGuardsTest {
         plainService.sync()
         val moved = sample(bill).meta.id!!
         val refused = assertFailsWith<PlanRejected> { plainService.propose(listOf(Move(moved, doctors)), "user") }
-        assertContains(refused.reasons.single(), "nothing is filed into the last tier")
+        assertContains(refused.reasons.single(), "nothing is filed into an encrypted tier")
         // A move that stays out of the last tier is a move.
         plainService.propose(listOf(Move(sample(letter).meta.id!!, doctors)), "user")
     }

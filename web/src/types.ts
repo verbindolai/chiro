@@ -352,7 +352,7 @@ export type WrapView = {
 
 export type UnlockPasskey = { credential: string; name: string; unlocks: boolean; current: boolean }
 
-/** `/api/encryption`: encryption of the last tier. */
+/** `/api/encryption`: where encryption stands. */
 export type EncryptionView = {
   enabled: boolean
   problem?: string | null
@@ -362,9 +362,10 @@ export type EncryptionView = {
   rpId?: string | null
   wraps: WrapView[]
   passkeys: UnlockPasskey[]
-  tier: { id: string; name: string }
-  inTier: number
-  /** Of the last tier and not encrypted: filed documents, and those in the trash ([plainInTrash]). */
+  /** The tiers that allow encryption, and how many filed documents they hold. */
+  tiers: { id: string; name: string }[]
+  inTiers: number
+  /** Belong encrypted and are not: filed documents, and those in the trash ([plainInTrash]). */
   plain: number
   plainInTrash?: number
   outside: number
@@ -731,7 +732,7 @@ export type PolicySettings = {
 }
 
 /** A tier as policies.yaml defines it; `local` and `cloud` are release words such as `full`. */
-export type TierView = { id: string; name: string; local: string; cloud: string; reveal?: boolean }
+export type TierView = { id: string; name: string; local: string; cloud: string; reveal?: boolean; encryption?: boolean | null }
 
 export type RuleView = {
   name: string
@@ -764,6 +765,19 @@ export type PoliciesAnswer = {
 /** A tier gives one kind of client something else now. */
 export type ReleaseChange = { tier: string; client: string; before: string; after: string; looser: boolean }
 
+/** A tier's documents are encrypted now while encryption is on, or no longer. */
+export type EncryptionChange = {
+  tier: string
+  allowed: boolean
+  /** Encryption is on. */
+  on: boolean
+  /** To be encrypted, or decrypted. */
+  documents: number
+  /** AI clients get something of this tier now, and nothing of what is encrypted. */
+  hides: boolean
+  asks: boolean
+}
+
 export type TierImpact = {
   changes: Record<string, number>
   looser: number
@@ -773,6 +787,7 @@ export type TierImpact = {
   revealOn?: string[]
   /** What tiers now give local or cloud clients; a looser one needs the confirmation. */
   releases?: ReleaseChange[]
+  encryption?: EncryptionChange[]
 }
 
 export type FolderSettings = {

@@ -8,7 +8,7 @@ are Unicode NFC, so macOS, Linux and Windows agree on them. The machine-readable
 `policies.yaml`, `mirrors.yaml`, `clients.yaml` and `encryption.yaml`.
 
 One kind of file is not plain, and only if you turn it on: with encryption on, the documents of
-the last tier are [age](https://age-encryption.org) files, which the `age` tool opens with your
+the tiers that allow it (by default only the last) are [age](https://age-encryption.org) files, which the `age` tool opens with your
 recovery key and nothing of chiro ([Encrypted documents](#encrypted-documents)).
 
 ## Layout
@@ -125,13 +125,18 @@ document's tier is the most restrictive of its folders' tiers, the rules in `pol
 match it, and its own `tier`; a setting below can tighten a tier, never loosen it. The last tier
 never leaves the server.
 
+`encryption` on a tier says whether its documents are encrypted while encryption is on: `allow` or
+`none`. Without the key, the last tier allows it and every other tier does not. It turns nothing on
+by itself: that takes `encryption.yaml`, described next.
+
 ## Encrypted documents
 
-Off unless you turn it on in the web app (**Encryption**). A vault without
+Off unless you turn it on in the web app, in the tiers under **Policies**. A vault without
 `00-09 System/01 Chiro/encryption.yaml` has no encrypted file, and everything on this page but
 this section describes it.
 
-With it on, a document in the last tier is an age file: its own name plus `.age`, encrypted to the
+With it on, a document in a tier that allows encryption (below: an encrypted tier; the last tier,
+unless `policies.yaml` says otherwise) is an age file: its own name plus `.age`, encrypted to the
 public key in `encryption.yaml`. The private key is never on the server: it is your recovery key
 (24 words, and the same key as an `AGE-SECRET-KEY-1…` line), and each passkey you let unlock holds
 it wrapped. So chiro can encrypt a document and cannot read one again.
@@ -158,14 +163,15 @@ plain_sha256: 7c1d…   # of the document before it was encrypted
 - **`plain_sha256`** is how chiro checks a decrypted file before it takes it back, and how it knows
   the document when the same file comes in again. Someone who has a file can thereby tell that
   it is in the vault.
-- **A Markdown document** in the last tier becomes `Name.md.age` with a notes file
+- **A Markdown document** in an encrypted tier becomes `Name.md.age` with a notes file
   `Name.md.age.md` that carries its frontmatter; decrypted, it is one file again.
-- **Only chiro's plans encrypt and decrypt.** A plan that takes a document into the last tier
+- **Only chiro's plans encrypt and decrypt.** A plan that takes a document into an encrypted tier
   encrypts it in the same step; one of yours that takes it out decrypts it, in your browser,
-  with your key. Until then an encrypted document counts as the last tier wherever it lies. An
+  with your key. An encrypted document counts as the last tier wherever it lies, also in a more
+  open tier that allows encryption: no client and no mirror gets anything of it. An
   age file that chiro did not make (no `encrypted: age` in its notes file) is a document like any
   other.
-- **The trash follows.** A document trashed from the last tier is encrypted where it lies, in
+- **The trash follows.** A document trashed from an encrypted tier is encrypted where it lies, in
   `.trash/<date>_<id>/`, and so is the earlier file of a document there: the scan that OCR
   replaced holds the same pages, so it is encrypted and decrypted with its document.
 - **The logs hold no text of an encrypted document.** `undo/` keeps each plan's operations to

@@ -4109,10 +4109,36 @@ details.setup[open] {
   max-width: 100%;
 }
 
-.policy-reveal input[type='checkbox'] {
+.policy-check input[type='checkbox'] {
   width: 1.1rem;
   height: 1.1rem;
   margin: 0;
+}
+
+.policy-encryption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.2rem;
+  margin: 0.9rem 0;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.policy-encryption > div {
+  flex: 1 1 20rem;
+  max-width: 52rem;
+}
+
+.policy-encryption h3,
+.policy-encryption p {
+  margin: 0;
+}
+
+.policy-encryption p {
+  margin-top: 0.25rem;
 }
 
 .policy-rules {
@@ -4267,7 +4293,7 @@ details.setup[open] {
     color: var(--muted);
   }
 
-  .policy-tiers td.policy-reveal {
+  .policy-tiers td.policy-check {
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -4278,7 +4304,7 @@ details.setup[open] {
     display: none;
   }
 
-  .policy-tiers td.policy-reveal::before {
+  .policy-tiers td.policy-check::before {
     order: 2;
     margin: 0;
     font-size: var(--fs-body);

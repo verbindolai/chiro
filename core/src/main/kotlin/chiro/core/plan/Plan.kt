@@ -302,10 +302,10 @@ data class NameFolderNote(
 }
 
 /**
- * Encrypts a document of the last tier to the vault's public key: its file becomes
+ * Encrypts a document of a tier that allows it to the vault's public key: its file becomes
  * `<name>.age`, which the server cannot read, and its notes file follows the name. What chiro's
- * cache held of its content goes. chiro adds this to a plan that takes a plain document into the
- * last tier while encryption is on.
+ * cache held of its content goes. chiro adds this to a plan that takes a plain document into such
+ * a tier while encryption is on.
  */
 @Serializable
 @SerialName("encrypt")
@@ -319,7 +319,7 @@ data class Encrypt(
  * Makes an encrypted document plain again. The server holds no key: the owner's browser decrypts
  * the file and hands it over, and the plan applies only when its SHA-256 is the `plain_sha256`
  * the notes file kept. chiro adds this to the owner's plan that takes an encrypted document out
- * of the last tier.
+ * of the encrypted tiers.
  */
 @Serializable
 @SerialName("decrypt")
