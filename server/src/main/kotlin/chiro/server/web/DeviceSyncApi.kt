@@ -1,6 +1,7 @@
 package chiro.server.web
 
 import chiro.core.clients.Tokens
+import chiro.core.encryption.Encryption
 import chiro.core.mirror.MirrorSelection
 import chiro.core.policy.Policies
 import chiro.core.policy.TierResolver
@@ -75,6 +76,24 @@ internal data class DeviceManifest(
     /** Documents of the selection that stay on the server: flagged, damaged or without an id. */
     val unavailable: Int,
     val documents: List<DeviceDocument>,
+    /** With encrypted files only: the vault's key as `encryption.yaml` holds it, wrapped for passkeys. */
+    val key: DeviceKey? = null,
+)
+
+/** What a passkey's secret opens the vault's key from. Nothing here is a secret. */
+@Serializable
+internal data class DeviceKey(
+    val recipient: String,
+    val prfSalt: String,
+    val wraps: List<DeviceWrap>,
+)
+
+@Serializable
+internal data class DeviceWrap(
+    val credential: String,
+    val rp: String,
+    val nonce: String,
+    val wrapped: String,
 )
 
 /** The device has [generation] already. */
@@ -102,6 +121,8 @@ internal data class DeviceDocument(
     val sha256: String? = null,
     /** Your notes, with the originals only. */
     val notes: String? = null,
+    /** The file is encrypted for the vault's key; [fileName] and [media] are the plain file's. */
+    val encrypted: Boolean = false,
 )
 
 /**
@@ -290,6 +311,14 @@ private fun manifest(
                     selection.documents
                         .map { entry(snapshot, resolver, it, scope.originals) }
                         .sortedBy { it.id },
+                key =
+                    Encryption
+                        .of(snapshot)
+                        ?.takeIf { scope.originals && selection.documents.any { d -> d.encrypted } }
+                        ?.let { e ->
+                            val wraps = e.passkeys.map { DeviceWrap(it.credential, it.rp, it.nonce, it.wrapped) }
+                            DeviceKey(e.recipient, e.prfSalt, wraps)
+                        },
             )
         manifest.copy(generation = Tokens.sha256(Json.encodeToString(manifest)))
     }
@@ -305,17 +334,18 @@ private fun entry(
         id = checkNotNull(meta.id),
         title = meta.title ?: document.plainName.substringBeforeLast('.'),
         folder = document.location.folder,
-        fileName = document.fileName,
+        fileName = document.plainName,
         date = meta.date?.toString(),
         correspondent = meta.correspondent,
         type = meta.type,
         tags = meta.tags,
-        tier = resolver.resolve(document).effective,
+        tier = resolver.resolve(document).wanted,
         media = media(document),
         size = checkNotNull(snapshot.sizes[document.path]),
         sha256 = if (originals) hash(snapshot, document) else null,
         // A Markdown document carries its text itself.
         notes = if (originals && document.kind == Document.Kind.FILE) notes(snapshot, document) else null,
+        encrypted = document.encrypted,
     )
 }
 

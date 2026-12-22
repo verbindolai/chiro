@@ -7,9 +7,10 @@ import { connect, sessionNow } from './offlineRemote.ts'
 import { currentInstallation, devicesPath, findDevice, forgetInstallation, SYNC_LOCK, type Devices } from './deviceMirrors.ts'
 import { browserDisk } from './offlineDisk.ts'
 import { channelName, installReader, lockOtherReaders, readerInstalled, type Signal } from './offlineShell.ts'
-import { DamagedError, LockedError, openCopy, type Catalog, type Entry, type OpenCopy } from './offlineStore.ts'
+import { DamagedError, LockedError, openCopy, readEncrypted, type Catalog, type Entry, type OpenCopy } from './offlineStore.ts'
 import { SyncError, synchronize, type Problem, type Progress } from './offlineSync.ts'
 import { secretFor } from './offlineTest.ts'
+import { passkeySecret } from './webauthn.ts'
 
 const MINUTE = 60_000
 const IDLE = 5 * MINUTE
@@ -224,12 +225,15 @@ export async function sync() {
   schedule(problem ? Math.min(EVERY, MINUTE * 2 ** (failures - 1)) : EVERY)
 }
 
-/** The document's file from memory-only plaintext, or an error that says what to do. */
+/**
+ * The document's file from memory-only plaintext, or an error that says what to do. An encrypted
+ * document asks for the passkey each time.
+ */
 export async function readFile(entry: Entry): Promise<Uint8Array> {
   const own = copy
   if (!own || !entry.file) throw new LockedError()
   try {
-    return await own.read(entry.file)
+    return await (entry.encrypted ? readEncrypted(own, entry.file, passkeySecret) : own.read(entry.file))
   } catch (e) {
     if (e instanceof DamagedError && !own.closed) await setAside(own, entry)
     throw e

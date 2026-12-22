@@ -179,7 +179,7 @@ data class Policies(
             .all { (it.tier == null || rank(it.tier) <= tier) && (it.holdYears == null || it.holdYears <= hold) }
     }
 
-    /** The server-only tier: never released, never mirrored. */
+    /** The last tier: never released to a client, never in a folder mirror. */
     val serverOnly: String get() = tiers.last().id
 
     /**
@@ -193,11 +193,11 @@ data class Policies(
     val encrypted: List<Tier> get() = tiers.filter { encrypts(it.id) }
 
     /**
-     * Whether devices may keep documents of [tier] offline: unless its `offline` says `none`. Never
-     * the last tier, whatever the file says: it does not leave the server.
+     * Whether the owner's devices may keep documents of [tier] offline: as its `offline` says, else
+     * every tier but the last. AI clients and folder mirrors get nothing by it.
      */
     fun offline(tier: String): Boolean =
-        tier != serverOnly && tiers.firstOrNull { it.id == tier }?.let { it.offline ?: true } ?: false
+        tiers.firstOrNull { it.id == tier }?.let { it.offline ?: (it.id != serverOnly) } ?: false
 
     /** Whether [tier] releases nothing to cloud clients, such as Sealed; true for an unknown id. */
     fun deniesCloud(tier: String): Boolean =

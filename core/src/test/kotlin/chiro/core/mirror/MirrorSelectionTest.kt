@@ -46,18 +46,29 @@ class MirrorSelectionTest {
     private val selection = MirrorSelection("first", listOf("10-19"))
 
     @Test
-    fun `devices and folders follow inherited custom tiers and never take the last one`() {
+    fun `devices and folders follow inherited custom tiers and take the last one only where a device may`() {
         assertEquals(42L, selection.device(snapshot, policies).originalBytes)
         val changed = snapshot.copy(folderNotes = mapOf(area to FolderNote(area, mapOf("tier" to "second"))))
         assertEquals(emptyList(), selection.device(changed, policies).documents)
         val wider = MirrorSelection("second", listOf("10-19"))
         assertEquals(listOf(doc), wider.device(changed, policies).documents)
         assertEquals(emptyList(), MirrorSelection("second", listOf("20-29")).device(changed, policies).documents)
-        for (fields in listOf(mapOf("tier" to "last"), mapOf("encrypted" to "age"))) {
-            val sealed = snapshot.copy(documents = listOf(doc.copy(meta = NotesMeta(doc.meta.raw + fields))))
-            assertEquals(emptyList(), wider.device(sealed, policies).documents)
-            assertEquals(emptyList(), wider.documents(sealed, policies))
+        val last = MirrorSelection("last", listOf("10-19"))
+        val offline = policies.copy(tiers = policies.tiers.map { if (it.id == "last") it.copy(offline = true) else it })
+        val sealed = snapshot.copy(documents = listOf(doc.copy(meta = NotesMeta(doc.meta.raw + ("tier" to "last")))))
+        for (all in listOf(policies, offline)) {
+            assertEquals(emptyList(), wider.device(sealed, all).documents)
+            assertEquals(emptyList(), last.documents(sealed, all))
         }
+        assertEquals(emptyList(), last.device(sealed, policies).documents)
+        assertEquals(sealed.documents, last.device(sealed, offline).documents)
+        // An encrypted document goes by the tier it is filed in on a device, and in no folder mirror.
+        val encrypted =
+            snapshot.copy(
+                documents = listOf(doc.copy(meta = NotesMeta(doc.meta.raw + ("encrypted" to "age")))),
+            )
+        assertEquals(encrypted.documents, selection.device(encrypted, policies).documents)
+        assertEquals(emptyList(), last.documents(encrypted, offline))
     }
 
     @Test
@@ -78,7 +89,7 @@ class MirrorSelectionTest {
             )
         }
         assertFailsWith<IllegalStateException> { selection.device(snapshot.copy(sizes = emptyMap()), policies) }
-        for (limit in listOf("last", "bad", null)) {
+        for (limit in listOf("bad", null)) {
             assertFailsWith<IllegalArgumentException> {
                 MirrorSelection(
                     limit,

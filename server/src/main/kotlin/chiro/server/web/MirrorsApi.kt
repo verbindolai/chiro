@@ -97,6 +97,8 @@ data class MirrorsView(
     val sha256: String? = null,
     /** For the form: the tiers a mirror may take, most open first, and the vault's areas. */
     val tiers: List<TierChoice> = emptyList(),
+    /** For offline devices: every tier, with whether it may be kept offline. */
+    val offlineTiers: List<TierChoice> = emptyList(),
     val areas: List<AreaChoice> = emptyList(),
 )
 
@@ -159,6 +161,7 @@ internal fun mirrorsView(context: OwnerContext): MirrorsView {
             available = false,
             offlinePreview = context.offlinePreview,
             tiers = tierChoices(context, snapshot),
+            offlineTiers = offlineTiers(context, snapshot),
             areas = areaChoices(snapshot),
             problems = registry.problems,
             text = text,
@@ -210,6 +213,7 @@ internal fun mirrorsView(context: OwnerContext): MirrorsView {
             },
         problems = problems,
         tiers = tierChoices(context, snapshot),
+        offlineTiers = offlineTiers(context, snapshot),
         areas = areaChoices(snapshot),
         text = text,
         sha256 = Tokens.sha256(text ?: ""),
@@ -386,9 +390,15 @@ internal fun Route.mirrorRoutes(context: OwnerContext) {
 internal fun tierChoices(
     context: OwnerContext,
     snapshot: chiro.core.vault.VaultSnapshot,
+): List<TierChoice> = offlineTiers(context, snapshot).dropLast(1)
+
+/** Every tier, with whether devices may keep its documents. */
+internal fun offlineTiers(
+    context: OwnerContext,
+    snapshot: chiro.core.vault.VaultSnapshot,
 ): List<TierChoice> {
     val policies = runCatching { context.policies(snapshot) }.getOrNull() ?: return emptyList()
-    return policies.tiers.dropLast(1).map { TierChoice(it.id, it.name, policies.offline(it.id)) }
+    return policies.tiers.map { TierChoice(it.id, it.name, policies.offline(it.id)) }
 }
 
 /** The vault's areas, `00-09 System` left out: it is never mirrored. */

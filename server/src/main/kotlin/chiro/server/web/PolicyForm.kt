@@ -249,8 +249,10 @@ internal object PolicyForm {
         changed.forEach { i ->
             val t = next[i]
             if (i == next.lastIndex) {
-                if (t.copy(encryption = null) != current.tiers[i].copy(encryption = null)) {
-                    errors += "the last tier, ${t.id}, never leaves the server; the form changes only its encryption"
+                val was = current.tiers[i]
+                if (t.copy(encryption = was.encryption, offline = was.offline) != was) {
+                    errors +=
+                        "AI clients never get the last tier, ${t.id}: the form changes only its encryption and offline use"
                 }
                 return@forEach
             }

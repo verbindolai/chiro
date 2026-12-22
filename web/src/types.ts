@@ -1191,5 +1191,7 @@ export type MirrorsView = {
   sha256?: string | null
   /** For the form. */
   tiers: { id: string; name: string }[]
+  /** For offline devices: every tier. */
+  offlineTiers: { id: string; name: string; offline?: boolean }[]
   areas: { number: string; folder: string }[]
 }

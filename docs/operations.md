@@ -679,8 +679,8 @@ use it from its icon. Each browser profile and each installed app has its own st
 1. Open **Offline access** from the archive menu (**More** on phones) on the device itself. Upload or
    discard pending shares first.
 2. Choose **Set up this device** and pick the areas you need. **Include up to** sets the highest tier.
-   Tiers without **Allow offline** under **Policies** are left out; the last tier always is. Without
-   **Store the files too** the device gets titles and details only.
+   Tiers without **Allow offline** under **Policies** are left out. Without **Store the files too** the
+   device gets titles and details only.
 3. **Download to this device** asks for your passkey and starts the download. Keep chiro open until
    the page says **Ready offline**. An interrupted download goes on where it stopped.
 
@@ -707,10 +707,19 @@ sign-in does not keep you from reading what is stored; only the sync waits for y
 
 ### Choose which tiers may be kept offline
 
-**Policies** has a box **Allow offline** for each tier. It is on for every tier but the last, whose
-documents never leave the server. Take it away, and each device removes the tier's documents at its next
-sync. Allow a tier again, and a device adds its documents only after you confirm the selection there:
+**Policies** has a box **Allow offline** for each tier. It is on for every tier but the last
+(Sealed). Take it away, and each device removes the tier's documents at its next sync. Allow a tier again, and a device adds its documents only after you confirm the selection there:
 **Change selection**, then **Save selection** with your passkey.
+
+### Encrypted documents
+
+An encrypted document goes with its tier: if you allow the tier offline, the device keeps the
+encrypted file. A lock marks it in the list, in place of the check. Opening it asks for your passkey
+once more, each time, and its notes show only then. Title, sender and folder are visible once the
+offline documents are unlocked. AI clients still get nothing of it.
+
+The passkey has to be one that can unlock your vault's key: **Encryption** lists them and adds more.
+Add yours there and sync if chiro says that it can't open encrypted documents.
 
 ### Remove or retire a device
 

@@ -345,6 +345,11 @@ class PolicyFormTest {
         val offline = PolicyForm.build(after, parsed, PolicyFormRequest("", tiers = online)).text!!
         assertContains(offline, "  reveal: approve\n  offline: none\n- id: z")
         assertEquals(listOf(true, false, false), Policies.parse(offline).let { p -> p.tiers.map { p.offline(it.id) } })
+        // … and the last tier, once it says allow.
+        val every = parsed.tiers.map { viewOf(it).copy(offline = true) }
+        val last = PolicyForm.build(after, parsed, PolicyFormRequest("", tiers = every)).text!!
+        assertContains(last, "  cloud: deny\n  offline: allow\nrules:")
+        assertEquals(listOf(true, true, true), Policies.parse(last).let { p -> p.tiers.map { p.offline(it.id) } })
 
         // No rules: the key line and its comment stay; without a rules key, the form adds one.
         val none = PolicyForm.build(after, parsed, PolicyFormRequest("", rules = emptyList())).text!!
@@ -480,9 +485,13 @@ class PolicyFormTest {
             refused(
                 tier("sealed") { it.copy(name = "Vault only") },
                 HttpStatusCode.BadRequest,
-                "never leaves the server",
+                "AI clients never get the last tier",
             )
-            refused(tier("sealed") { it.copy(local = "full") }, HttpStatusCode.BadRequest, "never leaves the server")
+            refused(
+                tier("sealed") { it.copy(local = "full") },
+                HttpStatusCode.BadRequest,
+                "AI clients never get the last tier",
+            )
             refused(
                 tier("open") { it.copy(reveal = true) },
                 HttpStatusCode.BadRequest,

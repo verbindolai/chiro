@@ -17,9 +17,9 @@ import type { MirrorsView } from '../types.ts'
 import { ActionBar, ConfirmButton, DocsLink, ErrorBox, FormPage, Link, Loading, Notice, PageHeader } from '../ui.tsx'
 import { passkeyError, passkeysAvailable } from '../webauthn.ts'
 
-type Preview = { documents: number; originals: number; originalBytes: number; unavailable: number }
+type Preview = { documents: number; originals: number; originalBytes: number; unavailable: number; encrypted: number }
 type Choices = Pick<MirrorsView, 'areas'> & { tiers: TierChoice[] }
-type Passkeys = Choices & { credential: string; rpId: string; passkeys: { credential: string; name: string }[] }
+type Passkeys = Choices & { credential: string; rpId: string; passkeys: { credential: string; name: string; unlocks: boolean }[] }
 
 function Selection({ device, view }: { device: Device; view: Choices }) {
   const { areas, originals } = device.scope
@@ -73,7 +73,7 @@ export function DeviceMirrors({ view }: { view: MirrorsView }) {
             <article key={device.id} className="surface offline-device">
               <div>
                 <strong>{device.name}</strong> {current?.id === device.id && <span className="flag">This device</span>}
-                <Selection device={device} view={view} />
+                <Selection device={device} view={{ areas: view.areas, tiers: view.offlineTiers }} />
                 <Synced device={device} />
               </div>
               <ConfirmButton label="Retire" title={'Retire ' + device.name + '?'} confirm="Retire device" onConfirm={() => retire(device)}>
@@ -253,14 +253,17 @@ export default function OfflineAccess() {
               window.location.assign('/offline')
             })}>{busy ? 'Preparing…' : 'Prepare sample'}</button>
           </ActionBar>
-        </section> : <Setup view={data.key} device={device} busy={busy} blocked={!!blocked} submit={save} free={data.free} cancel={cancel} passkey={passkey} />}
+        </section> : <Setup view={data.key} device={device} busy={busy} blocked={!!blocked} submit={save} free={data.free} cancel={cancel} passkey={passkey}
+          unlocks={!!choices.find((p) => p.credential === (device ? local?.credential : choice?.credential))?.unlocks} />}
         {error && <ErrorBox error={error} />}
       </>}
     </FormPage>
   )
 }
 
-function Setup({ view, device, busy, blocked, submit, free, cancel, passkey }: {
+function Setup({ view, device, busy, blocked, submit, free, cancel, passkey, unlocks }: {
+  /** The passkey opens encrypted documents too. */
+  unlocks: boolean
   view: Choices; device?: Device; busy: boolean; blocked: boolean; free?: number; cancel: ReactNode; passkey: ReactNode
   submit: (name: string, scope: Scope) => void
 }) {
@@ -332,6 +335,9 @@ function Setup({ view, device, busy, blocked, submit, free, cancel, passkey }: {
             {originals && <> · {bytes(estimate.originalBytes)}</>}
             {free != null && <span className="muted"> · {bytes(free)} free on this device</span>}
             {estimate.unavailable > 0 && <p className="muted">{count(estimate.unavailable, 'more document')} can’t be stored offline, because of quarantine, damage or a missing ID.</p>}
+            {originals && estimate.encrypted > 0 && <p className="muted">{count(estimate.encrypted, 'document')} {estimate.encrypted === 1 ? 'is' : 'are'} encrypted. {unlocks
+              ? 'You unlock each one with your passkey when you open it.'
+              : <>Your passkey can’t open {estimate.encrypted === 1 ? 'it' : 'them'} yet. Allow it under <Link to="/encryption">Encryption</Link>.</>}</p>}
             {free != null && estimate.originalBytes > free && <p>There is not enough space for these files. Choose fewer areas.</p>}
           </>}
       </div>

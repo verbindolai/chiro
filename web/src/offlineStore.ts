@@ -7,7 +7,7 @@
 import { Decrypter, Encrypter } from 'age-encryption'
 import type { Bytes, Disk, Head } from './offlineDisk.ts'
 import type { Scope } from './deviceMirrors.ts'
-import { identityOf, recipientOf, wrappingKey } from './vaultkey.ts'
+import { decrypt, fromB64url, identityOf, recipientOf, unwrap, wrappingKey, type Wrapped } from './vaultkey.ts'
 
 const PURPOSE = 'chiro offline copy v1'
 
@@ -26,7 +26,12 @@ export type OfflineDocument = {
   size: number
   sha256?: string | null
   notes?: string | null
+  /** The file is encrypted for the vault's key too: opening it asks for the passkey again. */
+  encrypted?: boolean
 }
+
+/** The vault's key, wrapped for each passkey that can unlock it. */
+export type VaultKey = { recipient: string; prfSalt: string; wraps: (Wrapped & { credential: string; rp: string })[] }
 
 export type StoredFile = { object: string; sha256: string; size: number }
 /** … and the file this device holds for it, which may be an earlier version until the next one is here. */
@@ -40,6 +45,7 @@ export type Catalog = {
   tiers: { id: string; name: string }[]
   unavailable: number
   documents: Entry[]
+  key?: VaultKey | null
   /** Every file of [generation] is here and was checked. */
   complete: boolean
   /** When that was last so, for any generation. */
@@ -166,6 +172,14 @@ export class OpenCopy {
     return this.shown
   }
 
+  get rpId() {
+    return this.head.rpId
+  }
+
+  get credential() {
+    return this.head.credential
+  }
+
   get closed() {
     return !this.keys
   }
@@ -263,6 +277,40 @@ export class OpenCopy {
       plain.fill(0)
       throw e
     }
+  }
+}
+
+/** Asks a passkey for its secret for a salt, as `passkeySecret` does. */
+export type AskPasskey = (rpId: string, credentials: string[], salt: Uint8Array<ArrayBuffer>) => Promise<{ credential: string; secret: ArrayBuffer | null }>
+
+/**
+ * An encrypted document's file, opened with one more touch: the passkey's secret for the vault's salt
+ * unwraps the vault's key, which is used for this file and not kept.
+ */
+export async function readEncrypted(copy: OpenCopy, file: StoredFile, ask: AskPasskey): Promise<Bytes> {
+  const { key } = copy.catalog
+  const here = key?.wraps.filter((w) => w.rp === copy.rpId) ?? []
+  // The passkey that opened the copy, if it can; else another of the owner's that does.
+  const own = here.filter((w) => w.credential === copy.credential)
+  const wraps = own.length ? own : here
+  if (!key || wraps.length === 0) {
+    throw new Error('Your passkey can’t open encrypted documents yet. When you are online, allow it under Encryption, then sync.')
+  }
+  // First, while the browser still counts the tap.
+  const { credential, secret } = await ask(copy.rpId, wraps.map((w) => w.credential), fromB64url(key.prfSalt))
+  try {
+    const wrap = wraps.find((w) => w.credential === credential)
+    if (!wrap || !secret) throw new Error('This passkey can’t open encrypted documents here.')
+    const identity = await unwrap(wrap, secret, key.prfSalt, key.recipient, credential)
+    const cipher = await copy.read(file)
+    const plain = (await decrypt(cipher, identity)) as Bytes
+    if (copy.closed) {
+      plain.fill(0)
+      throw new LockedError()
+    }
+    return plain
+  } finally {
+    if (secret) wipe(secret)
   }
 }
 

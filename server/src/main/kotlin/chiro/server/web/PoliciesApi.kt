@@ -451,13 +451,8 @@ private fun impactOf(
     val last = next.tiers.lastOrNull()
     if (last != null && (last.local.name != "DENY" || last.cloud.name != "DENY")) {
         errors +=
-            "the last tier, ${last.id}, is server-only: local and cloud stay deny, so what it holds never " +
-            "leaves this server"
-    }
-    if (last?.offline ==
-        true
-    ) {
-        errors += "the last tier, ${last.id}, never leaves the server: it cannot be allowed offline"
+            "the last tier, ${last.id}, is closed to AI clients: local and cloud stay deny, so no client " +
+            "ever gets what it holds"
     }
     if (!next.isKnown(next.defaultTier)) errors += "default_tier names no tier"
     next.rules.filter { it.tier != null && !next.isKnown(it.tier!!) }.forEach {

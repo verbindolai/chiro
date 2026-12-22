@@ -292,7 +292,7 @@ function Tiers({
               </td>
               {i === last ? (
                 <td colSpan={3} className="muted" data-label="Clients get">
-                  Never leaves the server
+                  Last tier: AI clients never get these documents
                 </td>
               ) : limit ? (
                 <>
@@ -348,8 +348,6 @@ function Tiers({
                     <input
                       type="checkbox"
                       aria-label={`Allow offline for ${t.name}`}
-                      title={i === last ? 'The last tier never leaves the server' : undefined}
-                      disabled={i === last}
                       checked={t.offline ?? false}
                       onChange={(e) => set(i, { offline: e.target.checked })}
                     />
