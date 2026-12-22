@@ -1,11 +1,44 @@
-// Links into chiro's published documentation, for help that names a guide. One place, so a moved
-// section is changed once. The server logs the https section's link too (PasskeyAuth.HTTPS_GUIDE).
+// Links into chiro's published documentation. One place, so a moved section is changed once.
 
-/** The docs folder of chiro's repository. */
-export const DOCS = 'https://github.com/verbindolai/chiro/blob/main/docs'
+/** The docs site, for everyone who uses chiro. */
+const SITE = 'https://verbindolai.github.io/chiro-docs'
 
-/** The install guide's section on an https address. */
+/** The docs folder of chiro's repository, with the details for whoever runs the server. */
+const DOCS = 'https://github.com/verbindolai/chiro/blob/main/docs'
+
+/** The install guide's section on an https address. The server logs it too (RelyingParty.HTTPS_GUIDE). */
 export const HTTPS_GUIDE = `${DOCS}/install.md#4-an-https-address`
 
 /** The reference of every variable chiro reads. */
 export const CONFIGURATION = `${DOCS}/configuration.md`
+
+/** The reference of the command line. */
+export const COMMANDS = `${DOCS}/cli.md`
+
+/** Sections of the docs site, by what they explain. */
+export const GUIDE = {
+  approvals: `${SITE}/security/gateway#other-reasons-for-an-approval-request`,
+  backups: `${SITE}/backups#backups`,
+  backupSetup: `${SITE}/backups#set-up-a-backup`,
+  chat: `${SITE}/search#chat`,
+  clients: `${SITE}/connect`,
+  documentsAdd: `${SITE}/filing#add-documents`,
+  encryption: `${SITE}/security/encryption`,
+  encryptionBefore: `${SITE}/security/encryption#before-you-turn-it-on`,
+  encryptionLimits: `${SITE}/security/encryption#what-encryption-doesn-t-protect-against`,
+  folders: `${SITE}/vault`,
+  import: `${SITE}/setup#import-an-existing-folder`,
+  injection: `${SITE}/security/injection#if-a-document-was-flagged`,
+  lostDevice: `${SITE}/security/encryption#if-you-lose-a-device`,
+  masterKey: `${SITE}/install#create-the-master-key`,
+  mirrors: `${SITE}/backups#folder-mirrors`,
+  plans: `${SITE}/filing#plans`,
+  providers: `${SITE}/search#what-is-sent-to-a-provider`,
+  redaction: `${SITE}/security/tiers#set-up-redaction`,
+  restore: `${SITE}/backups#test-a-restore`,
+  semanticSearch: `${SITE}/search#search-by-meaning`,
+  services: `${SITE}/reference/#optional-services`,
+  tiers: `${SITE}/security/tiers`,
+  withoutChiro: `${SITE}/security/encryption#open-a-document-without-chiro`,
+  writeBack: `${SITE}/backups#write-back`,
+}

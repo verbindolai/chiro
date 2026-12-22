@@ -225,7 +225,7 @@ function VaultHeader({
     const name = folder.split('/').pop()
     if (op?.op === 'renumber_folder') {
       // The category stays where it is; its ID folders have new numbers.
-      setDone({ folder, text: `Closed the gaps in ${name}: ${view.ops.length} ${view.ops.length === 1 ? 'folder' : 'folders'} renumbered. Undo under Plans gives back the old numbers.` })
+      setDone({ folder, text: `Closed the gaps in ${name}: ${view.ops.length} ${view.ops.length === 1 ? 'folder' : 'folders'} renumbered. You can undo this under Plans.` })
     } else if (op?.op === 'rename_folder' && op.to) {
       setDone({ folder: op.to, text: `Renamed ${name} to ${op.to.split('/').pop()}.` })
       navigate(vaultUrl({ ...p, folder: op.to }))
@@ -241,8 +241,7 @@ function VaultHeader({
         text: noted ? (
           // One span: the notice lays out its children side by side.
           <span>
-            Deleted {name}. Its folder note waits in the <Link to="/trash">Trash</Link>: restoring it there, or Undo
-            under <Link to="/plans">Plans</Link>, brings the folder back with its settings.
+            Deleted {name}. You can restore it from the <Link to="/trash">Trash</Link>.
           </span>
         ) : (
           `Deleted ${name}.`
@@ -671,7 +670,7 @@ function Results({
 
 /** Under a list cut at its newest: the way to the others, since the list stops there. */
 function TheRest() {
-  return <p className="muted">These are the newest. To see the others, open a folder or pick a year in the filters.</p>
+  return <p className="muted">These are the newest. To see others, open a folder or choose a year in the filters.</p>
 }
 
 /** Everything below the open folder, newest first. */

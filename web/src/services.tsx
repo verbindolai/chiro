@@ -1,13 +1,8 @@
+import { GUIDE, HTTPS_GUIDE } from './docs.ts'
 import type { ReactNode } from 'react'
-import { HTTPS_GUIDE } from './docs.ts'
 import { KEYGEN } from './keys.tsx'
 import type { SetupService } from './types.ts'
-import { Link } from './ui.tsx'
-
-/** The port this page came on: what a proxy or `tailscale serve` points at, from the server itself. */
-function port(): string {
-  return window.location.port || (window.location.protocol === 'https:' ? '443' : '80')
-}
+import { DocsLink, Link } from './ui.tsx'
 
 /**
  * What each service does, and how to turn it on: with the reference compose file a
@@ -16,100 +11,86 @@ function port(): string {
 const SERVICES: Record<SetupService['id'], { name: string; does: string; how: ReactNode }> = {
   address: {
     name: 'HTTPS address',
-    does: 'Passkeys, your phone and the links in pushes need chiro at an https address with a name.',
+    does: 'Needed to sign in from other devices, such as your phone.',
     how: (
       <>
-        Give chiro an https address with the reverse proxy you have (Caddy, Traefik, nginx), or with Tailscale:{' '}
-        <code>tailscale serve --bg --https=8443 http://127.0.0.1:{port()}</code> on the server. Then set{' '}
-        <code>CHIRO_PUBLIC_URL</code> to that address. <a href={HTTPS_GUIDE} target="_blank" rel="noopener">
-          The install guide
-        </a>{' '}
-        has the steps.
+        Use Tailscale or a reverse proxy, then set <code>CHIRO_PUBLIC_URL</code> to the address.{' '}
+        <DocsLink to={HTTPS_GUIDE}>How to set it up</DocsLink>
       </>
     ),
   },
   ocr: {
     name: 'OCR',
-    does: 'Scans without a text layer get one, so search finds them.',
+    does: 'Reads the text in scans, so that you can search it.',
     how: (
       <>
-        OCRmyPDF and Tesseract come with chiro’s image; <code>CHIRO_OCR=off</code> turns it off.{' '}
-        <code>CHIRO_OCR_LANGUAGES</code> sets the languages scans are read in, for example <code>eng</code> or{' '}
-        <code>eng+fra</code> (default <code>deu+eng</code>).
+        It is part of chiro’s image, unless <code>CHIRO_OCR=off</code> is set. <code>CHIRO_OCR_LANGUAGES</code> sets the
+        languages, for example <code>eng+fra</code>. The default is <code>deu+eng</code>.
       </>
     ),
   },
   pii: {
     name: 'Personal-data detection',
     does:
-      'Finds names, addresses and account numbers, so a cloud client gets Redacted documents with them replaced. ' +
-      'Without it, cloud clients get Open documents only.',
+      'Replaces names, addresses and account numbers before a cloud client gets a document. ' +
+      'Without it, cloud clients only see Open documents.',
     how: (
       <>
-        With Compose: add <code>pii</code> to <code>COMPOSE_PROFILES</code> in <code>.env</code> (3.5 GB of memory; its
-        models download at the first start). Otherwise, run <code>ghcr.io/verbindolai/chiro-pii</code> beside chiro and
-        set <code>CHIRO_PII_URL</code>, for example <code>http://chiro-pii:3000</code>.
+        Add <code>pii</code> to <code>COMPOSE_PROFILES</code> in <code>.env</code> and run <code>docker compose up -d</code>. It
+        needs up to 3.5 GB of memory. <DocsLink to={GUIDE.redaction} />
       </>
     ),
   },
   injection: {
     name: 'Injection classifier',
-    does: 'Checks every text a client can read for instructions aimed at the AI.',
-    how: <>It comes with personal-data detection: the same service.</>,
+    does: 'Checks documents for hidden instructions to an AI.',
+    how: <>It is part of personal-data detection.</>,
   },
   semantic: {
     name: 'Semantic search',
-    does: 'Search finds what a document means, not only its words.',
+    does: 'Finds documents by their meaning, not only by their words.',
     how: (
       <>
-        With Compose: add <code>ollama</code> to <code>COMPOSE_PROFILES</code> in <code>.env</code>. Otherwise, set{' '}
-        <code>CHIRO_OLLAMA_URL</code> to an Ollama, for example <code>http://ollama:11434</code>. chiro gets its model
-        into it by itself.
+        Add <code>ollama</code> to <code>COMPOSE_PROFILES</code> in <code>.env</code> and run <code>docker compose up -d</code>.{' '}
+        <DocsLink to={GUIDE.semanticSearch} />
       </>
     ),
   },
   secrets: {
     name: 'Master key',
     does:
-      'The one secret in chiro’s environment. It keeps the keys and passwords you set in the web app, and your known ' +
-      'secrets, encrypted. Keep a copy of it offline: without it, they cannot be read.',
+      'Encrypts the keys and passwords you save in the web app, and your known secrets.',
     how: (
       <>
-        Beside <code>compose.yaml</code>, run <code>{KEYGEN}</code>, then <code>docker compose up -d</code>. The key
-        goes into <code>.env</code> as <code>CHIRO_SECRETS_KEY</code> (or put it in a file and set{' '}
-        <code>CHIRO_SECRETS_KEY_FILE</code>). Then set keys and passwords where they are used, and your own names and
-        numbers on the <Link to="/secrets">Known secrets</Link> page.
+        In the folder with <code>compose.yaml</code>, run <code>{KEYGEN}</code>, then <code>docker compose up -d</code>. Keep a
+        copy of the key outside the server. <DocsLink to={GUIDE.masterKey} />
       </>
     ),
   },
   pushes: {
     name: 'Pushes',
-    does: 'Approvals reach your phone as they come.',
+    does: 'Tells your phone when something needs your approval.',
     how: (
       <>
-        Through ntfy. With Compose: add <code>ntfy</code> to <code>COMPOSE_PROFILES</code> and fill in the ntfy lines
-        of <code>.env</code>. Otherwise, <code>CHIRO_NTFY_URL</code> names a topic; a server with accounts needs a
-        token, set in the setup’s <Link to="/setup?step=phone">phone step</Link>, which shows the rest.
+        You need the ntfy app. The <Link to="/setup?step=phone">phone step</Link> of the setup shows what to do.
       </>
     ),
   },
   backup: {
     name: 'Backups',
-    does: 'restic backs the vault up on a schedule, to a disk you pick, a server elsewhere, or both.',
+    does: 'Copies the vault to another disk, to cloud storage or to another server.',
     how: (
       <>
-        Mount a folder on another disk into chiro, then add it as a target in <Link to="/backups">Backups</Link>; for a
-        server elsewhere, its account is set there too. The setup’s <Link to="/setup?step=backup">backup step</Link>{' '}
-        says more.
+        Add a target under <Link to="/backups">Backups</Link>. <DocsLink to={GUIDE.backupSetup} />
       </>
     ),
   },
   classifier: {
     name: 'Cloud classifier',
-    does: 'A model reviews where new inbox files belong; your known secrets are replaced first. Opt-in.',
+    does: 'An AI model suggests folders for new files. Personal data is replaced first.',
     how: (
       <>
-        Set a key for Claude, or add another provider, in <Link to="/ai">AI providers</Link>; then turn it on in{' '}
+        Enter a key under <Link to="/ai">AI providers</Link>, then turn the classifier on under{' '}
         <Link to="/clients">Clients</Link>.
       </>
     ),

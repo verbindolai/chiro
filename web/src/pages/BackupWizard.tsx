@@ -15,10 +15,11 @@ import {
   type Row,
   type Step,
 } from '../backupDraft.ts'
+import { GUIDE } from '../docs.ts'
 import { bytes, count } from '../format.ts'
 import { KeyField, StoreNotice } from '../keys.tsx'
 import type { BackupTarget, BackupView, Done, StoreView, TargetKind } from '../types.ts'
-import { ActionBar, Copy, ErrorBox, HelpRail, Loading, Notice, Tile, Wizard } from '../ui.tsx'
+import { ActionBar, Copy, DocsLink, ErrorBox, HelpRail, Loading, Notice, Tile, Wizard } from '../ui.tsx'
 import type { Apply } from './Backups.tsx'
 
 const STEP_NAMES: Record<Step, string> = { where: 'Where', access: 'Access', folder: 'Folder', confirm: 'Confirm', setup: 'Setting up' }
@@ -144,7 +145,7 @@ function startOf(svc: Service, data: BackupView): Pick<Draft, 'target' | 'define
 }
 
 const MOUNT_HELP =
-  'chiro sees no disk of its own: a container sees only what is mounted into it. Add a line under volumes in compose.override.yaml, run docker compose up -d, and it shows here.'
+  'chiro only sees disks that are mounted into its container. Add the disk under volumes in compose.override.yaml and run docker compose up -d.'
 
 function Where({ frame, data, draft, onPick }: { frame: Frame; data: BackupView; draft: Draft; onPick: (patch: Partial<Draft>) => void }) {
   const [mountHelp, setMountHelp] = useState(false)
@@ -282,7 +283,6 @@ function Access({
         <Copy text={snippet + '\n'} />
       </div>
       <pre>{snippet}</pre>
-      {!rclone && <p className="muted small">Each can also be NAME_FILE, the path of a file that holds it.</p>}
     </div>
   )
 
@@ -309,8 +309,7 @@ function Access({
 
   const howToken = defining && svc.rclone && (
     <li>
-      On a computer with a browser, run <code>rclone authorize "{svc.rclone.type}"</code>: it opens {svc.name}’s sign-in and
-      prints a token.
+      On a computer with a browser, run <code>rclone authorize "{svc.rclone.type}"</code>: you sign in to {svc.name} and get a token.
     </li>
   )
 
@@ -386,8 +385,8 @@ function Access({
               {howToken}
               <li>
                 {svc.rclone
-                  ? 'Paste it below: chiro defines the remote with it.'
-                  : 'Set each option below, its name as rclone prints it. Passwords stay as rclone obscured them.'}
+                  ? 'Paste the token below.'
+                  : 'Enter each option below exactly as rclone prints it, also the obscured passwords.'}
               </li>
             </ol>
           )}
@@ -425,13 +424,13 @@ function Access({
               <li>
                 <div className="how-lines">
                   {defining && !svc.rclone
-                    ? 'Write each option as a line, its name in capitals, and restart chiro. Passwords stay as rclone obscured them.'
-                    : 'Add these lines to chiro’s environment, then restart chiro.'}
+                    ? 'Add each option to .env as a line with its name in capitals, then run docker compose up -d. Leave the passwords obscured.'
+                    : 'Add these lines to .env, then run docker compose up -d.'}
                   {lines}
                 </div>
               </li>
             )}
-            <li>Check again: chiro reads its environment anew.</li>
+            <li>Come back here and check again.</li>
           </ol>
         </>
       )}
@@ -469,7 +468,7 @@ function AccessField({
       plain={r.plain}
       shown={r.shown}
       help={r.problem ? undefined : r.help ? sentence(r.help) : undefined}
-      note={password ? 'Keep a copy offline: no backup can be restored without it.' : undefined}
+      note={password ? 'Keep a copy outside this server. You can’t restore a backup without it.' : undefined}
       warning={password ? sentence(PASSWORD_WARNING) : undefined}
       before={before}
       onChanged={onChanged}
@@ -574,16 +573,16 @@ function Needs({ data, draft: d, svc, rows }: { data: BackupView; draft: Draft; 
         {!rows?.some((r) => r.name === 'CHIRO_BACKUP_PASSWORD') &&
           (encrypted ? (
             <Need mark="✓" tone="ok">
-              The copies are encrypted with the backups’ password.
+              The backup is encrypted with your backup password.
             </Need>
           ) : remote ? (
             <Need mark="!" tone="warn">
-              The backups’ password is not set: {svc ? 'the copies' : 'copies that leave this server'} would not be encrypted.
+              No backup password is set, so {svc ? 'the backup' : 'a backup on another server'} would not be encrypted.
             </Need>
           ) : (
             // Every step says it, the disk's too: a disk can be carried away.
             <Need mark="·" tone="faint">
-              Not encrypted, as the backups’ password is not set: whoever has the disk can read the copies.
+              Not encrypted, because no backup password is set. Anyone who has the disk can read the backup.
             </Need>
           ))}
         {size != null &&
@@ -593,20 +592,18 @@ function Needs({ data, draft: d, svc, rows }: { data: BackupView; draft: Draft; 
             </Need>
           ) : (
             <Need mark="○" tone="faint">
-              About {bytes(size)} for the first backup, the whole vault; later ones add what changed.
+              The first backup needs about {bytes(size)}. Later ones only add what changed.
             </Need>
           ))}
       </ul>
       {rows &&
         (data.store?.state === 'ready' ? (
           <p className="muted">
-            What you set here, chiro keeps encrypted with its master key and never shows again. A variable in its
-            environment, <code>.env</code> beside <code>compose.yaml</code>, comes first.
+            Values you enter here are stored encrypted. A value in <code>.env</code> takes precedence.
           </p>
         ) : (
           <p className="muted">
-            chiro reads these from its environment, <code>.env</code> beside <code>compose.yaml</code>, until it has its
-            master key.
+            Add these to <code>.env</code>. To enter them here instead, <DocsLink to={GUIDE.masterKey}>create the master key</DocsLink>.
           </p>
         ))}
     </HelpRail>
@@ -618,7 +615,7 @@ function AccessNeed({ data, draft: d, svc }: { data: BackupView; draft: Draft; s
   if (!svc) {
     return (
       <Need mark="○" tone="faint">
-        Access to the place: once you pick one, chiro shows what it needs.
+        Choose a place to see what chiro needs for it.
       </Need>
     )
   }
@@ -636,7 +633,7 @@ function AccessNeed({ data, draft: d, svc }: { data: BackupView; draft: Draft; s
       </Need>
     ) : (
       <Need mark="○" tone="faint">
-        A folder on another disk than the vault’s.
+        A folder on a different disk than the vault.
       </Need>
     )
   }
@@ -648,7 +645,7 @@ function AccessNeed({ data, draft: d, svc }: { data: BackupView; draft: Draft; s
     </Need>
   ) : (
     <Need mark="○" tone="faint">
-      Access to {where}: the next step lists what chiro needs.
+      Access to {where}. You set it up in the next step.
     </Need>
   )
 }
@@ -740,17 +737,17 @@ function Folder({
       <div className="settings-fields">
         {t.kind === 'folder' && (
           <TextField id="folder" label="Folder" value={t.folder} placeholder="/backup/chiro" onChange={(folder) => field({ folder })}>
-            A full path on a mounted disk; chiro makes the folder.
+            The full path on a mounted disk. chiro creates the folder.
           </TextField>
         )}
         {t.kind === 'rclone' && (
           <TextField id="path" label="Folder" value={t.path} placeholder="Backups/chiro" onChange={(path) => field({ path })}>
-            chiro makes it, with a restic repository inside. Pick an empty folder, or one with chiro’s repository in it.
+            A new or empty folder, or one that already contains a chiro backup.
           </TextField>
         )}
         {t.kind === 'rest' && (
           <TextField id="url" label="Address" value={t.url} placeholder="https://backup.example:8000/chiro" onChange={(url) => field({ url })}>
-            The rest-server’s URL with the repository’s path, without an account.
+            The address of the rest-server with the path, without user name and password.
           </TextField>
         )}
         {t.kind === 's3' && (
@@ -762,15 +759,15 @@ function Folder({
               placeholder={svc.id === 'b2' ? 's3.eu-central-003.backblazeb2.com' : 'empty for Amazon S3'}
               onChange={(endpoint) => field({ endpoint })}
             >
-              {svc.id === 'b2' ? 'Backblaze shows it on the bucket’s page.' : 'Another provider’s, such as https://s3.wasabisys.com.'}
+              {svc.id === 'b2' ? 'Backblaze shows it on the bucket’s page.' : 'For other providers, for example https://s3.wasabisys.com.'}
             </TextField>
             <TextField id="bucket" label="Bucket" value={t.bucket} placeholder="chiro-backups" onChange={(bucket) => field({ bucket })}>
-              Make it at the provider first.
+              Create it at the provider first.
             </TextField>
             <TextField id="s3-path" label="Folder" value={t.path} placeholder="optional" onChange={(path) => field({ path })} />
             {svc.id !== 'b2' && (
               <TextField id="region" label="Region" value={t.region} placeholder="eu-central-1" onChange={(region) => field({ region })}>
-                If the provider asks for one.
+                Only if the provider needs one.
               </TextField>
             )}
           </>
@@ -859,7 +856,7 @@ function Confirm({
     const answer = await save(d, data, apply, true)
     setSaving(false)
     if ('error' in answer) setError(answer.error)
-    else if ('confirm' in answer) setError('chiro asked again to confirm; try once more')
+    else if ('confirm' in answer) setError('Something changed in the meantime. Try again.')
     else if (answer.done === 'close') onClose()
     else set(answer.done)
   }
@@ -886,9 +883,9 @@ function Confirm({
           <dt>Encryption</dt>
           <dd>
             {encrypted ? (
-              <>on, with the backups’ password</>
+              <>on, with your backup password</>
             ) : (
-              <span className="warn">off: whoever can read {name} can read the vault</span>
+              <span className="warn">off, so anyone with access to {name} can read the vault</span>
             )}
           </dd>
           <dt>When</dt>
@@ -896,8 +893,7 @@ function Confirm({
         </dl>
       </div>
       <p className="muted">
-        The vault leaves this server. chiro sends a push and notes it in the audit log, so nobody can redirect your backups
-        unnoticed.
+        This copies the whole vault to another place. You get a push about it if pushes are set up.
       </p>
       {error && <ErrorBox error={sentence(error)} />}
     </Wizard>
@@ -964,7 +960,7 @@ function Setup({ data, draft: d, apply, onClose }: { data: BackupView; draft: Dr
         </ProgressLine>
         <ProgressLine
           state={first}
-          note={first === 'now' ? 'The first one copies everything and can take a while. You can leave this page; Backups shows how it went.' : undefined}
+          note={first === 'now' ? 'This can take a while. You can leave this page.' : undefined}
         >
           {t.last ? `First backup done: ${bytes(t.last.bytes)} in ${count(t.last.files, 'file')}` : 'First backup'}
         </ProgressLine>
@@ -987,8 +983,8 @@ function Setup({ data, draft: d, apply, onClose }: { data: BackupView; draft: Dr
       {t.unencrypted && (
         <Notice kind="warn">
           <span>
-            <strong>Not encrypted.</strong> The copies go to {name} without a password: whoever can read them there can read
-            the whole vault. The backups’ password, on the Backups page, encrypts a repository made after it is set.
+            <strong>Not encrypted.</strong> Anyone with access to {name} can read the whole vault. A backup password only applies
+            to targets that you add afterwards.
           </span>
         </Notice>
       )}

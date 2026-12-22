@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { api, message } from '../api.ts'
+import { GUIDE } from '../docs.ts'
 import { cannotTurnOn, tierWords } from '../encryption.ts'
 import { EncryptionSetup } from '../encryptionsetup.tsx'
 import { count, formatDate, RELEASE, tierName } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { draftOf, emptyRule, redacts, requestOf, type PolicyDraft, type RuleDraft } from '../policyForm.ts'
 import type { Done, EncryptionView, PoliciesAnswer, PolicySettings, TierImpact, TierView } from '../types.ts'
-import { ActionBar, ConfirmButton, ErrorBox, FormPage, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
+import { ActionBar, ConfirmButton, DocsLink, ErrorBox, FormPage, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
 import { passkeysAvailable } from '../webauthn.ts'
 
 /** The release words in the order of the selects, most open first. */
@@ -68,7 +69,11 @@ export default function Policies() {
   return (
     <FormPage
       header={
-        <PageHeader title="Policies" description="What AI clients get of your documents: change it, review what the change does, then save." />
+        <PageHeader
+          title="Policies"
+          description="Which documents AI clients can see, and how much of them."
+          docs={GUIDE.tiers}
+        />
       }
     >
       {notice && <Notice kind="ok">{notice}</Notice>}
@@ -189,10 +194,10 @@ function PolicyForm({
           start={
             <span className="muted">
               {!changed
-                ? 'Nothing changed yet.'
+                ? 'No changes yet.'
                 : reviewed
                   ? 'Nothing is saved until you save.'
-                  : 'Review shows what the change does to your documents.'}
+                  : 'Review your changes to see what they do.'}
             </span>
           }
         >
@@ -250,8 +255,8 @@ function Tiers({
     <section className="panel" aria-labelledby="policy-tiers">
       <h2 id="policy-tiers">Tiers</h2>
       <p className="section-lead">
-        Every document has a tier, and the tier decides what an AI client gets of it. Local clients are models running on your
-        own machines; cloud clients are providers such as Claude.
+        The tier of a document decides what AI clients get. The model of a local client runs on your own machines, the model of a
+        cloud client runs at a provider.
       </p>
       {limit && <AsText part="tiers" reason={limit} onText={onText} />}
       <table className="policy-tiers">
@@ -336,35 +341,9 @@ function Tiers({
         </tbody>
       </table>
       <p className="section-note">
-        <b>May ask for single values:</b> a client that got redacted text may ask you to show one value, such as an IBAN. You
-        approve each request, once.
+        <b>May ask for single values:</b> the client can ask you to show it one replaced value, such as an IBAN.
       </p>
       {children}
-      <details className="setting-why">
-        <summary>What clients get</summary>
-        <ul>
-          <li>
-            <b>Full text:</b> the whole text.
-          </li>
-          <li>
-            <b>Redacted text:</b> the text with names, IBANs and the like replaced by placeholders such as{' '}
-            <code>&lt;PERSON_1&gt;</code>.
-          </li>
-          <li>
-            <b>After you approve:</b> the whole text, once you approve the request.
-          </li>
-          <li>
-            <b>After you approve, redacted:</b> the redacted text, once you approve the request.
-          </li>
-          <li>
-            <b>Never:</b> nothing; the document stays invisible to the client.
-          </li>
-        </ul>
-        <p>
-          Tiers go from the most open to the strictest. Their order stays, and so does the last one: it never leaves the server.
-          Folders and documents name tiers by their id, so a new name changes only what you read here.
-        </p>
-      </details>
     </section>
   )
 }
@@ -386,12 +365,12 @@ function EncryptionSwitch({ load, changed, onTurnOn }: { load: EncryptionLoad; c
         ) : v.enabled ? (
           <p>
             Since {formatDate(v.created)}, for documents in {tiers}. {v.plain > 0 && `${count(v.plain, 'document')} still to encrypt. `}
-            <Link to="/encryption">{v.plain > 0 ? 'Encrypt, keys and turning off' : 'Keys and turning off'}</Link>
+            <Link to="/encryption">{v.plain > 0 ? 'Encrypt them' : 'Manage encryption'}</Link>
           </p>
         ) : (
           <p>
-            Allowing it for a tier encrypts nothing yet. Turned on, documents of the allowed tiers become files only you can open, with a passkey
-            or your recovery key. chiro and AI clients can no longer read them.
+            If you turn it on, documents in the allowed tiers can only be opened with your passkey or a recovery key. chiro and AI
+            clients can’t read them anymore. <DocsLink to={GUIDE.encryption} />
           </p>
         )}
         {!v.enabled && !v.problem && why && <p className="muted">{why}</p>}
@@ -463,8 +442,8 @@ function Rules({
     <section className="panel" aria-labelledby="policy-rules">
       <h2 id="policy-rules">Rules</h2>
       <p className="section-lead">
-        A rule makes the documents it matches at least as strict as its tier, and can keep them from deletion for some years. All
-        rules apply, and the strictest wins.
+        A rule can put documents into a stricter tier or protect them from deletion for some years. If several rules match, the
+        strictest one wins.
       </p>
       {limit ? (
         <>
@@ -481,8 +460,8 @@ function Rules({
       ) : (
         <>
           <p className="section-note">
-            Separate several values with commas: a document matches if it has any of them. <code>*</code> matches anything, as in{' '}
-            <code>tax/*</code>. Where you fill more than one field, all of them must match.
+            You can enter several values with commas, and one of them has to match. <code>*</code> stands for any text, as in{' '}
+            <code>tax/*</code>. If you fill in several fields, all of them have to match.
           </p>
           {d.rules.length === 0 && <p className="muted">No rules yet.</p>}
           <ol className="policy-rules">
@@ -549,7 +528,7 @@ function RuleFields({
           onChange={(e) => onChange({ name: e.target.value })}
         />
         <ConfirmButton label="Remove" title={r.name ? `Remove the rule ${r.name}?` : 'Remove this rule?'} confirm="Remove the rule" className="ghost" onConfirm={onRemove}>
-          <p>It goes when you save the policies; until then, Discard changes brings it back.</p>
+          <p>The rule is removed when you save the policies.</p>
         </ConfirmButton>
       </div>
       <fieldset className="policy-rule-match">
@@ -709,15 +688,15 @@ function Settings({ d, onChange }: { d: PolicyDraft; onChange: (settings: Policy
 
 /** Each setting's help, and its key in policies.yaml. */
 const HELP = {
-  defaultTier: ['The tier of a document whose folders set none.', 'default_tier'],
-  trash: ['Then the daily clean-up deletes a trashed document for good, unless its folder sets its own days.', 'trash.retention_days'],
-  askSearch: ['A match tells a client a little of what is in one, never its text. Every match is in the audit log.', 'ask_search'],
-  askMetadata: ['In lists and search results, before you approve. Cloud clients get it redacted.', 'ask_search_metadata'],
-  documents: ['Past this many, or past the kilobytes, the next documents wait for your approval, even at the most open tier.', 'bulk_brake.documents'],
-  kilobytes: ['The text a client gets, counted together.', 'bulk_brake.kilobytes'],
-  reveals: ['Requests to show a redacted value such as an IBAN. 0 allows none.', 'bulk_brake.reveals'],
+  defaultTier: ['For documents in folders without their own tier.', 'default_tier'],
+  trash: ['After this time, chiro deletes a document for good. A folder can have its own setting.', 'trash.retention_days'],
+  askSearch: ['If you allow this, a match can tell a client a little about the content, but it never shows the text.', 'ask_search'],
+  askMetadata: ['In lists and search results, before you approve.', 'ask_search_metadata'],
+  documents: ['If a client reads more than this, you have to approve the next documents, even Open ones.', 'bulk_brake.documents'],
+  kilobytes: ['The same limit, counted by the amount of text.', 'bulk_brake.kilobytes'],
+  reveals: ['How often a client can ask for a replaced value, such as an IBAN. 0 turns it off.', 'bulk_brake.reveals'],
   searchModel: [
-    'In Ollama. Always loaded, the first search after a pause is fast, and it holds about 1 GB of the server’s memory.',
+    'Always loaded makes the first search faster, but takes about 1 GB of memory all the time.',
     'search_model',
   ],
 } as const satisfies Record<string, readonly [string, string]>
@@ -795,8 +774,8 @@ function TextEditor({
       {open && (
         <>
           <p className="muted">
-            Everything the form shows, and anything it cannot. Tier ids and their order stay; the last tier stays on the server.
-            Review changes shows what the change does before you save. Unsaved changes in the form above are not part of it.
+            This is the file behind the form. Unsaved changes from the form are not included. You can’t change the tier ids or their
+            order.
           </p>
           <textarea
             rows={24}
@@ -882,8 +861,7 @@ export function Impact({ impact, tiers }: { impact: TierImpact; tiers?: TierView
         ))}
         {reveal.map((id) => (
           <li key={`reveal-${id}`}>
-            {name(id)}: a client that got redacted text may ask you to show single values, such as an IBAN. You approve each request,
-            once.
+            {name(id)}: clients can ask you to show a replaced value, such as an IBAN.
           </li>
         ))}
         {encryption.map((c) => (
@@ -891,14 +869,14 @@ export function Impact({ impact, tiers }: { impact: TierImpact; tiers?: TierView
             {c.allowed ? (
               <>
                 {name(c.tier)}: {c.on ? 'new documents are encrypted' : 'its documents can be encrypted once you turn encryption on'}.{' '}
-                {c.on && c.documents > 0 && `A plan to encrypt the ${count(c.documents, 'document')} there waits for you after saving. `}
+                {c.on && c.documents > 0 && `After saving, you get a plan that encrypts ${count(c.documents, 'document')}. `}
                 {c.hides &&
-                  'AI clients no longer see an encrypted document, not even its title, whatever the tier gives them. It is not searched by its text, read by OCR or redacted.'}
+                  'AI clients can’t see encrypted documents at all, and you can’t search their text anymore.'}
               </>
             ) : (
               <>
-                {name(c.tier)}: {c.on ? 'new documents stay plain on the server' : 'its documents stay plain when you turn encryption on'}.{' '}
-                {c.on && c.documents > 0 && `${count(c.documents, 'document')} stay encrypted until you apply the plan that decrypts them, with your key.`}
+                {name(c.tier)}: {c.on ? 'new documents are no longer encrypted' : 'its documents are not encrypted when you turn encryption on'}.{' '}
+                {c.on && c.documents > 0 && `${count(c.documents, 'document')} stay encrypted until you apply the plan that decrypts them.`}
               </>
             )}
           </li>

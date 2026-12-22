@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, message } from '../api.ts'
 import { STANDARD_KEEP, every, keepText, sentence, since, targetName, when } from '../backup.ts'
+import { GUIDE } from '../docs.ts'
 import { bytes, count, formatDate, relative } from '../format.ts'
 import { useLoad } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import type { BackupSchedule, BackupTargetView, BackupView } from '../types.ts'
-import { ActionBar, ConfirmDialog, ErrorBox, Loading, Menu, PageHeader } from '../ui.tsx'
+import { ActionBar, ConfirmDialog, DocsLink, ErrorBox, Loading, Menu, PageHeader } from '../ui.tsx'
 import { PASSWORD_WARNING, changeDraft, loadDraft, newDraft, saveDraft, type Draft } from '../backupDraft.ts'
 import { KeyField, StoreNotice } from '../keys.tsx'
 import { BackupWizard } from './BackupWizard.tsx'
@@ -55,7 +56,11 @@ export default function Backups() {
 
   return (
     <>
-      <PageHeader title="Backups" description="chiro keeps a copy of the whole vault at every target.">
+      <PageHeader
+        title="Backups"
+        description="Every target gets a copy of the whole vault."
+        docs={GUIDE.backups}
+      >
         {data && data.targets.length > 0 && (
           <button type="button" className="primary" onClick={() => open(newDraft())}>
             <Icon name="plus" size={16} />
@@ -70,8 +75,7 @@ export default function Backups() {
           <Icon name="alert" size={24} className="warn" />
           <h2 id="backup-empty-title">No backups yet</h2>
           <p className="muted">
-            The vault lives on this server only. Set up a nightly copy to another disk or to the cloud: it takes a few
-            minutes.
+            Your documents are only on this server. Set up a daily backup to another disk or to the cloud.
           </p>
           <button type="button" className="primary" onClick={() => open(newDraft())}>
             Set up backups
@@ -129,8 +133,8 @@ function standing(t: BackupTargetView): Standing {
       ),
       more:
         t.kind === 'folder'
-          ? 'Is the disk mounted? chiro does not make a new one there on its own: it could land on the server’s own disk.'
-          : 'chiro does not make a new one on its own.',
+          ? 'Check that the disk is mounted. If you create a new repository without it, the backup ends up on the server’s own disk.'
+          : 'You can create a new one, but the old backups are not in it.',
       raw: f.detail,
       action: 'remake',
     }
@@ -151,7 +155,7 @@ function standing(t: BackupTargetView): Standing {
       tone: 'bad',
       line: r.error
         ? `The test restore ${relative(r.time)} could not be made.`
-        : `The test restore ${relative(r.time)} found ${count(r.damagedCount + r.missingCount, 'document')} not as their notes files say.`,
+        : `The test restore ${relative(r.time)} found ${count(r.damagedCount + r.missingCount, 'document')} damaged or missing.`,
       more:
         r.damaged.length + r.missing.length > 0 ? (
           <ul className="backup-problems">
@@ -299,7 +303,7 @@ function TargetCard({ t, data, apply, onChange }: { t: BackupTargetView; data: B
         {s.more && <div className="muted">{s.more}</div>}
         {t.unencrypted && (
           <p className="muted">
-            <span className="warn">Not encrypted:</span> whoever can read {called} can read the vault.
+            <span className="warn">Not encrypted:</span> anyone with access to {called} can read the vault.
           </p>
         )}
         {error && <ErrorBox error={error} />}
@@ -320,10 +324,9 @@ function TargetCard({ t, data, apply, onChange }: { t: BackupTargetView; data: B
           onClose={() => setDialog(null)}
         >
           <p>
-            Backups stop going there until you turn it on again. The copies there stay.
+            No backups go there until you turn it on again. The existing ones stay.
             {t.running ? ' The backup running now stops.' : ''}
           </p>
-          <p>chiro sends a push and notes it in the audit log.</p>
         </ConfirmDialog>
       )}
       {dialog === 'on' && (
@@ -334,7 +337,7 @@ function TargetCard({ t, data, apply, onChange }: { t: BackupTargetView; data: B
           onClose={() => setDialog(null)}
         >
           <p>
-            The vault leaves this server again, to <code>{t.target}</code>. chiro sends a push and notes it in the audit log.
+            The whole vault is copied to <code>{t.target}</code> again.
           </p>
         </ConfirmDialog>
       )}
@@ -347,10 +350,9 @@ function TargetCard({ t, data, apply, onChange }: { t: BackupTargetView; data: B
           onClose={() => setDialog(null)}
         >
           <p>
-            Backups stop going there. The copies already there stay; add the target again to use them.
+            No more backups go there. The existing ones stay, and you can use them again if you add the target again.
             {t.running ? ' The backup running now stops.' : ''}
           </p>
-          {t.enabled && <p>chiro sends a push and notes it in the audit log.</p>}
         </ConfirmDialog>
       )}
       {dialog === 'remake' && (
@@ -361,12 +363,12 @@ function TargetCard({ t, data, apply, onChange }: { t: BackupTargetView; data: B
           onClose={() => setDialog(null)}
         >
           <p>
-            chiro makes an empty repository at <code>{t.target}</code> and backs up into it at once.
+            chiro creates an empty repository at <code>{t.target}</code> and starts a backup.
           </p>
           <p>
             {t.kind === 'folder'
-              ? 'Only if the disk is mounted: otherwise the copy lands on whatever the folder points at now.'
-              : 'The old snapshots are not in it.'}
+              ? 'Only do this if the disk is mounted. Otherwise the backup ends up on the wrong disk.'
+              : 'The old backups are not in it.'}
           </p>
         </ConfirmDialog>
       )}
@@ -501,7 +503,7 @@ function Shared({ data, apply, reload }: { data: BackupView; apply: Apply; reloa
               </summary>
               <ul>
                 <li>
-                  <code>.chiro/</code> <span className="muted">chiro’s cache; it rebuilds it</span>
+                  <code>.chiro/</code> <span className="muted">chiro’s cache, which it can rebuild</span>
                 </li>
                 {ex?.folders.map((f) => (
                   <li key={f}>
@@ -515,7 +517,7 @@ function Shared({ data, apply, reload }: { data: BackupView; apply: Apply; reloa
                 ))}
               </ul>
               <p className="muted small">
-                To leave out more, give a folder note <code>backup: exclude</code>, or write patterns into{' '}
+                To leave out more, add <code>backup: exclude</code> to a folder note, or add patterns to{' '}
                 <code>00-09 System/01 Chiro/backup.ignore</code>.
               </p>
             </details>
@@ -527,9 +529,9 @@ function Shared({ data, apply, reload }: { data: BackupView; apply: Apply; reloa
           <KeyField
             secret={password.secret ?? { name: password.name }}
             store={data.store}
-            label="The backups’ password"
-            help="It encrypts every repository chiro makes. Keep a copy offline: no backup can be restored without it."
-            note="Keep a copy offline: no backup can be restored without it."
+            label="Backup password"
+            help="Encrypts your backups. Keep a copy outside this server, because you can’t restore a backup without it."
+            note="Keep a copy outside this server. You can’t restore a backup without it."
             warning={sentence(PASSWORD_WARNING)}
             onChanged={(text) => {
               setSaid(text)
@@ -594,7 +596,7 @@ function ScheduleForm({ data, apply, onDone }: { data: BackupView; apply: Apply;
         <div className="setting-field">
           <label htmlFor="backup-times">Each day at</label>
           <input id="backup-times" value={times} placeholder="03:00" onChange={(e) => setTimes(e.target.value)} />
-          <p className="setting-help">Several with commas, in {data.zone}.</p>
+          <p className="setting-help">Separate several times with commas. Time zone: {data.zone}.</p>
         </div>
         <div className="setting-field">
           <label htmlFor="backup-keep">Keep</label>
@@ -603,7 +605,7 @@ function ScheduleForm({ data, apply, onDone }: { data: BackupView; apply: Apply;
             <option value="all">Every snapshot</option>
             <option value="custom">Other counts</option>
           </select>
-          <p className="setting-help">A document you delete stays in the backups that long.</p>
+          <p className="setting-help">Deleted documents stay in the backups for this long.</p>
         </div>
         {keep === 'custom' && (
           <div className="setting-field">
@@ -639,7 +641,7 @@ function ScheduleForm({ data, apply, onDone }: { data: BackupView; apply: Apply;
             value={s.restoreDays}
             onChange={(e) => setS({ ...s, restoreDays: toCount(e.target.value) })}
           />
-          <p className="setting-help">days; each document compared with its notes file. 0: never.</p>
+          <p className="setting-help">days. 0 turns it off. <DocsLink to={GUIDE.restore} /></p>
         </div>
         <div className="setting-field">
           <label htmlFor="backup-check-days">restic’s check every</label>
@@ -650,7 +652,7 @@ function ScheduleForm({ data, apply, onDone }: { data: BackupView; apply: Apply;
             value={s.checkDays}
             onChange={(e) => setS({ ...s, checkDays: toCount(e.target.value) })}
           />
-          <p className="setting-help">days; a twelfth of the data read each time. 0: never.</p>
+          <p className="setting-help">days. It looks for damaged data. 0 turns it off.</p>
         </div>
       </div>
       {said && <ErrorBox error={said} />}

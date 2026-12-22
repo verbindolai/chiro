@@ -25,6 +25,15 @@ export function Notice({ kind = 'info', children }: { kind?: 'info' | 'warn' | '
   return <div className={`notice ${kind}`}>{children}</div>
 }
 
+/** A link to the documentation, in a tab of its own. The links are in docs.ts. */
+export function DocsLink({ to, children = 'Learn more' }: { to: string; children?: ReactNode }) {
+  return (
+    <a href={to} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  )
+}
+
 /** An empty list or page: what is not there, and the action that fills it, when there is one. */
 export function Empty({ children, icon, action }: { children: ReactNode; icon?: IconName; action?: ReactNode }) {
   return (
@@ -99,7 +108,7 @@ export function QuarantineBadge({ flags, compact }: { flags: string[]; compact?:
   return (
     <span
       className={`quarantine-badge${compact ? ' compact' : ''}`}
-      title={`In quarantine: ${found}. Every AI client needs your approval to read it.`}
+      title={`In quarantine: ${found}. AI clients need your approval to read it.`}
     >
       <Icon name="quarantine" size={13} />
       {compact ? <span className="visually-hidden">In quarantine</span> : 'Quarantine'}
@@ -108,9 +117,9 @@ export function QuarantineBadge({ flags, compact }: { flags: string[]; compact?:
 }
 
 const FLAG_HELP: Record<string, string> = {
-  hidden_text: 'The PDF has text a reader does not see; clients need your approval',
-  javascript: 'The PDF carries JavaScript; clients need your approval',
-  injection_suspect: 'Reads like instructions to a model; at least Ask, always approval',
+  hidden_text: 'The PDF has text that you can’t see on the page. Clients need your approval.',
+  javascript: 'The PDF contains JavaScript. Clients need your approval.',
+  injection_suspect: 'It may contain instructions to an AI. Clients need your approval.',
 }
 
 /** A folder's way down, each part a link to it in the Vault. */
@@ -406,6 +415,7 @@ export function PageHeader({
   description,
   more,
   moreLabel = 'How this works',
+  docs,
   hidden,
   children,
 }: {
@@ -415,6 +425,8 @@ export function PageHeader({
   /** What the description leaves out, in a fold under it. */
   more?: ReactNode
   moreLabel?: string
+  /** The section of the docs site that explains this page. */
+  docs?: string
   hidden?: boolean
   children?: ReactNode
 }) {
@@ -422,7 +434,17 @@ export function PageHeader({
     <header className="page-header" hidden={hidden}>
       <div className="page-title">
         <h1>{title}</h1>
-        {description && <p className="page-description">{description}</p>}
+        {description && (
+          <p className="page-description">
+            {description}
+            {docs && (
+              <>
+                {' '}
+                <DocsLink to={docs} />
+              </>
+            )}
+          </p>
+        )}
         {more && (
           <details className="page-more">
             <summary>{moreLabel}</summary>

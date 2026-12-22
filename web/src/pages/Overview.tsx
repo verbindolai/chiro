@@ -13,7 +13,7 @@ export default function Overview() {
 
   return (
     <>
-      <PageHeader title="Overview" description="What waits for you, and how the vault stands." />
+      <PageHeader title="Overview" description="What needs your attention, and the state of your vault." />
       {overview.error && <ErrorBox error={overview.error} onRetry={overview.reload} />}
       {!data && !overview.error && <Loading />}
       {data && (
@@ -97,7 +97,7 @@ export default function Overview() {
                 >
                   {data.inbox > 0
                     ? `Nothing filed yet; ${data.inbox === 1 ? 'one document waits' : `${data.inbox} documents wait`} in the inbox.`
-                    : 'Nothing filed yet. Add your first documents in the inbox, or import a folder you keep them in.'}
+                    : 'Nothing filed yet. Add documents in the inbox or import a folder.'}
                 </Empty>
               )}
               {recent.data && recent.data.length > 0 && (
@@ -225,20 +225,20 @@ type Service = { label: string; value?: string | null; lacking: string; to?: str
 /** The workers as a list of dots: green runs, grey is off. What "off" costs is one click away. */
 function Services({ data }: { data: OverviewData }) {
   const services: Service[] = [
-    { label: 'OCR', value: data.ocr, lacking: 'New scans stay without a text layer.' },
-    { label: 'Semantic search', value: data.semanticSearch, lacking: 'Search finds words, not meaning: no embedding model is connected.' },
-    { label: 'Personal-data detection', value: data.piiDetection, lacking: 'Cloud clients get Open documents only: nothing can be redacted.' },
-    { label: 'Injection classifier', value: data.injection, lacking: 'Only the patterns check new files.' },
-    { label: 'Known secrets', value: data.knownSecrets, lacking: 'Your own names and numbers are not replaced first.' },
-    { label: 'Pushes', value: data.pushes ? 'configured' : null, lacking: 'Approvals do not reach your phone; look here.' },
+    { label: 'OCR', value: data.ocr, lacking: 'You can’t search the text of new scans.' },
+    { label: 'Semantic search', value: data.semanticSearch, lacking: 'Search only finds exact words, not their meaning.' },
+    { label: 'Personal-data detection', value: data.piiDetection, lacking: 'Cloud clients only see Open documents.' },
+    { label: 'Injection classifier', value: data.injection, lacking: 'Only simple patterns check new files for hidden instructions.' },
+    { label: 'Known secrets', value: data.knownSecrets, lacking: 'Your own names and numbers are not always replaced.' },
+    { label: 'Pushes', value: data.pushes ? 'configured' : null, lacking: 'Your phone doesn’t tell you about new approvals.' },
     {
       label: 'Backups',
       value: data.backup === 'ok' ? `last ${relative(data.backupAt)}` : data.backup,
       lacking: !data.backup
-        ? 'The vault exists on this server only. Backups shows how to set them up.'
+        ? 'Your documents are only on this server.'
         : data.backup.startsWith('failed')
-          ? 'The last backup failed; older snapshots stand. Backups says why.'
-          : 'No snapshot for too long, or none yet. Backups says more.',
+          ? 'The last backup failed. You still have the older ones.'
+          : 'There is no recent backup.',
       to: '/backups',
     },
   ]

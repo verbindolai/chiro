@@ -556,7 +556,7 @@ offers **Encrypt them…**, a plan you review and apply like any other. From the
   against the hash it kept (`plain_sha256`). Undoing a plan that encrypted works the same way.
   `chiro apply` cannot apply such a plan and says so. A plan of a client or a mirror that moves an
   encrypted document to a tier that is not encrypted leaves it as it is, and it keeps counting as
-  the last tier; the Encryption page lists such documents under **Settle…**.
+  the last tier; the Encryption page lists such documents under **Fix this…**.
 - **Passkeys.** The page lists your passkeys and which can unlock. **Let this passkey unlock**
   adds one that this device holds, once the tab is unlocked by another passkey or the recovery
   key; it takes a touch of that passkey, which chiro checks like a sign-in. A passkey removed on

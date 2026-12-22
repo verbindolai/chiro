@@ -21,19 +21,12 @@ export default function Server() {
     <>
       <PageHeader
         title="Server"
-        description="How this chiro is set up: its environment, and the keys and passwords set here."
-        moreLabel="Where to change it"
-        more={
-          <p>
-            The settings come from chiro’s environment: <code>.env</code> beside its <code>compose.yaml</code>. Change them
-            there and run <code>docker compose up -d</code>. Keys and passwords can be set on this page, once chiro has its
-            master key.{' '}
-            <a href={CONFIGURATION} target="_blank" rel="noopener">
-              The configuration guide
-            </a>{' '}
-            describes every setting.
-          </p>
+        description={
+          <>
+            You change these settings in <code>.env</code> on the server. Run <code>docker compose up -d</code> afterwards.
+          </>
         }
+        docs={CONFIGURATION}
       />
       {s.problems.length > 0 && (
         <Notice kind="error">
@@ -85,19 +78,15 @@ export default function Server() {
       <section className="panel" aria-labelledby="server-keys">
         <h2 id="server-keys">Keys and passwords</h2>
         <p className="muted">
-          Those that are set. Each is set where it is used: an AI provider’s key on its card in{' '}
-          <Link to="/ai">AI providers</Link>, the backups’ password and accounts in{' '}
-          <Link to="/backups">Backups</Link>, an ntfy token in the setup’s <Link to="/setup?step=phone">phone step</Link>.
-          Set in the web app, each is kept encrypted with chiro’s master key, never shown again, and every change is in
-          the audit log and on your phone. One set in the environment comes first, also as <code>NAME_FILE</code> (Docker
-          secrets), and can be moved here.
+          You add them where you need them: under <Link to="/ai">AI providers</Link>, under <Link to="/backups">Backups</Link> and in
+          the <Link to="/setup?step=phone">phone step</Link> of the setup. A value from the environment takes precedence.
         </p>
         <dl className="facts">
           <dt>Master key</dt>
           <dd>
             <KeySource secret={k.masterKey} />
             {k.masterKey.source && !k.masterKey.problem && (
-              <span className="muted">. Keep a copy offline: what is set here cannot be read without it.</span>
+              <span className="muted">. Keep a copy outside the server. Without it, chiro can’t read what you saved here.</span>
             )}
           </dd>
           {k.store.file && (

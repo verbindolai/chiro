@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, message } from '../api.ts'
 import { tokenCount } from '../chat.ts'
-import { CONFIGURATION } from '../docs.ts'
+import { GUIDE } from '../docs.ts'
 import { count } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
@@ -9,11 +9,6 @@ import { KeyField, KeySource, StoreNotice } from '../keys.tsx'
 import type { AiView, Done, ProviderCheck, ProviderView, StoreView } from '../types.ts'
 import { ActionBar, ConfirmButton, ErrorBox, Loading, Notice, PageHeader } from '../ui.tsx'
 import { budgetField, estimate, parseBudget, parsePrice, priceField, share } from '../usage.ts'
-
-/** The key's variable for a provider id, as the server makes it. */
-function keyVariable(id: string) {
-  return `CHIRO_AI_${id.toUpperCase().replace(/-/g, '_')}_KEY`
-}
 
 /** A name as an id: small letters, digits and single dashes, a letter first. */
 function slug(name: string) {
@@ -36,20 +31,8 @@ export default function Ai() {
     <>
       <PageHeader
         title="AI providers"
-        description="Where chiro reaches the models it calls itself, and the keys it signs in with."
-        moreLabel="How a provider gets its key"
-        more={
-          <p>
-            Set a provider’s key under Manage. chiro keeps it encrypted with its master key and never shows it again,
-            only whether it is set. A key can also come from chiro’s environment, under the name shown there (or as{' '}
-            <code>NAME_FILE</code>): the environment’s wins. A model on your own machine, such as Ollama, usually needs
-            none.{' '}
-            <a href={CONFIGURATION} target="_blank" rel="noopener">
-              The configuration guide
-            </a>{' '}
-            has the details.
-          </p>
-        }
+        description="The AI services that chat and the classifier can use, with their keys."
+        docs={GUIDE.providers}
       >
         {!adding && ai.data?.editable && (
           <button type="button" className="primary" onClick={() => setAdding(true)}>
@@ -242,14 +225,13 @@ function ProviderCard({
             help={
               keyExpected(p)
                 ? undefined
-                : 'Only if the server asks for one; a model on your own machine usually does not.'
+                : 'Only needed if the server asks for one.'
             }
             onChanged={onChanged}
           />
           {p.builtIn ? (
             <p className="muted">
-              Anthropic’s own API, which chiro has without any setting. Its key is <code>ANTHROPIC_API_KEY</code> (or{' '}
-              <code>ANTHROPIC_AUTH_TOKEN</code> in the environment), and it always counts as cloud.
+              Anthropic’s API. It always counts as cloud.
             </p>
           ) : (
             <div className="form-grid hinted">
@@ -266,15 +248,15 @@ function ProviderCard({
                   inputMode="url"
                   placeholder="https://openrouter.ai/api/v1"
                 />
-                <span className="setting-help">Up to and including the version, as its documentation gives it.</span>
+                <span className="setting-help">Including the version, for example /v1.</span>
               </label>
               <label>
                 Trust
                 <select value={trust} onChange={(e) => setTrust(e.target.value)}>
-                  <option value="cloud">Cloud: gets Redacted and Ask text redacted</option>
-                  <option value="local">Local: a model on your own machines</option>
+                  <option value="cloud">Cloud: personal data is replaced</option>
+                  <option value="local">Local: gets the full text</option>
                 </select>
-                <span className="setting-help">chiro cannot check which it is. Local is your word for it.</span>
+                <span className="setting-help">Choose Local only if the model runs on your own machines. chiro can’t check this.</span>
               </label>
             </div>
           )}
@@ -289,8 +271,8 @@ function ProviderCard({
                 aria-invalid={limits.budgetTokens === undefined}
               />
               <span className="setting-help">
-                In million tokens: what goes in and what comes out, of every call chiro makes to it in a calendar month. Once
-                it is used up, no new call starts until the next month.
+                In million tokens per calendar month, input and output together. When it is used up, chiro stops using this
+                provider until the next month.
               </span>
             </label>
             <label>
@@ -302,7 +284,7 @@ function ProviderCard({
                 placeholder="None"
                 aria-invalid={limits.inputPrice === undefined}
               />
-              <span className="setting-help">US dollars for a million tokens going in, as the provider lists it.</span>
+              <span className="setting-help">US dollars per million tokens.</span>
             </label>
             <label>
               Output price
@@ -314,13 +296,12 @@ function ProviderCard({
                 aria-invalid={limits.outputPrice === undefined}
               />
               <span className="setting-help">
-                US dollars for a million tokens coming out. Prices only make the estimate beside the tokens: they never stop a
-                call.
+                US dollars per million tokens. Prices are only used to estimate your costs.
               </span>
             </label>
           </div>
           {!limitsValid && (
-            <p className="setting-help warn">A budget is a number above zero, such as 2 or 0.5; a price is a number from 0 up.</p>
+            <p className="setting-help warn">A budget must be above zero, such as 2 or 0.5. A price can be 0 or more.</p>
           )}
           {check && (
             <Notice kind={check.ok ? 'ok' : 'error'}>
@@ -344,8 +325,7 @@ function ProviderCard({
                   onConfirm={() => post(`/api/ai/providers/${p.id}/remove`, {})}
                 >
                   <p>
-                    chiro forgets its address, and its key if it was set here. A key in chiro’s environment stays until you
-                    take it out there.
+                    chiro deletes its address and the key you saved here. A key in <code>.env</code> stays there.
                   </p>
                 </ConfirmButton>
               )
@@ -365,9 +345,8 @@ function ProviderCard({
                 onConfirm={() => save(true)}
               >
                 <p>
-                  {p.chats.join(', ')} {p.chats.length === 1 ? 'becomes a local chat' : 'become local chats'}: within{' '}
-                  {p.chats.length === 1 ? 'its limit' : 'their limits'}, the model gets text in clear that a cloud model gets
-                  redacted. chiro cannot check where the model runs.
+                  {p.chats.join(', ')} will get the full text of documents up to {p.chats.length === 1 ? 'its limit' : 'their limits'},
+                  without redaction. Only do this if the model really runs on your own machines.
                 </p>
               </ConfirmButton>
             ) : (
@@ -398,8 +377,8 @@ function AddProvider({ taken, onAdded, onCancel }: { taken: string[]; onAdded: (
     <section className="surface client-add" aria-labelledby="provider-add-title">
       <h2 id="provider-add-title">Add a provider</h2>
       <p className="muted">
-        An API chiro may call: OpenAI, OpenRouter, Mistral, Groq, or a model on your own machine such as Ollama or LM Studio.
-        Nothing is sent to it until a client of chiro’s uses it.
+        For example OpenAI, OpenRouter, Mistral, or a model on your own machine with Ollama or LM Studio. chiro sends nothing
+        to it until you use it for a chat or the classifier.
       </p>
       <form
         onSubmit={(e) => {
@@ -434,10 +413,7 @@ function AddProvider({ taken, onAdded, onCancel }: { taken: string[]; onAdded: (
               {idTaken ? (
                 'A provider with this id exists already.'
               ) : (
-                <>
-                  Set its key once it is added; in chiro’s environment it would be{' '}
-                  <code>{keyVariable(shownId || 'id')}</code>.
-                </>
+                'You enter the key after you add it.'
               )}
             </span>
           </label>
@@ -461,20 +437,20 @@ function AddProvider({ taken, onAdded, onCancel }: { taken: string[]; onAdded: (
             <span className="setting-help">
               {type === 'openai' ? (
                 <>
-                  Up to and including the version: for Ollama beside chiro, <code>http://ollama:11434/v1</code>.
+                  Including the version, for example <code>http://ollama:11434/v1</code>.
                 </>
               ) : (
-                'Without a path: the API’s routes are added to it.'
+                'Only the address, without a path.'
               )}
             </span>
           </label>
           <label>
             Trust
             <select value={trust} onChange={(e) => setTrust(e.target.value)}>
-              <option value="cloud">Cloud: gets Redacted and Ask text redacted</option>
-              <option value="local">Local: a model on your own machines</option>
+              <option value="cloud">Cloud: personal data is replaced</option>
+              <option value="local">Local: gets the full text</option>
             </select>
-            <span className="setting-help">chiro cannot check which it is. Local is your word for it.</span>
+            <span className="setting-help">Choose Local only if the model runs on your own machines. chiro can’t check this.</span>
           </label>
         </div>
         <ActionBar>

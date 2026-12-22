@@ -482,7 +482,7 @@ function Preview({ item }: { item: Item }) {
       return (
         <p className="palette-hint">
           <Icon name="vault" size={40} />
-          The Vault shows every hit for “{item.q}”, where they lie in the folders, and filters by year, type and tier.
+          See all results for “{item.q}” in the Vault. You can filter them by year, type and tier.
         </p>
       )
     case 'ask': {
@@ -505,8 +505,8 @@ function Preview({ item }: { item: Item }) {
               <dt>Runs</dt>
               <dd>
                 {c.trust === 'local'
-                  ? 'Local: it gets text in clear up to its limit.'
-                  : 'Cloud: what it reads leaves this server, with personal data replaced where the tier asks for it.'}
+                  ? 'Local: gets the full text up to its limit'
+                  : 'Cloud: personal data is replaced where the tier requires it'}
               </dd>
             </div>
             <div>
@@ -516,7 +516,7 @@ function Preview({ item }: { item: Item }) {
               </dd>
             </div>
           </dl>
-          <p className="palette-hint palette-ask-note">Nothing was sent while you typed. Asking opens a new chat with this question.</p>
+          <p className="palette-hint palette-ask-note">This opens a new chat with your question.</p>
         </>
       )
     }

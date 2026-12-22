@@ -2,12 +2,13 @@
 // passkey's touch. Opened from the tiers on the Policies page, where a tier allows encryption.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from './api.ts'
+import { GUIDE } from './docs.ts'
 import { failure, tierWords } from './encryption.ts'
 import { count, formatDate } from './format.ts'
 import { useBlobLink } from './hooks.ts'
 import { Icon } from './icons.tsx'
 import type { EncryptionView } from './types.ts'
-import { ActionBar, ErrorBox, Notice, Wizard } from './ui.tsx'
+import { ActionBar, DocsLink, ErrorBox, Notice, Wizard } from './ui.tsx'
 import { keep } from './unlock.ts'
 import { askedWords, decrypt, fromB64url, keyFile, newIdentity, recipientOf, toB64url, wordsOf, wrap } from './vaultkey.ts'
 import { getPasskeyWithSecret, passkeySecret } from './webauthn.ts'
@@ -15,58 +16,24 @@ import { getPasskeyWithSecret, passkeySecret } from './webauthn.ts'
 type SetupOptions = { setup: string; publicKey: Record<string, unknown>; probe: string }
 
 /** What the owner gives up, said before the switch. */
-export function Costs({ tier }: { tier: string }) {
+function Costs() {
   return (
     <ul className="costs">
       <li>
-        <strong>chiro can no longer read these documents.</strong> They are found by title, sender, date, tags and folder, not by their text. No
-        OCR, no thumbnails, no check for hidden text. No AI client and no chat sees them, not even their titles.
+        <strong>You can lose documents.</strong> If you lose the recovery key and every passkey that can unlock, nobody can open them again. A
+        backup doesn’t help.
       </li>
       <li>
-        <strong>Names stay readable.</strong> File names, folders and each document’s notes file (title, date, sender, tags and your own notes on
-        it) are not encrypted: chiro lists and finds documents by them. Nothing secret belongs in the title or the notes of a document in {tier}.
+        <strong>chiro can’t read these documents anymore.</strong> You find them by title, sender, date, tags and folder, but not by their
+        text. AI clients can’t see them at all.
       </li>
       <li>
-        <strong>Without a passkey that can unlock and without the recovery key, the documents are gone.</strong> Nobody can bring them back: not
-        chiro, not the server’s admin, not a backup.
+        <strong>Names and notes are not encrypted.</strong> Don’t write anything secret in a title or a note.
       </li>
       <li>
-        <strong>It protects files at rest, not a server someone else controls while it runs.</strong>
+        <strong>It doesn’t protect against someone who controls the server.</strong> <DocsLink to={GUIDE.encryptionLimits} />
       </li>
     </ul>
-  )
-}
-
-export function Threats() {
-  return (
-    <details>
-      <summary>What it protects against, and what not</summary>
-      <p>It protects a document from the moment it is encrypted against:</p>
-      <ul>
-        <li>a copy of the disk or of a provider’s snapshot;</li>
-        <li>a backup, at any target, even with the backup’s password;</li>
-        <li>a leak of the vault folder;</li>
-        <li>a host’s admin who looks into files.</li>
-      </ul>
-      <p>It does not protect:</p>
-      <ul>
-        <li>
-          against someone who controls the running server. The server hands this browser the code that decrypts; whoever can change that code can
-          make it send the key or a document elsewhere. And a document that comes in through the server (an upload, a share) is plain on it until it
-          is filed;
-        </li>
-        <li>
-          what was there before: a document that was plain on this disk left traces (the file system, the trash, earlier backups) that encrypting
-          it does not wipe;
-        </li>
-        <li>names: file names, folders, titles, senders, dates, tags, notes;</li>
-        <li>
-          against changes: whoever can write the vault can replace an encrypted file with another. Encryption keeps documents secret; it does not
-          prove they are untouched;
-        </li>
-        <li>a stolen, unlocked device with a signed-in browser and a passkey that unlocks.</li>
-      </ul>
-    </details>
   )
 }
 
@@ -125,7 +92,7 @@ export function EncryptionSetup({ view, onCancel, onDone }: { view: EncryptionVi
     const wrong = asked.filter((n) => (answers[n] ?? '').trim().toLowerCase() !== words[n - 1])
     if (wrong.length === 0) return go(3)
     setError(
-      `${wrong.length === 1 ? `Word ${wrong[0]} does` : `Words ${wrong.join(', ').replace(/, ([^,]*)$/, ' and $1')} do`} not match. Look at your copy; Back shows the key again.`,
+      `${wrong.length === 1 ? `Word ${wrong[0]} does` : `Words ${wrong.join(', ').replace(/, ([^,]*)$/, ' and $1')} do`} not match. Check your copy, or go back to see the key again.`,
     )
   }
 
@@ -151,8 +118,8 @@ export function EncryptionSetup({ view, onCancel, onDone }: { view: EncryptionVi
       keep(identity, recipient)
       onDone(
         wrapped
-          ? 'Encryption is on, and the passkey you touched can unlock. Nothing is encrypted yet.'
-          : 'Encryption is on. The passkey you touched gave no key: only the recovery key unlocks until a passkey that can is added. Nothing is encrypted yet.',
+          ? 'Encryption is on, and your passkey can unlock documents. No document is encrypted yet.'
+          : 'Encryption is on. Your passkey can’t unlock documents, so you need the recovery key for this. No document is encrypted yet.',
       )
     } catch (e) {
       setError(failure(e))
@@ -166,24 +133,23 @@ export function EncryptionSetup({ view, onCancel, onDone }: { view: EncryptionVi
     body = (
       <>
         <p>
-          Every document in {tiers} becomes an age file on the server’s disk. The server keeps the public key only. This browser makes the
-          key, shows it to you once as a recovery key, and wraps it for your passkey, so that a touch unlocks it here.
+          Documents in {tiers} are stored encrypted on the server. Only you can open them, with a passkey or with a recovery key
+          that you save in the next step.
         </p>
-        <h3>What it costs</h3>
-        <Costs tier={tiers} />
-        <Threats />
+        <h3>Before you turn it on</h3>
+        <Costs />
         <h3>Your passkey</h3>
-        <p>A passkey unlocks when it can give this browser a key of its own (the PRF extension). Ask the one you are signed in with:</p>
-        {canUnlock === true && <Notice kind="ok">This passkey can unlock.</Notice>}
+        <p>Not every passkey can unlock documents. Check yours before you continue.</p>
+        {canUnlock === true && <Notice kind="ok">This passkey can unlock documents.</Notice>}
         {canUnlock === false && (
           <Notice kind="warn">
-            This passkey cannot unlock: it gave no key. You can still turn encryption on and unlock with the recovery key each time, or add a
-            passkey that can later.
+            This passkey can’t unlock documents. You can still turn encryption on and use the recovery key, or add another passkey
+            later.
           </Notice>
         )}
         <button type="button" disabled={busy} onClick={() => void probe()}>
           <Icon name="passkeys" size={16} />
-          {canUnlock === null ? 'Ask my passkey' : 'Ask again'}
+          {canUnlock === null ? 'Check my passkey' : 'Check again'}
         </button>
       </>
     )
@@ -198,11 +164,11 @@ export function EncryptionSetup({ view, onCancel, onDone }: { view: EncryptionVi
     body = recipient && (
       <>
         <Notice kind="warn">
-          This is shown once. chiro does not keep it and cannot show it again. Whoever has it reads every encrypted document; without it and without
-          a passkey that can unlock, they are lost.
+          The recovery key is only shown now, and chiro doesn’t keep a copy. Anyone who has it can read your encrypted
+          documents.
         </Notice>
         <RecoverySheet identity={identity} recipient={recipient} date={today} />
-        <p className="muted">Keep it off the server: printed, or in a password manager. The next step asks for three of the words.</p>
+        <p className="muted">Print it or save it in a password manager, but not on this server. In the next step you enter three of the words.</p>
       </>
     )
     actions = (
@@ -221,7 +187,7 @@ export function EncryptionSetup({ view, onCancel, onDone }: { view: EncryptionVi
           check()
         }}
       >
-        <p>From your copy of the recovery key, enter these {ASKED} words.</p>
+        <p>Enter these {ASKED} words from your copy of the recovery key.</p>
         <div className="word-check">
           {asked.map((n, i) => (
             <label key={n}>
@@ -252,15 +218,15 @@ export function EncryptionSetup({ view, onCancel, onDone }: { view: EncryptionVi
     body = (
       <>
         <p>
-          The words match. A touch of your passkey now turns encryption on: the server checks it as it checks a sign-in, and this browser proves
-          that its key opens what the server encrypts.
+          The words are correct. Confirm with your passkey to turn encryption on.
         </p>
         <p>
-          Nothing is encrypted by this step. Afterwards the Encryption page offers one plan that encrypts the {count(view.inTiers, 'document')} in{' '}
-          {tiers}, for you to review and apply.
+          This doesn’t encrypt any documents yet.
+          {view.inTiers > 0 &&
+            ` Afterwards, you can encrypt the ${count(view.inTiers, 'document')} in ${tiers} on the Encryption page.`}
         </p>
         {canUnlock === false && (
-          <Notice kind="warn">The passkey you asked cannot unlock: with it, only the recovery key opens your documents.</Notice>
+          <Notice kind="warn">Your passkey can’t unlock documents. You can only open them with the recovery key.</Notice>
         )}
       </>
     )

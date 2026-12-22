@@ -50,12 +50,7 @@ export default function Ocr() {
     <>
       <PageHeader
         title="OCR"
-        description="Filed scans and images without text; each OCR run becomes a plan you apply."
-        more={
-          <p>
-            A scan’s copy with text replaces it, and the scan goes to the trash. The inbox gets OCR by itself.
-          </p>
-        }
+        description="You can’t search the text of these scans yet. OCR reads it and creates a plan that you apply."
       >
         {data && data.available && data.candidates.length > 0 && (
           <button className="primary" disabled={!!running} onClick={() => void start([])}>

@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useState } from 'react'
 import { api, ApiError, message } from '../api.ts'
+import { GUIDE } from '../docs.ts'
 import { count } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
@@ -11,7 +12,7 @@ import { ServiceList } from '../services.tsx'
 import { SETUP_STEPS } from '../setup.ts'
 import { navigate, useLocation } from '../router.ts'
 import type { ClientView, EnrollLink, PoliciesAnswer, ServerView, SetupService, SetupState, SetupStep } from '../types.ts'
-import { ActionBar, ConfirmDialog, Copy, ErrorBox, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
+import { ActionBar, ConfirmDialog, Copy, DocsLink, ErrorBox, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
 import { confirmTouch, passkeyError } from '../webauthn.ts'
 
 
@@ -51,7 +52,7 @@ export default function SetupSteps() {
 
   return (
     <>
-      <PageHeader title="Setup" description="The steps to a chiro that works for you; each can wait, and the Overview keeps the list." />
+      <PageHeader title="Setup" description="You can skip any step and come back later from the Overview." />
       {setup.error && <ErrorBox error={setup.error} onRetry={setup.reload} />}
       {!steps && !setup.error && <Loading />}
       {steps && (
@@ -124,8 +125,8 @@ function PasskeyStep({ step, onNext }: { step: SetupStep; onNext: () => void }) 
   return (
     <>
       <p>
-        Your passkey{step.detail ? ` “${step.detail}”` : ''} makes you this chiro’s owner. Passkeys on more devices come in
-        step 5, or on the <Link to="/passkeys">Passkeys</Link> page.
+        Your passkey{step.detail ? ` “${step.detail}”` : ''} is ready. You can add your phone in step 5 and other devices under{' '}
+        <Link to="/passkeys">Passkeys</Link>.
       </p>
       <Actions done="Next" onDone={onNext} />
     </>
@@ -136,8 +137,8 @@ function VaultDone({ onNext }: { onNext: () => void }) {
   return (
     <>
       <p>
-        Your vault is ready. Documents you already have come in through <Link to="/import">Import</Link>; what an import
-        proposes waits in <Link to="/plans">Plans</Link>.
+        Your vault is ready. If you already have documents in a folder, you can add them under{' '}
+        <Link to="/import">Import</Link>.
       </p>
       <Actions done="Next" onDone={onNext} />
     </>
@@ -145,11 +146,11 @@ function VaultDone({ onNext }: { onNext: () => void }) {
 }
 
 const ACCESS: Record<string, string> = {
-  full: 'reads it',
-  redacted: 'reads it with personal data replaced',
-  approve: 'reads it once you approve',
-  approve_redacted: 'reads it with personal data replaced, once you approve',
-  deny: 'never sees it',
+  full: 'the full text',
+  redacted: 'the text with personal data replaced',
+  approve: 'the full text, after you approve',
+  approve_redacted: 'the text with personal data replaced, after you approve',
+  deny: 'nothing',
 }
 
 function PoliciesStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
@@ -186,12 +187,11 @@ function PoliciesStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => vo
   if (policies.error) return <ErrorBox error={policies.error} onRetry={policies.reload} />
   if (!p) return <Loading />
   const tierName = (id: string) => p.tiers.find((t) => t.id === id)?.name ?? id
-  const reveal = p.tiers.filter((t) => t.reveal)
   return (
     <>
       <p>
-        Every document has a tier, from its folder or the rules below. It decides what an AI client gets of it. chiro
-        itself, and you, always see everything.
+        Every document has a tier, which decides what AI clients can see. You always see everything yourself.{' '}
+        <DocsLink to={GUIDE.tiers} />
       </p>
       <table className="list phone-cards setup-tiers">
         <thead>
@@ -234,7 +234,7 @@ function PoliciesStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => vo
           onConfirm={() => loosen(looser)}
           onClose={() => setLooser(null)}
         >
-          <p>Filed documents without a tier of their own become {tierName(looser)}, so clients get more of them.</p>
+          <p>Documents without their own tier become {tierName(looser)}, so clients can see more of them.</p>
         </ConfirmDialog>
       )}
       {error && <ErrorBox error={error} />}
@@ -258,11 +258,7 @@ function PoliciesStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => vo
         </>
       )}
       <p className="muted">
-        {reveal.length === 0
-          ? 'No tier lets a client ask to see a replaced value in clear.'
-          : `At ${reveal.map((t) => t.name).join(', ')} a client may ask to see a replaced value in clear, ` +
-            'once you approve.'}{' '}
-        <Link to="/policies">All policies</Link> and the folders’ own tiers can change any time.
+        You can change this later under <Link to="/policies">Policies</Link>.
       </p>
       <Actions done="These fit" onDone={onDone} onSkip={onSkip} />
     </>
@@ -276,10 +272,8 @@ function ServicesStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => vo
   return (
     <>
       <p>
-        chiro works without any of these and does more with each. Start with the master key: it is the one secret in
-        chiro’s environment, and with it every other key and password is set in the web app, where it is used. The
-        services come from chiro’s environment: set them in <code>.env</code> beside its <code>compose.yaml</code>, then
-        run <code>docker compose up -d</code>. The <Link to="/server">Server</Link> page shows them later too.
+        chiro works without these services, and you can add them later. Start with the master key, because you need it to save
+        other keys and passwords. <DocsLink to={GUIDE.services} />
       </p>
       <ServiceList services={services.data} />
       <p>
@@ -299,13 +293,12 @@ function BackupStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => 
   return (
     <>
       <p>
-        Until a backup runs, the vault exists on this server only. chiro backs it up with restic, every night unless you say
-        otherwise, to a disk, to cloud storage or to a server elsewhere, or to several.
+        Without a backup, your documents are only on this server. chiro can back them up every night to another disk, to cloud
+        storage or to another server.
       </p>
       <p>
-        A disk first needs mounting into chiro’s container: a folder on another disk than the vault’s, as a line under{' '}
-        <code>volumes</code> in <code>compose.override.yaml</code>, then <code>docker compose up -d</code>. A container sees
-        only what is mounted into it. Cloud storage (Backblaze B2, S3, Google Drive, pCloud…) needs only its variables; the wizard names them.
+        If you want to use a disk, you have to mount it into chiro’s container first.{' '}
+        <DocsLink to={GUIDE.backupSetup}>How to do this</DocsLink>
       </p>
       {step?.detail && <p className="muted">Now: {step.detail}.</p>}
       {step?.done ? (
@@ -379,22 +372,19 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
   return (
     <>
       <p>
-        Approvals come to you when a client wants a document that waits for you. On the phone you decide them where you
-        are. {step?.detail && <span className="muted">Now: {step.detail}.</span>}
+        On your phone, you can approve what an AI client asks for, wherever you are. {step?.detail && <span className="muted">Now: {step.detail}.</span>}
       </p>
       <h3>Sign in on the phone</h3>
       <p>
-        A passkey that syncs (iCloud Keychain, Google Password Manager) is on your phone already: open{' '}
-        <code>{window.location.origin}</code> there and sign in. Otherwise make a one-time link here and open it on the
-        phone; it makes a passkey there. The phone needs to reach this address (with your VPN on, if chiro is only
-        reachable through one).
+        Open <code>{window.location.origin}</code> on your phone. If your passkey is synced to it, for example with iCloud
+        Keychain or Google Password Manager, you can sign in. If not, create a link here and open it on the phone.
       </p>
       {link ? (
         <div className="setup-link">
           <QrCode text={link.link} />
           <div>
             <p>
-              Scan it with the phone’s camera. It makes the passkey “{link.name}” once, within {link.minutes} minutes.
+              Scan it with your phone within {link.minutes} minutes to create the passkey “{link.name}”.
             </p>
             <p className="break">
               <code>{link.link}</code> <Copy text={link.link} />
@@ -419,7 +409,7 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
             aria-label="Name of the phone's passkey"
           />
           <button type="submit" disabled={busy}>
-            Make a link for the phone
+            Create a link
           </button>
         </form>
       )}
@@ -428,7 +418,7 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
       <h3>Pushes</h3>
       {services.data && pushes ? (
         <>
-          <p>Pushes are set up. Send one to see that it arrives:</p>
+          <p>Pushes are set up. Send a test push to check that it arrives.</p>
           <p>
             <button type="button" disabled={busy} onClick={() => void testPush()}>
               Send a test push
@@ -441,15 +431,14 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
         <ol className="setup-how-list">
           <li>Install the ntfy app on the phone (Android or iOS).</li>
           <li>
-            Pick a topic. On the public server <code>ntfy.sh</code>, whoever knows its name can read it, so take one nobody
-            can guess, such as <code>{topic}</code>. A push names the client that waits and why, never a document. Your own
-            ntfy server keeps even that at home.
+            Choose a topic name that nobody can guess, such as <code>{topic}</code>. Anyone who knows it can read your pushes on{' '}
+            <code>ntfy.sh</code>. They contain the name of the client, but never a document.
           </li>
           <li>
-            Set <code>CHIRO_NTFY_URL=https://ntfy.sh/{topic}</code> in chiro’s environment, then restart chiro. A server
-            with accounts also needs a token: set it below.
+            Set <code>CHIRO_NTFY_URL=https://ntfy.sh/{topic}</code> in <code>.env</code> and run{' '}
+            <code>docker compose up -d</code>.
           </li>
-          <li>Subscribe to the topic in the app, then come back here and send a test push.</li>
+          <li>Subscribe to the topic in the app, then come back here to send a test push.</li>
         </ol>
       )}
       {server.data && token && !companion && (
@@ -458,7 +447,7 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
             secret={token}
             store={server.data.keys.store}
             label="ntfy token"
-            help="Only for an ntfy server with accounts: a token that may write to the topic. ntfy.sh needs none."
+            help="Only needed if your ntfy server uses accounts."
             onChanged={(said) => {
               setTokenSaid(said)
               server.reload()
@@ -466,7 +455,7 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
             }}
           />
           {server.data.keys.store.state !== 'ready' && !token.source && (
-            <p className="muted small">To set it here, chiro needs its master key: the services step says how.</p>
+            <p className="muted small">You need the master key to save it here. See the services step.</p>
           )}
           {tokenSaid && (
             <p className="muted small" role="status">
@@ -524,8 +513,7 @@ function ClientStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => void
       <>
         <Notice kind="ok">
           <span>
-            “{made.client.name}” is a client now. Its token is in the lines below and nowhere else: chiro keeps only its hash.
-            Leave this step and it is gone; if it got out, revoke the client in <Link to="/clients">Clients</Link>.
+            “{made.client.name}” is added. <strong>Its token is only shown now,</strong> so copy it before you leave this step.
           </span>
         </Notice>
         <ClientConfigs token={made.token} />
@@ -536,8 +524,8 @@ function ClientStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => void
   return (
     <>
       <p>
-        An AI client reads your vault through chiro’s gate, with a token of its own: Claude Desktop, Claude Code or any
-        client that speaks MCP. It only reads; changes it proposes wait for you as plans, once you allow it in Clients.
+        Connect Claude Desktop, Claude Code or another app that supports MCP. At first it only sees Open documents. You can give
+        it more access later under <Link to="/clients">Clients</Link>. <DocsLink to={GUIDE.clients} />
       </p>
       <form
         className="setup-client"
@@ -556,20 +544,17 @@ function ClientStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => void
             <input type="radio" name="trust" checked={trust === 'cloud'} onChange={() => setTrust('cloud')} />
             <span>
               <strong>Cloud client</strong>
-              <span className="muted">Its model runs at a provider: Claude Desktop, Claude Code. What it reads goes there.</span>
+              <span className="muted">The model runs at a provider. This includes Claude Desktop and Claude Code.</span>
             </span>
           </label>
           <label className="choice">
             <input type="radio" name="trust" checked={trust === 'local'} onChange={() => setTrust('local')} />
             <span>
               <strong>Local client</strong>
-              <span className="muted">Its model runs on your own hardware; nothing it reads leaves.</span>
+              <span className="muted">The model runs on your own hardware.</span>
             </span>
           </label>
         </fieldset>
-        <p className="muted">
-          A new client sees Open documents only. Raise its limit in <Link to="/clients">Clients</Link> once it works.
-        </p>
         <ActionBar>
           <button type="button" onClick={onSkip}>
             Later

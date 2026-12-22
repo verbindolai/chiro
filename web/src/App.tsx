@@ -282,7 +282,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
           {counts?.keysLocked && (
             <div className="warning-bar" role="status">
               <span>
-                <strong>Keys and passwords set in the web app cannot be read.</strong> {counts.keysLocked}{' '}
+                <strong>chiro can’t read the keys and passwords you saved.</strong> {counts.keysLocked}{' '}
                 <Link to="/server">Server</Link>
               </span>
             </div>
@@ -372,8 +372,7 @@ function BackupWarning({ target }: { target: string }) {
   return (
     <div className="warning-bar" role="status">
       <span>
-        <strong>Backups leave this server unencrypted.</strong> They go to <code>{target}</code> without a password: anyone with
-        access to it can read the whole vault. <Link to="/backups">Backups</Link>
+        <strong>Your backups are not encrypted.</strong> Anyone with access to <code>{target}</code> can read the whole vault. <Link to="/backups">Backups</Link>
       </span>
       <button type="button" className="ghost small" onClick={dismiss} aria-label="Dismiss the warning">
         Dismiss

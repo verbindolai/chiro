@@ -78,7 +78,7 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
       header={
         <PageHeader
           title="Passkeys"
-          description="The owner signs in with a passkey; a session lasts at most 14 days, and ends after 3 days without use."
+          description="You sign in with a passkey. You stay signed in for up to 14 days, or 3 days if you don’t use chiro."
         >
           <ConfirmButton label="Sign out" title="Sign this browser out?" confirm="Sign out" danger={false} onConfirm={() => signOut()}>
             <p>You sign in again with your passkey.</p>
@@ -112,7 +112,7 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
                         className="ghost"
                         onConfirm={() => remove(p)}
                       >
-                        <p>It can no longer sign in, and the browsers signed in with it are signed out.</p>
+                        <p>You can’t sign in with it anymore, and browsers that used it are signed out.</p>
                       </ConfirmButton>
                     )}
                   </td>
@@ -122,8 +122,7 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
           </table>
         )}
         <p className="muted">
-          A new passkey, here or by a link, takes a touch of one you have: a signed-in browser alone adds none. chiro tells your phone of
-          every new one.
+          To add a passkey, you confirm it with one you already have.
         </p>
         <form
           className="inline-form"
@@ -139,13 +138,12 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
         </form>
         <h3>Another device</h3>
         <p className="muted">
-          A passkey that syncs (iCloud Keychain, Google Password Manager) is there already: open this chiro on it and sign in.
-          Otherwise make a one-time link here and open it on the device.
+          If your passkey is synced to the device, for example with iCloud Keychain or Google Password Manager, you can just sign in
+          there. If not, create a link here and open it on the device.
         </p>
-        <DeviceLink label="Make a link for another device" />
+        <DeviceLink label="Create a link" />
         <p className="muted">
-          Lost every passkey? On the server, <code>chiro passkeys enroll /vault</code> makes a link for a new one; lost one,
-          remove it here.
+          Lost all your passkeys? Run <code>chiro passkeys enroll /vault</code> on the server to create a new one.
         </p>
       </section>
       <section className="panel">
@@ -172,7 +170,7 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
                         className="ghost"
                         onConfirm={() => end(s)}
                       >
-                        <p>It signs in again only with a passkey.</p>
+                        <p>To use it again, you have to sign in with a passkey.</p>
                       </ConfirmButton>
                     )}
                   </td>

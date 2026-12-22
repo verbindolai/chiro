@@ -80,7 +80,7 @@ function Form({ s, onSaved }: { s: FolderSettings; onSaved: () => void }) {
     <section className="surface folder-settings" aria-labelledby="folder-settings-title">
       <h2 id="folder-settings-title">Folder settings</h2>
       <p className="muted folder-settings-lead">
-        {s.hasNote ? 'Kept in this folder’s note' : 'Saving writes a folder note here'}; they apply to everything below it.
+        They apply to everything in this folder.
       </p>
 
       <fieldset className="settings-group">
@@ -109,8 +109,7 @@ function Form({ s, onSaved }: { s: FolderSettings; onSaved: () => void }) {
                   </>
                 ) : (
                   <>
-                    <FolderName path={s.tierSetBy} /> above sets <TierBadge tier={s.inheritedTier} />; a tier here can only be
-                    stricter.
+                    <FolderName path={s.tierSetBy} /> sets <TierBadge tier={s.inheritedTier} />. You can only choose a stricter tier here.
                   </>
                 )}
               </Help>
@@ -176,7 +175,6 @@ function Form({ s, onSaved }: { s: FolderSettings; onSaved: () => void }) {
         </div>
         <details className="setting-why">
           <summary>What these do</summary>
-          <p>How chiro reads the files below. None of it changes who may see them.</p>
           <ul>
             {(['ocrOff', 'searchMetadata', 'injectionPatterns'] as const).map((key) => (
               <li key={key}>

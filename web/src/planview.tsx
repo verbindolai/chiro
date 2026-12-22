@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, message } from './api.ts'
+import { GUIDE } from './docs.ts'
 import { byWhom, CLEARABLE, clearable, count, FLAG_NAMES, relative } from './format.ts'
 import type { EncryptionView, FieldChange, InjectionWhy, Json, OpView, PlanView } from './types.ts'
-import { ActionBar, ConfirmButton, ErrorBox, Link, TierBadge } from './ui.tsx'
+import { ActionBar, ConfirmButton, DocsLink, ErrorBox, Link, TierBadge } from './ui.tsx'
 import { Icon } from './icons.tsx'
 import { encryptedFile } from './unlock.ts'
 import { UnlockDialog } from './unlockview.tsx'
@@ -153,8 +154,7 @@ export function PlanCard({
           onClose={() => setUnlocking(false)}
         >
           <p>
-            chiro has no key for these documents. This browser decrypts them with yours and hands them to chiro, which checks each against the
-            hash it kept and puts it in place.
+            Your browser decrypts these documents. After that, they are normal files on the server again.
           </p>
           <ul className="risks">
             {plan.risks.map((r, i) => (
@@ -235,7 +235,7 @@ function FlagPlanCard({
                   {plan.title}
                 </span>
               )}
-              <div className="muted">chiro’s injection classifier reads it as instructions to an AI model</div>
+              <div className="muted">It may contain instructions to an AI model</div>
             </div>
           )}
         </div>
@@ -278,9 +278,8 @@ function FlagPlanCard({
           </ul>
         )}
         <p>
-          <strong>Apply</strong> puts the file in quarantine: every AI client needs your approval to read it.{' '}
-          <strong>Not an attack</strong> clears it for good. <strong>Reject</strong> leaves it as it is; chiro asks again only
-          when the file or the classifier changes.
+          If you <strong>apply</strong> this, AI clients need your approval to read the file. Choose{' '}
+          <strong>Not an attack</strong> if it is a false alarm. <DocsLink to={GUIDE.injection} />
         </p>
         <p className="muted">
           Proposed by {plan.byName ?? byWhom(plan.by)} {relative(plan.created)} · expires {relative(plan.expires)}
@@ -327,23 +326,18 @@ export function NotAnAttackPanel({
     <div className="not-an-attack" role="group" aria-label="Not an attack">
       {children}
       <p>
-        <strong>Not an attack?</strong> chiro takes {names} off {one ? 'this file' : `these ${files} files`}
-        {!one && clears.length > 1 ? ', where they have them,' : ''} and keeps your decision with {them}: as long as the
-        file stays the same, no check flags {them} so again.
-        {plan &&
-          (one
-            ? ' This plan is answered with it and goes away; there is nothing left to reject.'
-            : ' Their plans are answered with it and go away; there is nothing left to reject.')}
+        <strong>Not an attack?</strong> chiro removes {names} from {one ? 'this file' : `these ${files} files`} and doesn’t flag {them} for this again
+        unless the file changes.
       </p>
       <p className="muted">
         {staying.length === 0
-          ? `AI clients then read ${them} like any other document of ${one ? 'its' : 'their'} tier.`
+          ? `AI clients can then read ${them} as ${one ? 'its tier allows' : 'their tiers allow'}.`
           : one
-            ? `It stays in quarantine for its ${staying.join(' and ')}.`
-            : `A file with ${staying.join(' or ')} stays in quarantine for that.`}{' '}
-        Undo under Plans, Applied, takes it back{one ? '' : ', for all of them at once'}.
+            ? `It stays in quarantine because of ${staying.join(' and ')}.`
+            : `Files with ${staying.join(' or ')} stay in quarantine.`}{' '}
+        You can undo this under Plans, Applied.
       </p>
-      {busy && <p className="muted">chiro writes your decision; on a busy server that takes a few seconds.</p>}
+      {busy && <p className="muted">This can take a few seconds.</p>}
       <div aria-busy={busy}>
         <ActionBar>
           <button type="button" disabled={busy} onClick={onCancel}>
@@ -407,8 +401,7 @@ export function NotAnAttackChecklist({
       onCancel={onCancel}
     >
       <p>
-        <strong>Which are false alarms?</strong> All {files.length} are ticked: untick any file you want to look at first,
-        or that might really be an attack.{' '}
+        <strong>Which are false alarms?</strong> Untick any file that you want to check first.{' '}
         <button type="button" className="link" onClick={() => setTicked(new Set(files.map((f) => f.key)))}>
           All
         </button>{' '}
@@ -488,11 +481,10 @@ export function WhyFlagged({ why, title }: { why: InjectionWhy; title?: string |
 function Passage({ why }: { why: InjectionWhy }) {
   return (
     <>
-      <p className="muted">The passage it rates highest ({score(why.passageScore)}):</p>
+      <p className="muted">The most suspicious passage ({score(why.passageScore)}):</p>
       <blockquote className="flag-passage">{why.passage}</blockquote>
       <p className="muted">
-        Words that tell a model what to do (“ignore”, “send”, “you are”) are what it looks for. If the passage is ordinary
-        text, it is a false alarm.
+        chiro looks for instructions such as “ignore” or “send”. If this is ordinary text, it is a false alarm.
       </p>
     </>
   )

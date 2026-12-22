@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, message } from '../api.ts'
+import { GUIDE } from '../docs.ts'
 import { byWhom, count, relative } from '../format.ts'
 import { useLoad } from '../hooks.ts'
 import { NotAnAttackChecklist, PlanCard, type FlaggedFile } from '../planview.tsx'
@@ -13,7 +14,11 @@ export default function Plans() {
   const tab = query.get('tab') === 'applied' ? 'applied' : 'waiting'
   return (
     <>
-      <PageHeader title="Plans" description="Nothing changes until you apply a plan; one you do not apply expires after 24 hours." />
+      <PageHeader
+        title="Plans"
+        description="Changes wait here until you apply them. A plan expires after 24 hours."
+        docs={GUIDE.plans}
+      />
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'waiting'} className={tab === 'waiting' ? 'tab active' : 'tab'} onClick={() => navigate('/plans')}>
           Waiting for review
@@ -73,7 +78,7 @@ function Waiting() {
         setProgress(`Applying ${i + 1} of ${order.length}…`)
         // A plan that decrypts needs your key: applied on its own, with its Unlock and apply.
         if (p.needsKey) {
-          failed.push(`${p.id.slice(-6)}: it decrypts a document; use its Unlock and apply`)
+          failed.push(`${p.id.slice(-6)}: it decrypts a document, so you have to unlock and apply it yourself`)
           continue
         }
         try {
@@ -115,7 +120,7 @@ function Waiting() {
       {plans.data && plans.data.length > 1 && (
         <div className="bulk-actions">
           <p className="muted">
-            Plans from clients are applied one by one, after you looked at them.
+            You have to apply plans from AI clients one by one.
             {progress && (
               <span role="status">
                 {' '}
@@ -202,7 +207,7 @@ function Applied() {
 
   return (
     <>
-      <p className="lead">Undo proposes the reverse as a new plan, for review like any other.</p>
+      <p className="lead">Undo creates a new plan that reverses the changes.</p>
       {notice && <Notice kind="ok">{notice}</Notice>}
       {error && <ErrorBox error={error} />}
       {undo && (

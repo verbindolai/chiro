@@ -1,8 +1,10 @@
+import { GUIDE } from './docs.ts'
 import { useId, useState, type ReactNode } from 'react'
 import { count, FLAG_NAMES, FLAG_WORDS } from './format.ts'
 import { Icon } from './icons.tsx'
 import { WhyFlagged } from './planview.tsx'
 import type { InjectionWhy, PdfFindings } from './types.ts'
+import { DocsLink } from './ui.tsx'
 
 /** Runs of hidden text shown before "Show all": enough to judge most files at a glance. */
 const RUNS_SHOWN = 8
@@ -30,13 +32,12 @@ export function QuarantineBanner({
 }) {
   const titleId = useId()
   if (flags.length === 0) return null
-  const suspect = flags.includes('injection_suspect')
   const where =
     zone === 'inbox'
-      ? 'In the inbox no AI client sees it at all. Once filed, it stays in quarantine: '
+      ? 'AI clients can’t see it in the inbox. After you file it, they need your approval to read it.'
       : zone === 'trash'
-        ? 'In the trash no AI client sees it. Restored, it is in quarantine again: '
-        : ''
+        ? 'AI clients can’t see it in the trash. If you restore it, they need your approval to read it.'
+        : 'AI clients need your approval to read it, whatever its tier.'
   return (
     <section className="quarantine-banner" aria-labelledby={titleId}>
       <h2 className="quarantine-title" id={titleId}>
@@ -56,10 +57,7 @@ export function QuarantineBanner({
         </dd>
         <dt>Means</dt>
         <dd>
-          {where}
-          {where ? 'every' : 'Every'} AI client needs your approval to read it, whatever its tier. Until you approve, a client
-          sees {suspect ? 'only its id, type, date and folder' : 'at most a short listing of it'}
-          {suspect ? ', and it counts as at least Ask.' : '.'}
+          {where} <DocsLink to={GUIDE.injection} />
         </dd>
         {actions && (
           <>
@@ -82,7 +80,7 @@ function Finding({ flag, pdf, injection }: { flag: string; pdf?: PdfFindings | n
         {flag === 'javascript' && scripts > 0
           ? `The PDF carries ${count(scripts, 'script')}.`
           : `${FLAG_WORDS[flag] ?? flag.replace(/_/g, ' ')}.`}
-        {flag === 'javascript' && ' This flag stays: whether a script is safe cannot be told by reading it.'}
+        {flag === 'javascript' && ' You can’t clear this flag, because chiro can’t tell whether a script is safe.'}
       </p>
       {flag === 'hidden_text' && pdf?.hidden && pdf.hidden.length > 0 && <HiddenText pdf={pdf} />}
       {flag === 'injection_suspect' && (injection ? <WhyFlagged why={injection} /> : pdf && <Patterns pdf={pdf} />)}
@@ -145,11 +143,11 @@ function pageList(pages: number[], more: boolean): string {
 /** What chiro's own patterns found, when the classifier gave no passage: hidden instructions, metadata, visible text. */
 function Patterns({ pdf }: { pdf: PdfFindings }) {
   const found = [
-    pdf.hiddenInstructions ? 'The hidden text reads like instructions to an AI model; it is shown under Hidden text.' : null,
+    pdf.hiddenInstructions ? 'The hidden text reads like instructions to an AI model.' : null,
     pdf.metadata && pdf.metadata.length > 0
       ? `The PDF’s metadata (${pdf.metadata.join(', ')}) reads like instructions to an AI model.`
       : null,
-    pdf.visible && pdf.visible.length > 0 ? `Its visible text holds ${pdf.visible.join(', ')}.` : null,
+    pdf.visible && pdf.visible.length > 0 ? `The visible text contains ${pdf.visible.join(', ')}.` : null,
   ].filter((s): s is string => s !== null)
   if (found.length === 0) return null
   return (

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { api, CHANGED, message } from '../api.ts'
+import { COMMANDS, GUIDE } from '../docs.ts'
 import { byWhom, bytes, count, relative } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { JobView } from './Ocr.tsx'
 import { hashFile, hashText } from '../sha256.ts'
 import type { CliKey, ImportPreview, ImportStatus, PendingConnect } from '../types.ts'
-import { ActionBar, ConfirmButton, Empty, ErrorBox, FormPage, Link, Notice, PageHeader, TierBadge } from '../ui.tsx'
+import { ActionBar, ConfirmButton, DocsLink, Empty, ErrorBox, FormPage, Link, Notice, PageHeader, TierBadge } from '../ui.tsx'
 
 export type Picked = { path: string; file: File }
 type Row = { map: string; skip: boolean; tier: string; ocrOff: boolean }
@@ -24,13 +25,8 @@ export default function Import() {
       header={
         <PageHeader
           title="Import"
-          description="Bring an existing folder in; nothing changes until you apply the plans the import proposes."
-          more={
-            <p>
-              Its Johnny.Decimal folders become their places in the vault, the rest goes to the inbox with a suggestion. The
-              import proposes one plan per category.
-            </p>
-          }
+          description="Add documents from an existing folder. Nothing is filed until you apply the plans."
+          docs={GUIDE.import}
         />
       }
     >
@@ -59,8 +55,7 @@ function ServerFolderSection() {
     <section className="panel">
       <h2>From the server’s folder</h2>
       <p>
-        The server has a folder for imports, <code>{path}</code>: its files come in from where they are, without an
-        upload.
+        You can import the files in <code>{path}</code> on the server without uploading them.
       </p>
       <button type="button" onClick={() => setOpen(true)}>
         Preview its import
@@ -182,8 +177,7 @@ export function Picker({ onPicked }: { onPicked: (files: Picked[]) => void }) {
           }}
         />
         <p className="muted">
-          If the upload breaks off, choose the same folder again and it goes on. The files wait on the server until you apply
-          the import’s plans.
+          If the upload stops, choose the same folder again to continue.
         </p>
       </div>
       {error && <ErrorBox error={error} />}
@@ -447,28 +441,27 @@ function ImportReview({
             <div className="new-vault">
               {made.categories > 0 ? (
                 <label>
-                  This chiro has no vault yet: the start makes it
+                  chiro creates your vault from
                   <select
                     value={structure || made.from}
                     onChange={(e) => setStructure(e.target.value as 'source' | 'starter')}
                   >
                     <option value="source">
-                      from this folder’s Johnny.Decimal folders ({count(made.categories, 'category', 'categories')})
+                      this folder’s Johnny.Decimal folders ({count(made.categories, 'category', 'categories')})
                     </option>
-                    <option value="starter">from the starter structure</option>
+                    <option value="starter">the starter structure</option>
                   </select>
                 </label>
               ) : (
                 <p>
-                  This chiro has no vault yet: the start makes it from the starter structure, since this folder has no
-                  Johnny.Decimal folders.
+                  This folder has no Johnny.Decimal folders, so chiro creates your vault with the starter structure.
                 </p>
               )}
             </div>
           )}
           <label className="check">
-            <input type="checkbox" checked={ocr} onChange={(e) => setOcr(e.target.checked)} /> OCR scans and images while planning
-            (seconds per page)
+            <input type="checkbox" checked={ocr} onChange={(e) => setOcr(e.target.checked)} /> Read scans and images with
+            OCR (takes a few seconds per page)
           </label>
           <ActionBar
             start={
@@ -488,7 +481,7 @@ function ImportReview({
                 className="primary"
                 onConfirm={() => start()}
               >
-                <p>chiro plans each category as the preview shows; nothing moves until you apply the plans.</p>
+                <p>chiro creates a plan for each category. Nothing is filed until you apply the plans.</p>
               </ConfirmButton>
             )}
           </ActionBar>
@@ -654,8 +647,7 @@ function PreviewView({
         </Notice>
       )}
       <p className="muted">
-        A tier here only tightens a folder (<TierBadge tier="sealed" /> for health or ID papers, say); loosening is the folder
-        settings’ job.
+        You can give a folder a stricter tier here, for example <TierBadge tier="sealed" /> for health papers.
       </p>
       {children}
     </>
@@ -688,7 +680,7 @@ function Sessions() {
                     className="ghost"
                     onConfirm={() => api.del(`/api/imports/${s.id}`).then(sessions.reload, sessions.reload)}
                   >
-                    <p>The files it brought to the server are deleted. What is already in the vault stays.</p>
+                    <p>The uploaded files are deleted from the server. What is already in the vault stays.</p>
                   </ConfirmButton>
                 )}
               </td>
@@ -710,8 +702,8 @@ export function CliSection() {
       <p>On the laptop, with the chiro command line installed:</p>
       <pre>chiro import ~/Documents/Archive --server {server}</pre>
       <p className="muted">
-        It shows a code and a link to this field. Once you allow the code, the laptop may import for 12 hours, nothing else.{' '}
-        <code>--map</code>, <code>--dry-run</code> and <code>--no-ocr</code> work as on the server.
+        It shows a code. Enter it here to let the laptop import for 12 hours.{' '}
+        <DocsLink to={COMMANDS}>All options</DocsLink>
       </p>
       <ConnectForm onAllowed={keys.reload} />
       {keys.data && keys.data.length > 0 && (
@@ -730,7 +722,7 @@ export function CliSection() {
                     className="ghost"
                     onConfirm={() => api.del(`/api/cli/keys/${k.id}`).then(keys.reload, keys.reload)}
                   >
-                    <p>The laptop can no longer import; a new code allows it again.</p>
+                    <p>The laptop can’t import anymore until you enter a new code.</p>
                   </ConfirmButton>
                 </td>
               </tr>
@@ -772,7 +764,7 @@ export function ConnectForm({ onAllowed }: { onAllowed?: () => void }) {
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
           placeholder="KQ7M-3XHD"
-          aria-label="The code the CLI shows"
+          aria-label="Code from the laptop"
           autoComplete="off"
           spellCheck={false}
           required
@@ -786,11 +778,10 @@ export function ConnectForm({ onAllowed }: { onAllowed?: () => void }) {
       {pending.data && pending.data.length > 0 ? (
         <p className="muted">
           Waiting:{' '}
-          {pending.data.map((p) => `“${p.name}” from ${p.from}, ${relative(p.requested)}`).join('; ')}. Type the code its
-          terminal shows; a request you did not start, leave alone: it expires in ten minutes.
+          {pending.data.map((p) => `“${p.name}” from ${p.from}, ${relative(p.requested)}`).join('; ')}. Enter the code from its terminal. If you didn’t start this, ignore it. It expires after ten minutes.
         </p>
       ) : (
-        <Empty icon="import">No CLI waits for a code.</Empty>
+        <Empty icon="import">No laptop is waiting.</Empty>
       )}
     </>
   )
