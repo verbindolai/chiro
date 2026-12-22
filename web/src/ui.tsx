@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type MouseEvent, type AnchorHTMLAttributes, type ReactNode } from 'react'
+import { useInView } from './hooks.ts'
 import { FLAG_WORDS, areaOf, formatDate, isQuarantined, splitFolderName, tierName } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { navigate } from './router.ts'
@@ -334,6 +335,7 @@ export function ConfirmDialog({
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  useInView(ref)
   const id = useId()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

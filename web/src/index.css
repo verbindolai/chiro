@@ -153,6 +153,11 @@ pre,
   font-size: 1em;
 }
 
+/* A key or a path in a sentence has no spaces: it breaks before it makes the page wider. */
+p code {
+  overflow-wrap: anywhere;
+}
+
 pre {
   font-size: var(--fs-small);
   white-space: pre-wrap;
@@ -1826,11 +1831,25 @@ label.switch {
   font-weight: 400;
 }
 
+/* Every dialog stays inside what the screen shows (hooks.ts useInView), and starts its own text: a
+   table cell it is opened from may not wrap, and is aligned to the right. */
+dialog.sheet,
+dialog.confirm-dialog {
+  --view-width: calc(100% - var(--view-left, 0px) - var(--view-right, 0px));
+  --view-height: calc(100% - var(--view-top, 0px) - var(--view-bottom, 0px));
+  inset: var(--view-top, 0px) var(--view-right, 0px) var(--view-bottom, 0px) var(--view-left, 0px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
 dialog.sheet {
   margin: auto 0 0;
-  width: 100%;
-  max-width: 100%;
-  max-height: 85vh;
+  width: var(--view-width);
+  max-width: none;
+  max-height: calc(var(--view-height) * 0.85);
   border: none;
   border-radius: 18px 18px 0 0;
   padding: 0.5rem 0.75rem calc(1rem + env(safe-area-inset-bottom));
@@ -1847,7 +1866,10 @@ dialog.sheet::backdrop {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  position: relative;
+  position: sticky;
+  top: -0.5rem;
+  z-index: 1;
+  background: var(--surface);
   padding: 0.6rem 0 0.4rem;
 }
 
@@ -2235,7 +2257,7 @@ dialog.sheet::backdrop {
 /* The search palette: results on the left, the chosen one beside them. */
 .palette-layer {
   position: fixed;
-  inset: 0;
+  inset: var(--view-top, 0px) var(--view-right, 0px) var(--view-bottom, 0px) var(--view-left, 0px);
   z-index: 60;
 }
 
@@ -2247,11 +2269,11 @@ dialog.sheet::backdrop {
 
 .palette {
   position: absolute;
-  top: 10vh;
+  top: 10%;
   left: 50%;
   transform: translateX(-50%);
-  width: min(52rem, calc(100vw - 2rem));
-  max-height: min(38rem, 82vh);
+  width: min(52rem, calc(100% - 2rem));
+  max-height: min(38rem, 82%);
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -2521,7 +2543,7 @@ dialog.sheet::backdrop {
     left: 0;
     transform: none;
     width: 100%;
-    height: 100dvh;
+    height: 100%;
     max-height: none;
     border: none;
     border-radius: 0;
@@ -2744,6 +2766,11 @@ table.list {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   margin-bottom: 1rem;
+}
+
+/* A name without spaces breaks rather than push the buttons off the screen. */
+table.phone-cards td {
+  overflow-wrap: anywhere;
 }
 
 /* A table of class "phone-cards" turns into one card per row on a phone; each cell names its column. */
@@ -4283,8 +4310,9 @@ details.setup[open] {
   }
 }
 
-/* On a phone the tiers' table becomes one block per tier, each field under its name. */
-@media (max-width: 640px) {
+/* Without room for its columns the tiers' table becomes one block per tier, each field under its
+   name. The table needs about 770 px, and the sidebar takes its part. */
+@media (max-width: 1040px) {
   .policy-tiers,
   .policy-tiers tbody,
   .policy-tiers tr,
@@ -4340,7 +4368,9 @@ details.setup[open] {
     width: 100%;
     max-width: none;
   }
+}
 
+@media (max-width: 640px) {
   .policy-rule-fields {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -4684,7 +4714,7 @@ details summary {
   dialog.sheet {
     margin: auto;
     max-width: 34rem;
-    max-height: 80vh;
+    max-height: calc(var(--view-height) * 0.8);
     border-radius: 16px;
     padding-bottom: 1rem;
   }
@@ -5362,7 +5392,10 @@ dialog.confirm-dialog {
   border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text);
-  width: min(28rem, calc(100vw - 2rem));
+  width: min(28rem, calc(var(--view-width) - 2rem));
+  max-width: none;
+  max-height: calc(var(--view-height) - 2rem);
+  scroll-padding: 3.5rem 0 5rem;
   box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
 }
 
@@ -5370,10 +5403,48 @@ dialog.confirm-dialog::backdrop {
   background: rgb(0 0 0 / 40%);
 }
 
+/* The question on top and the buttons at the bottom stay in view; what is between them scrolls. */
 .dialog-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.6rem;
-  padding: 1.25rem 1.4rem;
+  padding: 0 1.4rem;
+}
+
+.dialog-body > h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 1.25rem;
+  background: var(--surface);
+}
+
+.dialog-body .action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: 0;
+  padding: 0.5rem 0 1.25rem;
+  background: var(--surface);
+}
+
+.dialog-body .action-bar button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* Their parts are rows of the dialog, so that the buttons stick to its bottom and not to theirs. */
+.dialog-body .unlock,
+.dialog-body .unlock-key {
+  display: contents;
+}
+
+/* Very low, as a phone on its side: the room is for the text. */
+@media (max-height: 26rem) {
+  .dialog-body > h2 {
+    position: static;
+  }
 }
 
 .dialog-body h2,
@@ -5888,23 +5959,27 @@ button.tile[aria-pressed='true'] .tile-icon {
 
   dialog.confirm-dialog {
     margin: auto 0 0;
-    width: 100%;
-    max-width: 100%;
+    width: var(--view-width);
+    max-height: calc(var(--view-height) - 1rem - env(safe-area-inset-top));
     border-radius: 16px 16px 0 0;
-    padding-bottom: env(safe-area-inset-bottom);
   }
 
-  dialog.confirm-dialog .action-bar {
-    flex-wrap: nowrap;
+  /* Side by side while they fit; else one above the other, the way forward on top. */
+  .dialog-body .action-bar,
+  .dialog-body .action-end {
+    flex-wrap: wrap-reverse;
   }
 
-  dialog.confirm-dialog .action-end {
+  .dialog-body .action-bar {
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  }
+
+  .dialog-body .action-end {
     flex: 1;
-    flex-wrap: nowrap;
   }
 
-  dialog.confirm-dialog .action-end > button {
-    flex: 1;
+  .dialog-body .action-end > button {
+    flex: 1 1 auto;
     justify-content: center;
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useInView } from './hooks.ts'
 import { tierName } from './format.ts'
 import { Icon } from './icons.tsx'
 import type { FolderNode } from './types.ts'
@@ -196,6 +197,7 @@ export function FolderTree({ root, selected, hits, total, linkFor, onSelect, onP
  */
 export function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
+  useInView(ref)
   // Unmounting takes the dialog out of the page, and with it out of the top layer; closing it
   // here would fire its close event (twice mounted in development, it would close at once).
   useEffect(() => {

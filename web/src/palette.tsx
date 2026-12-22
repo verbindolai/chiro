@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { api, query } from './api.ts'
 import { askable, hand, remembered } from './ask.ts'
 import { PALETTE_KEY, areaOf, formatDate, splitFolderName } from './format.ts'
-import { useLoad, useMedia } from './hooks.ts'
+import { useInView, useLoad, useMedia } from './hooks.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { fold, searchFolders } from './match.ts'
 import { navigate } from './router.ts'
@@ -55,6 +55,8 @@ export function SearchPalette({
   const [selected, setSelected] = useState(0)
   const wide = useMedia('(min-width: 761px)')
   const id = useId()
+  const layer = useRef<HTMLDivElement>(null)
+  useInView(layer)
   const input = useRef<HTMLInputElement>(null)
 
   // The search waits for a short pause in typing; folders and pages answer at once.
@@ -171,7 +173,7 @@ export function SearchPalette({
 
   let index = -1
   return (
-    <div className="palette-layer" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div className="palette-layer" ref={layer} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       <div className="palette-scrim" aria-hidden="true" onClick={onClose} />
       <div className="palette" role="dialog" aria-modal="true" aria-label={pick ? 'Attach a document or a folder' : 'Search'}>
         <div className="palette-input">

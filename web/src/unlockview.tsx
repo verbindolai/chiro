@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { message } from './api.ts'
+import { useInView } from './hooks.ts'
 import { Icon } from './icons.tsx'
 import type { EncryptionView } from './types.ts'
 import { ActionBar, ErrorBox, Notice } from './ui.tsx'
@@ -232,6 +233,7 @@ export function UnlockDialog({
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  useInView(ref)
   const id = useId()
   const unlocked = useUnlocked(view.recipient)
   const [busy, setBusy] = useState(false)

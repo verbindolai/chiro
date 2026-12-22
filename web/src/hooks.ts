@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { message } from './api.ts'
 import { Flight } from './flight.ts'
+import { viewGaps } from './viewgaps.ts'
 
 /**
  * Loads [fn] when [deps] change; `reload` runs it again. Keeps the last answer while the next one
@@ -106,4 +107,30 @@ export function useBlobLink(
       URL.revokeObjectURL(url)
     }
   }, [ref, content, type, shown])
+}
+
+/**
+ * Keeps a dialog inside what the screen shows. A fixed box is laid out on the whole page area, which
+ * a phone's keyboard covers in part and which is wider than the screen when something on the page
+ * is. The gaps between the two go to the stylesheet as `--view-top`, `-right`, `-bottom` and `-left`.
+ */
+export function useInView(ref: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const view = window.visualViewport
+    const box = ref.current
+    if (!view || !box) return
+    const place = () => {
+      const gaps = viewGaps(view, window.innerWidth, window.innerHeight)
+      for (const [side, gap] of Object.entries(gaps)) box.style.setProperty(`--view-${side}`, `${gap}px`)
+    }
+    place()
+    view.addEventListener('resize', place)
+    view.addEventListener('scroll', place)
+    window.addEventListener('resize', place)
+    return () => {
+      view.removeEventListener('resize', place)
+      view.removeEventListener('scroll', place)
+      window.removeEventListener('resize', place)
+    }
+  }, [ref])
 }
