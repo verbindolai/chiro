@@ -1,5 +1,6 @@
 package chiro.server
 
+import chiro.core.backup.BackupExcludes
 import chiro.core.clients.ClientRegistry
 import chiro.core.journal.JournalEvent
 import chiro.core.knownsecrets.Age
@@ -294,6 +295,37 @@ class OwnerSettingsTest {
             assertEquals(null, service.snapshot!!.folderNotes[folder]!!.tier)
             // Outside the vault or the filed area: refused.
             assertTrue(browser.get("/api/folders/settings?folder=..%2F..").status.value in setOf(400, 404))
+        }
+
+    @Test
+    fun `a folder is left out of backups in its settings, and a page that does not know the setting keeps it`() =
+        testApplication {
+            application { chiroModule(service, ocrTools = null, piiDetector = null, secrets = KnownSecretsSource.NONE) }
+            val browser = signedIn(vault)
+            val category = "90-99 Persönlich/92 Urkunden"
+
+            suspend fun settings(folder: String) =
+                browser.json("/api/folders/settings?folder=${java.net.URLEncoder.encode(folder, Charsets.UTF_8)}").obj
+
+            suspend fun save(rest: String) {
+                val body = """{"folder":${quote(category)},"tier":"ask","ocrOff":true$rest}"""
+                assertEquals(HttpStatusCode.OK, browser.put("/api/folders/settings", body).status)
+                service.sync()
+            }
+
+            assertEquals("false", settings(category).str("backupExclude"))
+            save(""","backupExclude":true""")
+            assertContains(lastEvent().change!!, "backup exclude")
+            assertEquals("true", settings(category).str("backupExclude"))
+            assertEquals(category, settings("$category/92.01 Geburtsurkunde").str("backupExcludeBy"))
+            assertEquals(listOf(category), BackupExcludes.of(service.snapshot!!).folders)
+
+            save(""","trashRetentionDays":60""")
+            assertEquals("true", settings(category).str("backupExclude"))
+
+            save(""","backupExclude":false""")
+            assertEquals("false", settings(category).str("backupExclude"))
+            assertEquals(emptyList(), BackupExcludes.of(service.snapshot!!).folders)
         }
 
     @Test

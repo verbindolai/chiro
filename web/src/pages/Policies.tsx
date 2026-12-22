@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { api, message } from '../api.ts'
 import { GUIDE } from '../docs.ts'
-import { cannotTurnOn, tierWords } from '../encryption.ts'
-import { EncryptionSetup } from '../encryptionsetup.tsx'
-import { count, formatDate, RELEASE, tierName } from '../format.ts'
+import { count, RELEASE, tierName } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { draftOf, emptyRule, redacts, requestOf, type PolicyDraft, type RuleDraft } from '../policyForm.ts'
 import type { Done, EncryptionView, PoliciesAnswer, PolicySettings, TierImpact, TierView } from '../types.ts'
 import { ActionBar, ConfirmButton, DocsLink, ErrorBox, FormPage, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
-import { passkeysAvailable } from '../webauthn.ts'
 
 /** The release words in the order of the selects, most open first. */
 const RELEASES = ['full', 'redacted', 'approve', 'approve_redacted', 'deny']
@@ -37,7 +34,6 @@ function Release({ value }: { value: string }) {
 export default function Policies() {
   const policies = useLoad(() => api.get<PoliciesAnswer>('/api/policies'), [])
   const encryption = useLoad(() => api.get<EncryptionView>('/api/encryption'), [])
-  const [turningOn, setTurningOn] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [textOpen, setTextOpen] = useState(false)
   const textRef = useRef<HTMLElement>(null)
@@ -54,18 +50,6 @@ export default function Policies() {
     requestAnimationFrame(() => textRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
-  if (turningOn && encryption.data) {
-    return (
-      <EncryptionSetup
-        view={encryption.data}
-        onCancel={() => setTurningOn(false)}
-        onDone={(said) => {
-          setTurningOn(false)
-          saved(said)
-        }}
-      />
-    )
-  }
   return (
     <FormPage
       header={
@@ -81,7 +65,7 @@ export default function Policies() {
       {!policies.data && !policies.error && <Loading />}
       {policies.data && (
         <>
-          <PolicyForm key={policies.data.sha256} p={policies.data} encryption={encryption} onTurnOn={() => setTurningOn(true)} onSaved={saved} onText={openText} />
+          <PolicyForm key={policies.data.sha256} p={policies.data} encryptionOff={encryption.data?.enabled === false} onSaved={saved} onText={openText} />
           <TextEditor
             key={`text-${policies.data.sha256}`}
             ref={textRef}
@@ -96,18 +80,15 @@ export default function Policies() {
   )
 }
 
-type EncryptionLoad = { data?: EncryptionView; error?: string; reload: () => void }
-
 function PolicyForm({
   p,
-  encryption,
-  onTurnOn,
+  encryptionOff,
   onSaved,
   onText,
 }: {
   p: PoliciesAnswer
-  encryption: EncryptionLoad
-  onTurnOn: () => void
+  /** The main switch is off, on the Encryption page. */
+  encryptionOff: boolean
   onSaved: (message: string) => void
   onText: () => void
 }) {
@@ -180,9 +161,7 @@ function PolicyForm({
         if (changed && !busy) void review()
       }}
     >
-      <Tiers offline={p.offlinePreview ?? false} encryptionOff={encryption.data?.enabled === false} d={d} limit={limits.tiers} onChange={(tiers) => edit({ ...d, tiers })} onText={onText}>
-        <EncryptionSwitch load={encryption} changed={changed} onTurnOn={onTurnOn} />
-      </Tiers>
+      <Tiers offline={p.offlinePreview ?? false} encryptionOff={encryptionOff} d={d} limit={limits.tiers} onChange={(tiers) => edit({ ...d, tiers })} onText={onText} />
       <Rules d={d} p={p} limit={limits.rules} onChange={(rules) => edit({ ...d, rules })} onText={onText} />
       <Settings d={d} onChange={(settings) => edit({ ...d, settings })} />
       <div ref={reviewRef} className="policy-review" aria-live="polite">
@@ -236,7 +215,6 @@ function Tiers({
   encryptionOff,
   onChange,
   onText,
-  children,
 }: {
   d: PolicyDraft
   limit?: string
@@ -246,7 +224,6 @@ function Tiers({
   encryptionOff: boolean
   onChange: (tiers: TierView[]) => void
   onText: () => void
-  children: ReactNode
 }) {
   const last = d.tiers.length - 1
 
@@ -270,9 +247,13 @@ function Tiers({
             <th scope="col">May ask for single values</th>
             <th scope="col">
               Encrypt
-              {encryptionOff && <span className="policy-off">Encryption is off</span>}
+              {encryptionOff && (
+                <Link to="/encryption" className="policy-off">
+                  Encryption is off
+                </Link>
+              )}
             </th>
-            {offline && <th scope="col">Allow offline</th>}
+            {offline && <th scope="col">Offline access</th>}
           </tr>
         </thead>
         <tbody>
@@ -343,13 +324,13 @@ function Tiers({
                 )}
               </td>
               {offline && (
-                <td data-label="Allow offline" className="policy-check">
+                <td data-label="Offline access" className="policy-check">
                   {limit ? (
                     t.offline ? 'Yes' : 'No'
                   ) : (
                     <input
                       type="checkbox"
-                      aria-label={`Allow offline for ${t.name}`}
+                      aria-label={`Offline access for ${t.name}`}
                       checked={t.offline ?? false}
                       onChange={(e) => set(i, { offline: e.target.checked })}
                     />
@@ -360,43 +341,7 @@ function Tiers({
           ))}
         </tbody>
       </table>
-      {children}
     </section>
-  )
-}
-
-/** Encryption itself, under the tiers that allow it: off until it is turned on here. */
-function EncryptionSwitch({ load, changed, onTurnOn }: { load: EncryptionLoad; changed: boolean; onTurnOn: () => void }) {
-  const v = load.data
-  if (!v) return load.error ? <ErrorBox error={load.error} onRetry={load.reload} /> : null
-  const tiers = tierWords(v.tiers)
-  const why = changed ? 'Save or discard your changes first.' : cannotTurnOn(v, passkeysAvailable())
-  return (
-    <div className="policy-encryption">
-      <div>
-        <h3>Encryption is {v.enabled ? 'on' : 'off'}</h3>
-        {v.problem ? (
-          <p>
-            {v.problem} See <Link to="/encryption">Encryption</Link>.
-          </p>
-        ) : v.enabled ? (
-          <p>
-            Since {formatDate(v.created)}{v.tiers.length > 0 && `, for documents in ${tiers}`}. {v.plain > 0 && `${count(v.plain, 'document')} still to encrypt. `}
-            <Link to="/encryption">{v.plain > 0 ? 'Encrypt them' : 'Manage encryption'}</Link>
-          </p>
-        ) : (
-          <p>
-            Only you can open the documents in the ticked tiers once it is on. <DocsLink to={GUIDE.encryption} />
-          </p>
-        )}
-        {!v.enabled && !v.problem && why && <p className="muted">{why}</p>}
-      </div>
-      {!v.enabled && !v.problem && (
-        <button type="button" disabled={why !== null} onClick={onTurnOn}>
-          Turn on encryption…
-        </button>
-      )}
-    </div>
   )
 }
 

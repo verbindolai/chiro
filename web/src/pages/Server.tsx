@@ -1,22 +1,31 @@
+import { useEffect } from 'react'
 import { api } from '../api.ts'
 import { CONFIGURATION } from '../docs.ts'
 import { useLoad } from '../hooks.ts'
 import { KeyField, KeySource, StoreNotice } from '../keys.tsx'
+import { Pushes } from '../pushes.tsx'
+import { isPushToken } from '../pushtoken.ts'
 import { ServiceList } from '../services.tsx'
 import type { ServerView } from '../types.ts'
 import { ErrorBox, Loading, Notice, PageHeader } from '../ui.tsx'
 
 /**
  * How this instance is configured, in one place: the services and where each setting comes
- * from, the companions, and the keys and passwords. The settings come from chiro's environment;
+ * from, the companions, the pushes, and the keys and passwords. The settings come from chiro's environment;
  * the keys and passwords may be set here too, under the master key.
  */
 export default function Server() {
   const server = useLoad(() => api.get<ServerView>('/api/server'), [])
+  const loaded = !!server.data
+  // The page is empty until its data is there, so the browser cannot scroll to #pushes itself.
+  useEffect(() => {
+    if (loaded && window.location.hash === '#pushes') document.getElementById('pushes')?.scrollIntoView()
+  }, [loaded])
   if (server.error) return <ErrorBox error={server.error} onRetry={server.reload} />
   if (!server.data) return <Loading />
   const s = server.data
   const k = s.keys
+  const secrets = k.secrets.filter((x) => !isPushToken(x.name, s))
   return (
     <>
       <PageHeader
@@ -75,6 +84,10 @@ export default function Server() {
           <button onClick={server.reload}>Check again</button>
         </p>
       </section>
+      <section className="panel" id="pushes" aria-labelledby="server-pushes">
+        <h2 id="server-pushes">Pushes</h2>
+        <Pushes server={s} onChanged={server.reload} />
+      </section>
       <section className="panel" aria-labelledby="server-keys">
         <h2 id="server-keys">Keys and passwords</h2>
         <dl className="facts">
@@ -95,11 +108,11 @@ export default function Server() {
           )}
         </dl>
         <StoreNotice store={k.store} />
-        {k.secrets.length === 0 ? (
+        {secrets.length === 0 ? (
           <p className="muted">None is set yet.</p>
         ) : (
           <ul className="key-fields server-keys">
-            {k.secrets.map((x) => (
+            {secrets.map((x) => (
               <li key={x.name}>
                 <KeyField secret={x} store={k.store} label={<code>{x.name}</code>} onChanged={() => server.reload()} />
               </li>

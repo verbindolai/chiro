@@ -174,6 +174,8 @@ data class FolderSettingsView(
     val searchMetadata: Boolean = false,
     /** `injection: patterns`: the injection classifier skips this folder. */
     val injectionPatterns: Boolean = false,
+    /** `backup: exclude`: backups leave this folder out. */
+    val backupExclude: Boolean = false,
     val trashRetentionDays: Int? = null,
     /** `true` or a date. */
     val hold: String? = null,
@@ -187,10 +189,11 @@ data class FolderSettingsView(
     /** The retention without one of its own: the nearest folder above that sets one, else `trash.retention_days`. */
     val inheritedTrashRetentionDays: Int,
     val trashRetentionBy: String? = null,
-    /** The highest folder above that sets `ocr: off`, `search: metadata` or `injection: patterns`, if one does. */
+    /** The highest folder above that sets `ocr: off`, `search: metadata`, `injection: patterns` or `backup: exclude`. */
     val ocrOffBy: String? = null,
     val searchMetadataBy: String? = null,
     val injectionPatternsBy: String? = null,
+    val backupExcludeBy: String? = null,
     val documents: Int,
     val tiers: List<String>,
 )
@@ -203,6 +206,8 @@ data class FolderSettingsRequest(
     val ocrOff: Boolean = false,
     val searchMetadata: Boolean = false,
     val injectionPatterns: Boolean = false,
+    /** Null leaves the note's `backup` as it is: a page loaded before this setting does not send it. */
+    val backupExclude: Boolean? = null,
     val trashRetentionDays: Int? = null,
     /** "", "true" or a date YYYY-MM-DD. */
     val hold: String = "",
@@ -341,6 +346,7 @@ internal fun Route.policyRoutes(context: OwnerContext) {
                 ocrOff = note?.ocrOff == true,
                 searchMetadata = note?.searchMetadata == true,
                 injectionPatterns = note?.injectionPatterns == true,
+                backupExclude = note?.backupExcluded == true,
                 trashRetentionDays = note?.trashRetentionDays,
                 hold = note?.raw?.get("hold")?.toString(),
                 inheritedTier = inheritedTier,
@@ -353,6 +359,7 @@ internal fun Route.policyRoutes(context: OwnerContext) {
                 ocrOffBy = setBy { it.ocrOff },
                 searchMetadataBy = setBy { it.searchMetadata },
                 injectionPatternsBy = setBy { it.injectionPatterns },
+                backupExcludeBy = setBy { it.backupExcluded },
                 documents =
                     snapshot.documents.count {
                         it.location.zone == Location.Zone.VAULT &&
@@ -632,6 +639,11 @@ private fun noteData(
     if (r.ocrOff) data["ocr"] = "off" else data.remove("ocr")
     if (r.searchMetadata) data["search"] = "metadata" else data.remove("search")
     if (r.injectionPatterns) data["injection"] = "patterns" else data.remove("injection")
+    when (r.backupExclude) {
+        true -> data["backup"] = "exclude"
+        false -> if (data["backup"] == "exclude") data.remove("backup")
+        null -> Unit
+    }
     val days = r.trashRetentionDays
     if (days == null) {
         data.remove("trash_retention_days")
@@ -680,7 +692,7 @@ private fun describeChange(
     before: Map<String, Any?>,
     after: Map<String, Any?>,
 ): String =
-    listOf("tier", "ocr", "search", "injection", "trash_retention_days", "hold")
+    listOf("tier", "ocr", "search", "injection", "backup", "trash_retention_days", "hold")
         .mapNotNull { key ->
             val a = before[key]?.toString()
             val b = after[key]?.toString()

@@ -188,6 +188,7 @@ export type FolderNode = {
   ocrOff: boolean
   searchMetadata: boolean
   injectionPatterns?: boolean
+  backupExclude?: boolean
   children: FolderNode[]
 }
 
@@ -819,6 +820,7 @@ export type FolderSettings = {
   ocrOff: boolean
   searchMetadata: boolean
   injectionPatterns?: boolean
+  backupExclude?: boolean
   trashRetentionDays?: number | null
   hold?: string | null
   /** Without a tier of its own: what the folders above set, else the default. */
@@ -829,10 +831,11 @@ export type FolderSettings = {
   heldBy?: string | null
   inheritedTrashRetentionDays: number
   trashRetentionBy?: string | null
-  /** The folder above that sets `ocr: off`, `search: metadata`, `injection: patterns`. */
+  /** The folder above that sets `ocr: off`, `search: metadata`, `injection: patterns`, `backup: exclude`. */
   ocrOffBy?: string | null
   searchMetadataBy?: string | null
   injectionPatternsBy?: string | null
+  backupExcludeBy?: string | null
   documents: number
   tiers: string[]
 }

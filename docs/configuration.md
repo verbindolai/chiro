@@ -56,7 +56,7 @@ ignores them.
 
 chiro's environment needs one secret: `CHIRO_SECRETS_KEY`, the master key. Every other key and
 password below is set in the web app where it is used (AI providers, the Backups page and its
-wizard, the setup's phone step). The Server page lists those that are set. chiro keeps them in
+wizard, Pushes on the Server page). The Server page lists those that are set. chiro keeps them in
 `/data/secrets.age`, encrypted with the master key. They are write-only: the web app shows where
 each comes from and when it changed, never a value. Every change is a record in the audit log
 (`tool: secret`, without the value) and a push to your phone.
@@ -134,13 +134,13 @@ own settings open the repository.
 | Tiers, the default tier, rules, trash, bulk brake, `search_model` | Policies | `00-09 System/01 Chiro/policies.yaml` |
 | AI clients: their limits, whether they propose plans or add to the inbox; the cloud classifier, its provider and model, on or off; chats: their provider and model, their limit, whether they propose plans | Clients | `00-09 System/01 Chiro/clients.yaml` (tokens only as SHA-256) |
 | Mirrors: name, tier, areas, sync tool | Mirrors | `00-09 System/01 Chiro/mirrors.yaml` |
-| A folder's tier, `ocr: off`, `backup: exclude` | Vault, the folder's settings | the folder note |
+| A folder's tier, hold, days in the trash, `ocr: off`, `search: metadata`, `injection: patterns`, `backup: exclude` | Vault, the folder's settings | the folder note |
 | What backups leave out | (a text file) | `00-09 System/01 Chiro/backup.ignore` |
 | Backups: the targets, and for all of them the times, how long snapshots stay, the checks | Backups | the `backup` part of `/data/settings.json` |
 | AI providers: name, kind, address, trust, monthly budget in tokens, prices for an estimate | AI providers | the `ai` part of `/data/settings.json` (never a key) |
 | How many days a chat's conversations are kept (7 unless you say otherwise; 0: until you remove them) | Chat | `chatRetentionDays` in the `ai` part of `/data/settings.json` |
 | Your names, IBANs, addresses | Known secrets | `/data/known-secrets.age`, encrypted with `CHIRO_SECRETS_KEY` |
-| Keys and passwords: AI providers' keys, the backups' password and accounts, rclone remotes, an ntfy token | AI providers, Backups, Setup, Server | `/data/secrets.age`, encrypted with `CHIRO_SECRETS_KEY` (write-only: never shown again) |
+| Keys and passwords: AI providers' keys, the backups' password and accounts, rclone remotes, an ntfy token | AI providers, Backups, Server | `/data/secrets.age`, encrypted with `CHIRO_SECRETS_KEY` (write-only: never shown again) |
 | Passkeys and signed-in browsers | Passkeys | `/data/passkeys/`, `/data/sessions/` |
 | How far the first setup has come | Setup | `/data/setup.json` |
 
