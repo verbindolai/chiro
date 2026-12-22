@@ -28,8 +28,9 @@ export function onSignedOut(listener: () => void): () => void {
   return () => signedOut.delete(listener)
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
+/** One request with the session's cookie and, for a change, its token. The caller reads the status. */
+export function send(method: string, path: string, body?: unknown, options: { headers?: Record<string, string>; signal?: AbortSignal } = {}) {
+  const headers: Record<string, string> = { Accept: 'application/json', ...options.headers }
   if (method !== 'GET' && method !== 'HEAD') {
     if (csrf) headers['X-Chiro-CSRF'] = csrf
   }
@@ -41,13 +42,18 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     payload = JSON.stringify(body)
     headers['Content-Type'] = 'application/json'
   }
-  const response = await fetch(path, {
+  return fetch(path, {
     method,
     headers,
     body: payload,
     credentials: 'same-origin',
     cache: 'no-store',
+    signal: options.signal,
   })
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await send(method, path, body)
   if (response.status === 401 && path !== '/api/session') {
     signedOut.forEach((listener) => listener())
   }

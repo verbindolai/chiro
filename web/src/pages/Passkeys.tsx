@@ -6,12 +6,16 @@ import { useFlight, useLoad } from '../hooks.ts'
 import type { Done, PasskeyInfo, SessionView } from '../types.ts'
 import { ConfirmButton, ErrorBox, FormPage, Loading, Notice, PageHeader } from '../ui.tsx'
 import { lock } from '../unlock.ts'
+import { installation, testRecord } from '../shared.ts'
+import { lockOtherReaders } from '../offlineShell.ts'
 import { confirmTouch, createPasskey, passkeyError } from '../webauthn.ts'
 
 type Options = { ceremony: string; publicKey: Record<string, unknown> }
 
 /** The owner's passkeys and signed-in sessions. */
 export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
+  const registration = useLoad(async () => !!(await installation()), [])
+  const offline = useLoad(async () => !!(await testRecord()), [])
   const passkeys = useLoad(() => api.get<PasskeyInfo[]>('/api/passkeys'), [])
   const sessions = useLoad(() => api.get<SessionView[]>('/api/sessions'), [])
   const [name, setName] = useState('')
@@ -66,6 +70,7 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
   async function signOut() {
     // The vault's key leaves this tab first, whatever the server answers.
     lock()
+    lockOtherReaders()
     try {
       await api.post<Done>('/api/session/sign-out')
     } finally {
@@ -82,10 +87,14 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
         >
           <ConfirmButton label="Sign out" title="Sign this browser out?" confirm="Sign out" danger={false} onConfirm={() => signOut()}>
             <p>You sign in again with your passkey.</p>
+            {offline.data && <p>The offline test stays on this device and locks. <a href="/offline">Open or remove the test</a>.</p>}
           </ConfirmButton>
         </PageHeader>
       }
     >
+      {registration.data && (
+        <p>This browser is registered for offline access. <a href="/offline">Manage local data</a></p>
+      )}
       {notice && <Notice kind="ok">{notice}</Notice>}
       {error && <ErrorBox error={error} />}
       <section className="panel">

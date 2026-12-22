@@ -1,7 +1,11 @@
 package chiro.server
 
+import chiro.core.config.Environment
 import chiro.core.knownsecrets.KnownSecretsSource
 import chiro.core.service.VaultService
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.ApplicationTestBuilder
@@ -10,9 +14,16 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.put
 import java.nio.file.Path
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import java.util.UUID
+import kotlin.io.path.createDirectories
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.exists
 import kotlin.io.path.readText
+import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -32,12 +43,18 @@ class MirrorsApiTest {
         root.toFile().deleteRecursively()
     }
 
-    private suspend fun ApplicationTestBuilder.start(place: Path?) {
+    private suspend fun ApplicationTestBuilder.start(
+        place: Path?,
+        offline: Boolean = false,
+        data: Path? = null,
+    ) {
         val service = VaultService(vault).also { it.sync() }
         application {
             chiroModule(
                 service,
                 mirrorsRoot = place,
+                data = data,
+                environment = Environment.of(mapOf("CHIRO_OFFLINE_PREVIEW" to if (offline) "on" else "off")),
                 ocrTools = null,
                 piiDetector = null,
                 secrets = KnownSecretsSource.NONE,
@@ -213,7 +230,167 @@ class MirrorsApiTest {
             val owner = signedIn(vault)
             val view = owner.json("/api/mirrors").obj
             assertEquals("false", view.str("available"))
+            assertEquals("false", view.str("offlinePreview"))
+            assertEquals(HttpStatusCode.NotFound, owner.get("/api/device-mirrors/test-passkey").status)
             assertEquals(HttpStatusCode.Conflict, owner.post("/api/mirrors/pcloud/resume").status)
             assertFalse(mirrors.exists())
+        }
+
+    @Test
+    fun `offline test offers enrolled passkeys and defaults to the current session passkey`() =
+        testApplication {
+            start(null, offline = true)
+            val path = "/api/device-mirrors/test-passkey"
+            assertEquals(HttpStatusCode.Unauthorized, client.get(path).status)
+            val owner = signedIn(vault)
+            val first = owner.json(path).str("credential")!!
+            val second = signedIn(vault).json(path).str("credential")!!
+            assertTrue(first != second)
+            val response = owner.get(path)
+            assertEquals("no-store", response.headers["Cache-Control"])
+            val result = OwnerBrowser.parsed(response).obj
+            assertEquals("localhost", result.str("rpId"))
+            assertEquals(first, result.str("credential"))
+            val options = result["passkeys"]!!.jsonArray
+            assertEquals(setOf(first, second), options.map { it.str("credential")!! }.toSet())
+            for (option in options) {
+                assertEquals(setOf("credential", "name"), option.obj.keys)
+                assertEquals("Test passkey", option.str("name"))
+            }
+        }
+
+    @Test
+    fun `offline preview requires the owner and returns counts even without a folder root`() =
+        testApplication {
+            start(null, offline = true)
+            val path = "/api/device-mirrors/preview"
+            val body = """{"areas":["10-19","50-59"],"tierLimit":"ask","originals":true}"""
+            assertEquals(HttpStatusCode.Unauthorized, client.post(path).status)
+            val owner = signedIn(vault)
+            val view = owner.json("/api/mirrors").obj
+            assertEquals("true", view.str("offlinePreview"))
+            assertTrue(view["tiers"]!!.jsonArray.isNotEmpty())
+            assertTrue(view["areas"]!!.jsonArray.isNotEmpty())
+            assertEquals(HttpStatusCode.Forbidden, owner.client.post(path).status)
+            val foreign =
+                owner.client.post(path) {
+                    header("Origin", "https://other.invalid")
+                    header("X-Chiro-CSRF", owner.csrf)
+                }
+            assertEquals(HttpStatusCode.Forbidden, foreign.status)
+            val response = owner.post(path, body)
+            assertEquals("no-store", response.headers["Cache-Control"])
+            val full = OwnerBrowser.parsed(response).obj
+            assertEquals(setOf("documents", "originals", "originalBytes", "unavailable"), full.keys)
+            assertTrue(full.str("originalBytes")!!.toLong() > 0)
+            assertEquals(full.str("documents"), full.str("originals"))
+            val catalog = owner.postJson(path, body.replace("true", "false")).obj
+            assertEquals(full.str("documents"), catalog.str("documents"))
+            assertEquals("0", catalog.str("originalBytes"))
+            assertEquals("0", catalog.str("originals"))
+            for (bad in listOf(
+                body.replace("ask", "sealed"),
+                body.replace("ask", "unknown"),
+                body.replace("10-19", "00-09"),
+            )) {
+                assertEquals(HttpStatusCode.BadRequest, owner.post(path, bad).status)
+            }
+            val policies = vault.resolve("00-09 System/01 Chiro/policies.yaml")
+            policies.writeText("broken: [")
+            assertEquals(HttpStatusCode.Conflict, owner.post(path, body).status)
+            assertEquals("broken: [", policies.readText())
+            assertFalse(mirrors.exists())
+        }
+
+    @Test
+    fun `device changes require both the installation and a fresh passkey for this selection`() =
+        testApplication {
+            val data = root.resolve("data").createDirectories()
+            start(null, offline = true, data = data)
+            val path = "/api/device-mirrors"
+            assertEquals(HttpStatusCode.Unauthorized, client.get(path).status)
+            val auth = SoftAuthenticator("http://localhost")
+            val owner = signedInWith(auth, vault, data = data)
+            assertEquals("true", owner.json("/api/session").str("offlinePreview"))
+            assertEquals(HttpStatusCode.Forbidden, owner.client.post(path).status)
+            val id = UUID.randomUUID().toString()
+            val generator =
+                KeyPairGenerator
+                    .getInstance(
+                        "EC",
+                    ).apply { initialize(ECGenParameterSpec("secp256r1")) }
+            var keys = generator.generateKeyPair()
+            val b64 = Base64.getUrlEncoder().withoutPadding()
+            val key = b64.encodeToString(keys.public.encoded)
+            val scope = """{"areas":["10-19"],"tierLimit":"open","originals":false}"""
+            val change = """{"id":"$id","name":"Phone","scope":$scope,"version":0,"publicKey":"$key"}"""
+
+            suspend fun signed(json: String): String {
+                val requested = owner.postJson("$path/options", json)
+                val options = requested.obj["options"]!!
+                val binding = requested.obj["vault"]
+                val bound = if ("\"vault\"" in json) json else json.dropLast(1) + ",\"vault\":$binding}"
+                val ceremony = options.str("ceremony")!!
+                val assertion = auth.get(options.obj["publicKey"]!!.obj)
+                val signature = Signature.getInstance("SHA256withECDSAinP1363Format")
+                signature.initSign(keys.private)
+                signature.update("chiro device v1 $ceremony".toByteArray())
+                val proof = b64.encodeToString(signature.sign())
+                val confirm = """{"ceremony":"$ceremony","credential":$assertion}"""
+                return """{"change":$bound,"confirm":$confirm,"proof":"$proof"}"""
+            }
+
+            val wrong = signed(change).replace("\"proof\":\"", "\"proof\":\"X")
+            assertEquals(HttpStatusCode.Forbidden, owner.post(path, wrong).status)
+            val changed = signed(change).replace("open", "ask")
+            assertEquals(HttpStatusCode.Conflict, owner.post(path, changed).status)
+            assertEquals(HttpStatusCode.BadRequest, owner.post(path, signed(change.replace("open", "sealed"))).status)
+            assertTrue(
+                owner
+                    .json(path)
+                    .obj["devices"]!!
+                    .jsonArray
+                    .isEmpty(),
+            )
+            val body = signed(change)
+            assertEquals("1", owner.postJson(path, body).str("version"))
+            assertEquals(HttpStatusCode.Conflict, owner.post(path, body).status)
+            val listing = owner.json(path)
+            val binding = listing.str("vault")!!
+            assertFalse(listing.toString().contains(key))
+            assertEquals(
+                id,
+                listing.obj["devices"]!!
+                    .jsonArray
+                    .single()
+                    .str("id"),
+            )
+            val update = change.replace("\"version\":0", "\"version\":1,\"vault\":\"$binding\"").replace("open", "ask")
+            assertEquals(HttpStatusCode.OK, owner.put("$path/$id", signed(update)).status)
+            assertEquals(HttpStatusCode.Conflict, owner.put("$path/$id", signed(update)).status)
+            val initialKeys = keys
+            keys = generator.generateKeyPair()
+            val replacement = b64.encodeToString(keys.public.encoded)
+            val different = update.replace(key, replacement).replace("\"version\":1", "\"version\":2")
+            assertEquals(HttpStatusCode.Conflict, owner.put("$path/$id", signed(different)).status)
+            keys = initialKeys
+            val retire = "$path/$id/retire"
+            assertEquals(HttpStatusCode.Conflict, owner.post(retire, """{"version":1}""").status)
+            assertEquals("3", owner.postJson(retire, """{"version":2}""").str("version"))
+            assertEquals(HttpStatusCode.Conflict, owner.post(path, signed(change)).status)
+            keys = generator.generateKeyPair()
+            val newId = UUID.randomUUID().toString()
+            val second = change.replace(key, b64.encodeToString(keys.public.encoded)).replace(id, newId)
+            assertEquals("1", owner.postJson(path, signed(second)).str("version"))
+            val file = data.resolve("device-mirrors.json")
+            val pending = signed(second.replace("\"version\":0", "\"version\":1,\"vault\":\"$binding\""))
+            java.nio.file.Files
+                .move(file, data.resolve("previous.json"))
+            assertEquals(null, owner.json(path).str("vault"))
+            assertEquals(HttpStatusCode.Conflict, owner.put("$path/$newId", pending).status)
+            assertFalse(file.exists())
+            file.writeText("unreadable")
+            assertEquals(HttpStatusCode.Conflict, owner.get(path).status)
+            assertEquals("unreadable", file.readText())
         }
 }

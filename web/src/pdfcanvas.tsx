@@ -14,7 +14,7 @@ const DATA = '/pdfjs/'
 
 type Size = { width: number; height: number }
 
-export default function PdfCanvases({ data, title, small }: { data: Uint8Array; title: string; small?: boolean }) {
+export default function PdfCanvases({ data, title, small, instead = 'Download it instead.' }: { data: Uint8Array; title: string; small?: boolean; instead?: string }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [sizes, setSizes] = useState<Size[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -52,7 +52,7 @@ export default function PdfCanvases({ data, title, small }: { data: Uint8Array; 
     }
   }, [data])
 
-  if (error) return <Notice>The browser cannot draw this PDF ({error}). Download it instead.</Notice>
+  if (error) return <Notice>The browser cannot draw this PDF ({error}). {instead}</Notice>
   if (!doc) return <Loading what="Drawing" />
   return (
     <div className={`pdf-pages${small ? ' small' : ''}`} role="document" aria-label={title}>

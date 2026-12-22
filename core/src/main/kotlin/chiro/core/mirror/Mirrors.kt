@@ -4,11 +4,9 @@ import chiro.core.approval.Notifier
 import chiro.core.config.DataDir
 import chiro.core.journal.AuditRecord
 import chiro.core.policy.Policies
-import chiro.core.policy.TierResolver
 import chiro.core.service.VaultService
 import chiro.core.util.Ulid
 import chiro.core.vault.Document
-import chiro.core.vault.Location
 import chiro.core.vault.VaultSnapshot
 import java.nio.file.Files
 import java.nio.file.Path
@@ -328,11 +326,9 @@ class Mirrors(
         snapshot: VaultSnapshot,
         policies: Policies,
         m: Mirror,
-    ): List<Wanted> {
-        val resolver = TierResolver(policies, snapshot.folderNotes)
-        return snapshot.documents
-            .filter { it.location.zone == Location.Zone.VAULT && m.takesArea(it.path) }
-            .filter { m.takesTier(policies, resolver.resolve(it).effective) }
+    ): List<Wanted> =
+        m.selection
+            .documents(snapshot, policies)
             .flatMap { doc ->
                 val file = Wanted(doc.path, snapshot.root.resolve(doc.path), hash(snapshot, doc), doc.meta.id)
                 // Its notes file too: titles, tags and notes on the device, Obsidian's embed works.
@@ -342,7 +338,6 @@ class Mirrors(
                     }
                 listOfNotNull(file, notes)
             }
-    }
 
     /** Notes files' hashes by path, size and time: they are read again only when they changed. */
     private val notesHashes = ConcurrentHashMap<Path, Triple<Long, Long, String>>()

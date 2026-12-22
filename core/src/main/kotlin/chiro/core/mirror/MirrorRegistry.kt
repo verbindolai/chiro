@@ -31,25 +31,14 @@ data class Mirror(
     /** Whether chiro takes a device's changes back as plans now: write-back on, and the mirror in step. */
     val writesBack: Boolean get() = syncs && writeBack
 
-    /** Whether a document at [path] lies in one of [areas]. */
-    fun takesArea(path: String): Boolean {
-        val wanted = areas ?: return true
-        val area = path.substringBefore('/')
-        return wanted.any { area == it || area.startsWith("$it ") }
-    }
+    val selection get() = MirrorSelection(tierLimit, areas)
 
-    /**
-     * Whether a document at [tier] may go into this mirror: at or below [tierLimit], never the
-     * server-only tier. A limit that names no tier lets nothing through.
-     */
+    fun takesArea(path: String): Boolean = selection.takesArea(path)
+
     fun takesTier(
         policies: Policies,
         tier: String,
-    ): Boolean {
-        val limit = tierLimit?.let { policies.rank(it) }?.takeIf { it >= 0 } ?: return false
-        val rank = policies.rank(tier)
-        return rank in 0..limit && tier != policies.serverOnly
-    }
+    ): Boolean = selection.takesTier(policies, tier)
 }
 
 /** The mirrors in a vault's `mirrors.yaml`, and what is wrong with the file. */

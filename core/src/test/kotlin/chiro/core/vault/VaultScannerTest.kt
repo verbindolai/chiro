@@ -12,6 +12,7 @@ import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -46,6 +47,13 @@ class VaultScannerTest {
             .problems
             .map { it.code to it.path }
             .toSet()
+
+    @Test
+    fun `a complete scan fails if the root cannot be read`() {
+        val missing = root.resolve("missing")
+        assertTrue(VaultScanner(missing).scan().documents.isEmpty())
+        assertFailsWith<java.io.IOException> { VaultScanner(missing, requireComplete = true).scan() }
+    }
 
     @Test
     fun `a quick scan reuses a notes file whose size and time are unchanged, a full scan reads it again`() {

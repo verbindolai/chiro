@@ -1,22 +1,16 @@
 // An encrypted document's viewer. The server sends the age file as it lies on its disk; this
-// browser decrypts it with the owner's key and shows it from memory. The decrypted bytes are never
-// opened as a page of their own: a PDF is drawn by pdf.js, an image is an <img>, text is text.
+// browser decrypts it with the owner's key and shows it from memory (plain.tsx).
 
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, message } from './api.ts'
 import { useBlobLink, useLoad } from './hooks.ts'
 import { Icon } from './icons.tsx'
-import { Markdown } from './markdown.tsx'
+import { Plain } from './plain.tsx'
 import type { DocDetail, EncryptionView } from './types.ts'
 import { ErrorBox, Link, Loading, Notice } from './ui.tsx'
 import { encryptedFile, heldKey, isUnlocked, lock, plainName, UNLOCK_MINUTES, useUnlocked } from './unlock.ts'
 import { Unlock } from './unlockview.tsx'
 import { decrypt } from './vaultkey.ts'
-
-const PdfCanvases = lazy(() => import('./pdfcanvas.tsx'))
-
-/** The types an <img> may show from memory; anything else is a download. Never SVG. */
-const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' }
 
 export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string }) {
   const view = useLoad(() => api.get<EncryptionView>('/api/encryption'), [])
@@ -124,7 +118,13 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
             </button>
           </span>
         </div>
-        <Plain detail={detail} bytes={plain} />
+        <Plain
+          media={detail.media}
+          name={plainName(detail.doc.fileName)}
+          title={detail.doc.title}
+          bytes={plain}
+          instead="Download it: the file you get is decrypted."
+        />
       </>
     )
   }
@@ -140,53 +140,6 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
       {error && <ErrorBox error={error} />}
       {busy || (unlocked && !error) ? <Loading what="Decrypting" /> : <Unlock view={view.data} action="Unlock to view" onKey={open} />}
     </section>
-  )
-}
-
-function Plain({ detail, bytes }: { detail: DocDetail; bytes: Uint8Array }) {
-  const name = plainName(detail.doc.fileName)
-  switch (detail.media) {
-    case 'pdf':
-      return (
-        <Suspense fallback={<Loading />}>
-          <PdfCanvases data={bytes} title={name} />
-        </Suspense>
-      )
-    case 'image':
-      return <PlainImage bytes={bytes} name={name} alt={detail.doc.title} />
-    case 'markdown':
-      return (
-        <div className="panel">
-          <Markdown source={withoutFrontmatter(new TextDecoder().decode(bytes))} />
-        </div>
-      )
-    case 'text':
-      return (
-        <div className="panel">
-          <pre className="extracted">{new TextDecoder().decode(bytes)}</pre>
-        </div>
-      )
-    default:
-      return <Notice>chiro does not show {name} in the browser. Download it: the file you get is decrypted.</Notice>
-  }
-}
-
-function withoutFrontmatter(text: string): string {
-  const found = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(text)
-  return found ? text.slice(found[0].length) : text
-}
-
-function PlainImage({ bytes, name, alt }: { bytes: Uint8Array; name: string; alt: string }) {
-  const type = IMAGE_TYPES[name.split('.').pop()!.toLowerCase()]
-  const ref = useRef<HTMLImageElement>(null)
-  const [broken, setBroken] = useState(false)
-  const shown = !!type && !broken
-  useBlobLink(ref, bytes as Uint8Array<ArrayBuffer>, type ?? 'application/octet-stream', shown)
-  if (!shown) return <Notice>The browser cannot show this image ({name}). Download it: the file you get is decrypted.</Notice>
-  return (
-    <div className="image-frame">
-      <img ref={ref} alt={alt} onError={() => setBroken(true)} />
-    </div>
   )
 }
 

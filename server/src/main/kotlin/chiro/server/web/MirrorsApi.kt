@@ -88,6 +88,7 @@ data class DeviceAnswer(
 data class MirrorsView(
     /** Whether this instance has a place for mirrors (`CHIRO_MIRRORS`, or `/data`). */
     val available: Boolean,
+    val offlinePreview: Boolean = false,
     val root: String? = null,
     val mirrors: List<MirrorInfo> = emptyList(),
     val problems: List<String> = emptyList(),
@@ -154,6 +155,9 @@ internal fun mirrorsView(context: OwnerContext): MirrorsView {
         val registry = MirrorRegistry.of(snapshot)
         return MirrorsView(
             available = false,
+            offlinePreview = context.offlinePreview,
+            tiers = tierChoices(context, snapshot),
+            areas = areaChoices(snapshot),
             problems = registry.problems,
             text = text,
             sha256 = Tokens.sha256(text ?: ""),
@@ -162,6 +166,7 @@ internal fun mirrorsView(context: OwnerContext): MirrorsView {
     val (views, problems) = mirrors.views()
     return MirrorsView(
         available = true,
+        offlinePreview = context.offlinePreview,
         root = mirrors.root.toString(),
         mirrors =
             views.map { v ->
@@ -376,7 +381,7 @@ internal fun Route.mirrorRoutes(context: OwnerContext) {
 }
 
 /** The tiers a mirror may take: every one but the server-only. */
-private fun tierChoices(
+internal fun tierChoices(
     context: OwnerContext,
     snapshot: chiro.core.vault.VaultSnapshot,
 ): List<TierChoice> {
@@ -385,7 +390,7 @@ private fun tierChoices(
 }
 
 /** The vault's areas, `00-09 System` left out: it is never mirrored. */
-private fun areaChoices(snapshot: chiro.core.vault.VaultSnapshot): List<AreaChoice> {
+internal fun areaChoices(snapshot: chiro.core.vault.VaultSnapshot): List<AreaChoice> {
     val area = Regex("^([1-9]0-[1-9]9)( .*)?$")
     return java.nio.file.Files.list(snapshot.root).use { s ->
         s

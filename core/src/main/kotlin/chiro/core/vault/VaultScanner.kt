@@ -101,6 +101,8 @@ class VaultScanner(
     private val notes: NotesCache? = null,
     /** Whether the walk reads folders relative to each other where it can; false only in tests. */
     private val secureWalk: Boolean = true,
+    /** A membership decision must distinguish an unreadable folder from an empty one. */
+    private val requireComplete: Boolean = false,
 ) {
     private val problems = mutableListOf<Problem>()
     private val rot = mutableSetOf<String>()
@@ -260,7 +262,13 @@ class VaultScanner(
     /** Collects regular files by vault-relative folder, checking folder names on the way. */
     private fun walk(): Map<String, MutableSet<String>> {
         val files = mutableMapOf<String, MutableSet<String>>()
-        val stream = runCatching { Files.newDirectoryStream(root) }.getOrNull() ?: return files
+        val stream =
+            try {
+                Files.newDirectoryStream(root)
+            } catch (e: IOException) {
+                if (requireComplete) throw e
+                return files
+            }
         stream.use {
             if (it is SecureDirectoryStream<Path> && secureWalk) walkSecure(it, "", files) else walkTree(files)
         }
@@ -306,7 +314,8 @@ class VaultScanner(
         val entries =
             try {
                 dir.map { it.fileName }
-            } catch (_: DirectoryIteratorException) {
+            } catch (e: DirectoryIteratorException) {
+                if (requireComplete) throw e
                 return
             }
         for (entry in entries) {
@@ -314,7 +323,8 @@ class VaultScanner(
             val attrs =
                 try {
                     dir.getFileAttributeView(entry, BasicFileAttributeView::class.java, NOFOLLOW_LINKS).readAttributes()
-                } catch (_: IOException) {
+                } catch (e: IOException) {
+                    if (requireComplete) throw e
                     continue
                 }
             if (!attrs.isDirectory) {
@@ -326,7 +336,8 @@ class VaultScanner(
             val sub =
                 try {
                     dir.newDirectoryStream(entry, NOFOLLOW_LINKS)
-                } catch (_: IOException) {
+                } catch (e: IOException) {
+                    if (requireComplete) throw e
                     continue
                 }
             sub.use { walkSecure(it, path, files) }
@@ -361,7 +372,7 @@ class VaultScanner(
                 override fun visitFileFailed(
                     file: Path,
                     exc: IOException,
-                ): FileVisitResult = FileVisitResult.CONTINUE
+                ): FileVisitResult = if (requireComplete) throw exc else FileVisitResult.CONTINUE
             },
         )
     }
