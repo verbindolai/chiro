@@ -255,9 +255,6 @@ function OwnerPasskey({ session, onSignedIn }: { session: Session; onSignedIn: (
         </p>
       </form>
       {error && <Notice kind="error">{error}</Notice>}
-      <p className="muted">
-        You can add passkeys for other devices later.
-      </p>
     </>
   )
 }
@@ -395,7 +392,7 @@ function VaultStep({ onMade }: { onMade: (to?: string) => void }) {
     <>
       <p className="lead">Choose how to start your vault.</p>
       <p>
-        chiro stores your documents as normal files in numbered folders. You can change the folders later.{' '}
+        You can change the folders later.{' '}
         <DocsLink to={GUIDE.folders}>How the folders work</DocsLink>
       </p>
       <fieldset className="setup-choices">
@@ -410,7 +407,7 @@ function VaultStep({ onMade }: { onMade: (to?: string) => void }) {
           <span>
             <strong>The starter structure</strong>
             <span className="muted">
-              Folders for private papers, a job or a business. You choose below what you need.
+              Folders for private papers, a job or a business.
             </span>
           </span>
         </label>
@@ -423,7 +420,7 @@ function VaultStep({ onMade }: { onMade: (to?: string) => void }) {
           />
           <span>
             <strong>Only the System area</strong>
-            <span className="muted">Only chiro’s settings and the inbox. You create all other folders yourself.</span>
+            <span className="muted">Only chiro’s settings and the inbox.</span>
           </span>
         </label>
         <label className="choice">
@@ -436,7 +433,7 @@ function VaultStep({ onMade }: { onMade: (to?: string) => void }) {
           <span>
             <strong>A folder you already have</strong>
             <span className="muted">
-              chiro keeps its numbered folders and puts everything else into the inbox. You review it before anything is filed.
+              chiro keeps its numbered folders and puts everything else into the inbox.
             </span>
           </span>
         </label>
@@ -460,10 +457,6 @@ function VaultStep({ onMade }: { onMade: (to?: string) => void }) {
       {structure === 'starter' && preview && !nothing && <StarterPreview structure={preview} />}
       {structure !== 'import' && (
         <>
-          <p className="muted">
-            Most folders start in the Redacted tier, where personal data is replaced before a cloud AI gets a document. You can
-            change this later. <DocsLink to={GUIDE.tiers} />
-          </p>
           {nothing && (
             <p className="muted">
               Choose at least one, or start with only the System area.
@@ -588,9 +581,6 @@ function StarterQuestions({
               </option>
             ))}
           </select>
-          <p className="muted">
-            Some folders and the retention time for business records depend on the country.
-          </p>
         </div>
       )}
     </div>
@@ -628,7 +618,7 @@ function StarterPreview({ structure }: { structure: Structure }) {
       </ul>
       {rules.length > 0 && (
         <>
-          <p className="muted">Rules in the vault’s policies:</p>
+          <p className="muted">Rules:</p>
           <ul className="setup-rules">
             {rules.map((r) => (
               <li key={r.name}>
@@ -674,10 +664,10 @@ function ImportStart({ language, onMade }: { language: string; onMade: (to?: str
         <section className="panel">
           <h2>From the server’s folder</h2>
           <p>
-            You can import the files in <code>{path}</code> on the server without uploading them.
+            <code>{path}</code>
           </p>
           <button className="primary" onClick={() => setServer(true)}>
-            Preview its import
+            Preview the import
           </button>
         </section>
       )}
@@ -710,7 +700,7 @@ function LaptopImport({ onMade }: { onMade: (to?: string) => void }) {
       <p>On the laptop, with the chiro command line installed:</p>
       <pre>chiro import ~/Documents/Archive --server {window.location.origin}</pre>
       <p className="muted">
-        It shows a code. Enter it here to let the laptop import for 12 hours. This page continues when the import starts.
+        Then enter the code it shows here.
       </p>
       <ConnectForm />
     </section>

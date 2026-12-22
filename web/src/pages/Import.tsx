@@ -6,7 +6,7 @@ import { useFlight, useLoad } from '../hooks.ts'
 import { JobView } from './Ocr.tsx'
 import { hashFile, hashText } from '../sha256.ts'
 import type { CliKey, ImportPreview, ImportStatus, PendingConnect } from '../types.ts'
-import { ActionBar, ConfirmButton, DocsLink, Empty, ErrorBox, FormPage, Link, Notice, PageHeader, TierBadge } from '../ui.tsx'
+import { ActionBar, ConfirmButton, DocsLink, ErrorBox, FormPage, Link, Notice, PageHeader } from '../ui.tsx'
 
 export type Picked = { path: string; file: File }
 type Row = { map: string; skip: boolean; tier: string; ocrOff: boolean }
@@ -25,7 +25,6 @@ export default function Import() {
       header={
         <PageHeader
           title="Import"
-          description="Add documents from an existing folder. Nothing is filed until you apply the plans."
           docs={GUIDE.import}
         />
       }
@@ -55,10 +54,10 @@ function ServerFolderSection() {
     <section className="panel">
       <h2>From the server’s folder</h2>
       <p>
-        You can import the files in <code>{path}</code> on the server without uploading them.
+        <code>{path}</code>
       </p>
       <button type="button" onClick={() => setOpen(true)}>
-        Preview its import
+        Preview the import
       </button>
     </section>
   )
@@ -176,9 +175,6 @@ export function Picker({ onPicked }: { onPicked: (files: Picked[]) => void }) {
             if (files.length > 0) onPicked(files)
           }}
         />
-        <p className="muted">
-          If the upload stops, choose the same folder again to continue.
-        </p>
       </div>
       {error && <ErrorBox error={error} />}
     </section>
@@ -481,7 +477,7 @@ function ImportReview({
                 className="primary"
                 onConfirm={() => start()}
               >
-                <p>chiro creates a plan for each category. Nothing is filed until you apply the plans.</p>
+                <p>Nothing is filed until you apply the plans.</p>
               </ConfirmButton>
             )}
           </ActionBar>
@@ -646,9 +642,6 @@ function PreviewView({
           ))}
         </Notice>
       )}
-      <p className="muted">
-        You can give a folder a stricter tier here, for example <TierBadge tier="sealed" /> for health papers.
-      </p>
       {children}
     </>
   )
@@ -702,7 +695,7 @@ export function CliSection() {
       <p>On the laptop, with the chiro command line installed:</p>
       <pre>chiro import ~/Documents/Archive --server {server}</pre>
       <p className="muted">
-        It shows a code. Enter it here to let the laptop import for 12 hours.{' '}
+        Then enter the code it shows here.{' '}
         <DocsLink to={COMMANDS}>All options</DocsLink>
       </p>
       <ConnectForm onAllowed={keys.reload} />
@@ -722,7 +715,6 @@ export function CliSection() {
                     className="ghost"
                     onConfirm={() => api.del(`/api/cli/keys/${k.id}`).then(keys.reload, keys.reload)}
                   >
-                    <p>The laptop can’t import anymore until you enter a new code.</p>
                   </ConfirmButton>
                 </td>
               </tr>
@@ -775,13 +767,11 @@ export function ConnectForm({ onAllowed }: { onAllowed?: () => void }) {
       </form>
       {done && <Notice kind="ok">{done}</Notice>}
       {error && <ErrorBox error={error} />}
-      {pending.data && pending.data.length > 0 ? (
+      {pending.data && pending.data.length > 0 && (
         <p className="muted">
           Waiting:{' '}
-          {pending.data.map((p) => `“${p.name}” from ${p.from}, ${relative(p.requested)}`).join('; ')}. Enter the code from its terminal. If you didn’t start this, ignore it. It expires after ten minutes.
+          {pending.data.map((p) => `“${p.name}” from ${p.from}, ${relative(p.requested)}`).join('; ')}. If you didn’t start this, ignore it.
         </p>
-      ) : (
-        <Empty icon="import">No laptop is waiting.</Empty>
       )}
     </>
   )

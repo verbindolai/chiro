@@ -51,7 +51,7 @@ export default function Doctor() {
     <>
       <PageHeader
         title="Doctor"
-        description="Checks the vault for problems, such as damaged files or missing notes. It doesn’t change anything."
+        description="Checks the vault for damaged files, missing notes and other problems."
       >
         {current && !running && (
           <button type="button" className="primary" disabled={busy} onClick={() => void act('/api/doctor/run')}>
@@ -64,7 +64,7 @@ export default function Doctor() {
       {!current && !doctor.error && <Loading />}
       {running && <Progress running={running} onCancel={() => void act('/api/doctor/cancel')} />}
       {current?.failed && !running && <Notice kind="error">The last check failed: {current.failed}</Notice>}
-      {current && !last && !running && <Empty icon="doctor">No check yet. “Check now” starts one.</Empty>}
+      {current && !last && !running && <Empty icon="doctor">No check yet.</Empty>}
       {last && (
         <>
           <p className="muted" role="status">
@@ -74,7 +74,7 @@ export default function Doctor() {
             {!last.tiers && ' Tiers were not checked, because chiro can’t read policies.yaml.'}
           </p>
           {last.problems === 0 ? (
-            <Notice kind="ok">No problems.{last.notices > 0 && ` ${count(last.notices, 'notice')}, valid but worth a look.`}</Notice>
+            <Notice kind="ok">No problems.{last.notices > 0 && ` ${count(last.notices, 'notice')}.`}</Notice>
           ) : (
             <Notice kind="warn">
               {count(last.problems, 'problem')}
@@ -92,7 +92,6 @@ export default function Doctor() {
           {notices.length > 0 && (
             <section className="panel" aria-labelledby="doctor-notices">
               <h2 id="doctor-notices">Notices</h2>
-              <p className="muted">These are not errors, but worth a look.</p>
               {notices.map((k) => (
                 <Kind key={k.code} kind={k} />
               ))}
@@ -101,7 +100,6 @@ export default function Doctor() {
           {last.repairs.length > 0 && (
             <section className="panel" aria-labelledby="doctor-repairs">
               <h2 id="doctor-repairs">chiro repairs these by itself</h2>
-              <p className="muted">This happens at the next sync.</p>
               <ul>
                 {last.repairs.map((r) => (
                   <li key={r} className="break">
@@ -143,7 +141,7 @@ function Progress({ running, onCancel }: { running: DoctorRunning; onCancel: () 
         </div>
       )}
       <span className="muted">
-        Started <span title={running.started}>{relative(running.started)}</span>. PDFs checked before are not opened again.
+        Started <span title={running.started}>{relative(running.started)}</span>.
       </span>
       <span>
         <button disabled={running.cancelling} onClick={onCancel}>

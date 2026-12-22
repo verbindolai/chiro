@@ -193,7 +193,6 @@ export default function Inbox() {
       )}
       <PageHeader
         title={`Inbox${all.length ? ` (${all.length})` : ''}`}
-        description="New files wait here until you file them. chiro suggests a folder for each one."
         docs={GUIDE.documentsAdd}
         hidden={single}
       >
@@ -512,7 +511,6 @@ function FileForm({
               </button>
             )}
             <ConfirmButton label="Move to trash" title="Move it to the trash?" confirm="Move to trash" danger={false} disabled={busy || pageBusy} onConfirm={onTrash}>
-              <p>You can restore it until its time in the trash is up.</p>
             </ConfirmButton>
             {clearing && clearable(item.doc.flags).length > 0 && (
               <NotAnAttackPanel
@@ -572,11 +570,6 @@ function FileForm({
                     </option>
                   ))}
                 </select>
-                {setAbove && (
-                  <span className="setting-help">
-                    {`${folderName(newCategory ? area : category)} sets ${tierName(inherited ?? '')}. You can only choose a stricter tier here.`}
-                  </span>
-                )}
               </div>
             )}
           </div>
@@ -628,7 +621,7 @@ function FileForm({
           )}
           <p className="muted wide">
             It is filed as “{date} {correspondent ? `${correspondent} - ` : ''}
-            {title}”. You can undo this under <Link to="/plans?tab=applied">Plans, Applied</Link>.
+            {title}”.
           </p>
         </div>
         {/* Outside the grid: a grid item sticks only inside its own row. */}
@@ -636,7 +629,6 @@ function FileForm({
           sticky
           start={
             <ConfirmButton label="Move to trash" title="Move it to the trash?" confirm="Move to trash" danger={false} disabled={busy || pageBusy} onConfirm={onTrash}>
-              <p>You can restore it until its time in the trash is up.</p>
             </ConfirmButton>
           }
         >

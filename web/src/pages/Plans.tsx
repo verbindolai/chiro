@@ -16,7 +16,6 @@ export default function Plans() {
     <>
       <PageHeader
         title="Plans"
-        description="Changes wait here until you apply them. A plan expires after 24 hours."
         docs={GUIDE.plans}
       />
       <div className="tabs" role="tablist">
@@ -119,14 +118,8 @@ function Waiting() {
       {plans.data?.length === 0 && <Empty icon="plans">No plans waiting.</Empty>}
       {plans.data && plans.data.length > 1 && (
         <div className="bulk-actions">
-          <p className="muted">
-            You have to apply plans from AI clients one by one.
-            {progress && (
-              <span role="status">
-                {' '}
-                {progress}
-              </span>
-            )}
+          <p className="muted" role="status">
+            {progress}
           </p>
           <ActionBar
             start={
@@ -137,7 +130,6 @@ function Waiting() {
                 disabled={busy}
                 onConfirm={() => rejectAll()}
               >
-                <p>Nothing changes in the vault.</p>
               </ConfirmButton>
             }
           >
@@ -207,7 +199,6 @@ function Applied() {
 
   return (
     <>
-      <p className="lead">Undo creates a new plan that reverses the changes.</p>
       {notice && <Notice kind="ok">{notice}</Notice>}
       {error && <ErrorBox error={error} />}
       {undo && (

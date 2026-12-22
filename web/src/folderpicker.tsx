@@ -4,7 +4,7 @@ import { NewCategoryFields } from './folderforms.tsx'
 import { FolderTree, Sheet } from './foldertree.tsx'
 import { splitFolderName } from './format.ts'
 import { Icon } from './icons.tsx'
-import { foldersAt, nextId, nextNumber, searchAreas, searchCategories, searchFolders } from './match.ts'
+import { nextId, nextNumber, searchAreas, searchCategories, searchFolders } from './match.ts'
 import type { FolderNode } from './types.ts'
 import { FolderName, TierBadge } from './ui.tsx'
 import { findNode } from './vault.ts'
@@ -252,7 +252,7 @@ export function FolderPicker({
           />
           <p className="muted sheet-note">
             Pick an ID folder, or <Icon name="plus" size={13} /> beside a category for a new ID in it
-            {newCategories && ', or an area for a new category'} ({foldersAt(tree, 'id').length} ID folders).
+            {newCategories && ', or an area for a new category'}.
           </p>
         </Sheet>
       )}

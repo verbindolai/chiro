@@ -34,10 +34,10 @@ export function QuarantineBanner({
   if (flags.length === 0) return null
   const where =
     zone === 'inbox'
-      ? 'AI clients can’t see it in the inbox. After you file it, they need your approval to read it.'
+      ? 'After you file it, AI clients need your approval to read it.'
       : zone === 'trash'
-        ? 'AI clients can’t see it in the trash. If you restore it, they need your approval to read it.'
-        : 'AI clients need your approval to read it, whatever its tier.'
+        ? 'AI clients can’t see it in the trash.'
+        : 'AI clients need your approval to read it.'
   return (
     <section className="quarantine-banner" aria-labelledby={titleId}>
       <h2 className="quarantine-title" id={titleId}>
@@ -80,7 +80,7 @@ function Finding({ flag, pdf, injection }: { flag: string; pdf?: PdfFindings | n
         {flag === 'javascript' && scripts > 0
           ? `The PDF carries ${count(scripts, 'script')}.`
           : `${FLAG_WORDS[flag] ?? flag.replace(/_/g, ' ')}.`}
-        {flag === 'javascript' && ' You can’t clear this flag, because chiro can’t tell whether a script is safe.'}
+        {flag === 'javascript' && ' You can’t clear this flag.'}
       </p>
       {flag === 'hidden_text' && pdf?.hidden && pdf.hidden.length > 0 && <HiddenText pdf={pdf} />}
       {flag === 'injection_suspect' && (injection ? <WhyFlagged why={injection} /> : pdf && <Patterns pdf={pdf} />)}

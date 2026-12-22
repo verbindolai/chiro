@@ -18,6 +18,7 @@ export const COMMANDS = `${DOCS}/cli.md`
 /** Sections of the docs site, by what they explain. */
 export const GUIDE = {
   approvals: `${SITE}/security/gateway#other-reasons-for-an-approval-request`,
+  background: `${SITE}/reference/#background-work`,
   backups: `${SITE}/backups#backups`,
   backupSetup: `${SITE}/backups#set-up-a-backup`,
   chat: `${SITE}/search#chat`,
@@ -26,12 +27,14 @@ export const GUIDE = {
   encryption: `${SITE}/security/encryption`,
   encryptionLimits: `${SITE}/security/encryption#what-encryption-doesn-t-protect-against`,
   folders: `${SITE}/vault`,
+  folderSettings: `${SITE}/vault#folder-settings`,
   import: `${SITE}/setup#import-an-existing-folder`,
   injection: `${SITE}/security/injection#if-a-document-was-flagged`,
   lostDevice: `${SITE}/security/encryption#if-you-lose-a-device`,
   deviceMirrors: `${SITE}/backups#device-mirrors`,
   masterKey: `${SITE}/install#create-the-master-key`,
   mirrors: `${SITE}/backups#folder-mirrors`,
+  passkeys: `${SITE}/setup#passkeys`,
   policySettings: `${SITE}/security/tiers#other-settings`,
   plans: `${SITE}/filing#plans`,
   providers: `${SITE}/search#what-is-sent-to-a-provider`,
@@ -41,6 +44,7 @@ export const GUIDE = {
   semanticSearch: `${SITE}/search#search-by-meaning`,
   services: `${SITE}/reference/#optional-services`,
   tiers: `${SITE}/security/tiers`,
+  trash: `${SITE}/filing#trash`,
   withoutChiro: `${SITE}/security/encryption#open-a-document-without-chiro`,
   writeBack: `${SITE}/backups#write-back`,
 }

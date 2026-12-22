@@ -90,7 +90,6 @@ export default function Chats() {
     <>
       <PageHeader
         title="Chat"
-        description="Ask an AI model about your documents."
         docs={GUIDE.chat}
       >
         {chats.length > 0 && (
@@ -112,7 +111,7 @@ export default function Chats() {
             </button>
           }
         >
-          No chat is set up yet. To add one, choose a model and what it may see.
+          No chat is set up yet.
         </Empty>
       )}
       {chats
@@ -166,7 +165,7 @@ export default function Chats() {
           onClose={() => setRemoving(null)}
         >
           <p>
-            “{removing.title || 'New conversation'}” and the document text in it are deleted from this server. This can’t be undone.
+            “{removing.title || 'New conversation'}” is deleted from this server. This can’t be undone.
           </p>
         </ConfirmDialog>
       )}
@@ -183,12 +182,8 @@ function Keeping({ view, onChanged }: { view: ChatView; onChanged: (message: str
   const save = () => change('/api/chat/retention', { days }, onChanged)
   return (
     <section className="panel chat-keeping" aria-labelledby="chat-keeping-title">
-      <h2 id="chat-keeping-title">What a conversation keeps</h2>
-      <p className="muted">
-        Conversations contain your questions, the answers and the document text that the model received. They are stored on
-        this server only and kept{' '}
-        {keptFor(view.retentionDays)}.
-      </p>
+      <h2 id="chat-keeping-title">Stored conversations</h2>
+      {!view.editable && <p className="muted">Kept {keptFor(view.retentionDays)}.</p>}
       {view.editable && (
         <div className="chat-keep">
           <label>
@@ -235,7 +230,7 @@ function Keeping({ view, onChanged }: { view: ChatView; onChanged: (message: str
               onConfirm={() => change('/api/chat/conversations/remove-all', {}, onChanged)}
             >
               <p>
-                All conversations and the document text in them are deleted from this server. This can’t be undone.
+                They are deleted from this server. This can’t be undone.
               </p>
             </ConfirmButton>
           }
@@ -390,7 +385,7 @@ export function ChatThread({ id }: { id: string | null }) {
             </button>
           }
         >
-          No chat is set up yet. To add one, choose a model and what it may see.
+          No chat is set up yet.
         </Empty>
       </>
     )
@@ -422,7 +417,6 @@ export function ChatThread({ id }: { id: string | null }) {
 
   const busy = state.live !== null
   const closed = conversation ? (conversation.closed ?? null) : (fresh?.problem ?? null)
-  const days = overview.data?.retentionDays
   return (
     <div className="chat-thread" ref={setBox}>
       <Crumbs />
@@ -451,7 +445,7 @@ export function ChatThread({ id }: { id: string | null }) {
             danger
             onConfirm={() => change(`/api/chat/conversations/${conversation.id}/remove`, {}, () => navigate('/chat'))}
           >
-            <p>The conversation and the document text in it are deleted from this server. This can’t be undone.</p>
+            <p>It is deleted from this server. This can’t be undone.</p>
           </ConfirmButton>
         )}
       </PageHeader>
@@ -464,10 +458,7 @@ export function ChatThread({ id }: { id: string | null }) {
       )}
       {items.length === 0 && !busy && !closed && chat && (
         <p className="chat-hint muted">
-          For example, ask where something is filed, what a letter says or what is due.{' '}
-          {chat.trust === 'cloud'
-            ? `${chat.name} runs at a cloud provider, so personal data is replaced where the tier requires it.`
-            : `${chat.name} runs locally and gets the full text of documents up to its limit.`}
+          For example, ask where something is filed, what a letter says or what is due.
         </p>
       )}
       <Items items={items} streamed={text} running={flying} conversation={shownId} />
@@ -510,11 +501,6 @@ export function ChatThread({ id }: { id: string | null }) {
           asked={conversation ? null : asked}
           onSend={send}
           onStop={() => (shownId ? change(`/api/chat/conversations/${shownId}/stop`, {}, () => undefined) : Promise.resolve(null))}
-          note={
-            days === undefined
-              ? null
-              : `This conversation is stored on this server only and kept ${keptFor(days).replace('their', 'its').replace('them', 'it')}.`
-          }
         />
       )}
     </div>
@@ -985,7 +971,6 @@ function Composer({
   asked,
   onSend,
   onStop,
-  note,
 }: {
   /** An answer is coming in: it can be stopped. */
   running: boolean
@@ -997,7 +982,6 @@ function Composer({
   asked?: Asked | null
   onSend: (text: string, attached: AttachedView[]) => Promise<string | null>
   onStop: () => Promise<string | null>
-  note: string | null
 }) {
   const [text, setText] = useState('')
   const [attached, setAttached] = useState<AttachedView[]>([])
@@ -1119,7 +1103,7 @@ function Composer({
         )}
         {unseen > 0 && chat && (
           <p className="chat-composer-note warn">
-            {chat.name} can’t see {unseen === chips.length ? (unseen === 1 ? 'this' : 'these') : `${unseen} of these`}. It is only told that something is attached.
+            {chat.name} can’t see {unseen === chips.length ? (unseen === 1 ? 'this' : 'these') : `${unseen} of these`}.
           </p>
         )}
         <div className="chat-composer-row">
@@ -1168,7 +1152,6 @@ function Composer({
             </button>
           )}
         </div>
-        {note && <p className="chat-composer-note">{note}</p>}
       </form>
       {picking && (
         // Beside the form, not in it: the palette covers the page, and its field is no part of the question.

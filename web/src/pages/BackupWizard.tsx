@@ -592,20 +592,15 @@ function Needs({ data, draft: d, svc, rows }: { data: BackupView; draft: Draft; 
             </Need>
           ) : (
             <Need mark="○" tone="faint">
-              The first backup needs about {bytes(size)}. Later ones only add what changed.
+              The first backup needs about {bytes(size)}.
             </Need>
           ))}
       </ul>
-      {rows &&
-        (data.store?.state === 'ready' ? (
-          <p className="muted">
-            Values you enter here are stored encrypted. A value in <code>.env</code> takes precedence.
-          </p>
-        ) : (
+      {rows && data.store?.state !== 'ready' && (
           <p className="muted">
             Add these to <code>.env</code>. To enter them here instead, <DocsLink to={GUIDE.masterKey}>create the master key</DocsLink>.
           </p>
-        ))}
+        )}
     </HelpRail>
   )
 }
@@ -645,7 +640,7 @@ function AccessNeed({ data, draft: d, svc }: { data: BackupView; draft: Draft; s
     </Need>
   ) : (
     <Need mark="○" tone="faint">
-      Access to {where}. You set it up in the next step.
+      Access to {where}.
     </Need>
   )
 }
@@ -737,17 +732,17 @@ function Folder({
       <div className="settings-fields">
         {t.kind === 'folder' && (
           <TextField id="folder" label="Folder" value={t.folder} placeholder="/backup/chiro" onChange={(folder) => field({ folder })}>
-            The full path on a mounted disk. chiro creates the folder.
+            The full path on a mounted disk.
           </TextField>
         )}
         {t.kind === 'rclone' && (
           <TextField id="path" label="Folder" value={t.path} placeholder="Backups/chiro" onChange={(path) => field({ path })}>
-            A new or empty folder, or one that already contains a chiro backup.
+            An empty folder, or one with a chiro backup.
           </TextField>
         )}
         {t.kind === 'rest' && (
           <TextField id="url" label="Address" value={t.url} placeholder="https://backup.example:8000/chiro" onChange={(url) => field({ url })}>
-            The address of the rest-server with the path, without user name and password.
+            Without user name and password.
           </TextField>
         )}
         {t.kind === 's3' && (
@@ -892,9 +887,6 @@ function Confirm({
           <dd>{d.changing ? 'From the next backup' : `Right away, then daily at ${data.schedule.times.join(' and ')}`}</dd>
         </dl>
       </div>
-      <p className="muted">
-        This copies the whole vault to another place. You get a push about it if pushes are set up.
-      </p>
       {error && <ErrorBox error={sentence(error)} />}
     </Wizard>
   )
@@ -983,8 +975,7 @@ function Setup({ data, draft: d, apply, onClose }: { data: BackupView; draft: Dr
       {t.unencrypted && (
         <Notice kind="warn">
           <span>
-            <strong>Not encrypted.</strong> Anyone with access to {name} can read the whole vault. A backup password only applies
-            to targets that you add afterwards.
+            <strong>Not encrypted.</strong> Anyone with access to {name} can read the whole vault.
           </span>
         </Notice>
       )}

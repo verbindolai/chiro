@@ -351,9 +351,9 @@ private fun view(
         unusable = context.providers.keyless(provider)?.let(::sentence),
         warnings =
             listOfNotNull(
-                "Its address does not look like your own network, yet it is trusted as local: what a local client may see goes there."
+                "It is trusted as local, but its address does not look like your own network."
                     .takeIf { provider.trusted == Trust.LOCAL && !local },
-                "Its address is plain http outside your own network: what chiro sends, the key included, travels unencrypted."
+                "Its address uses http, so the key and your data are sent unencrypted."
                     .takeIf { provider.address?.startsWith("http://") == true && !local },
             ),
         usedBy = usedBy,

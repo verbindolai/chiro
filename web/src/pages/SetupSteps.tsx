@@ -125,8 +125,7 @@ function PasskeyStep({ step, onNext }: { step: SetupStep; onNext: () => void }) 
   return (
     <>
       <p>
-        Your passkey{step.detail ? ` “${step.detail}”` : ''} is ready. You can add your phone in step 5 and other devices under{' '}
-        <Link to="/passkeys">Passkeys</Link>.
+        Your passkey{step.detail ? ` “${step.detail}”` : ''} is ready.
       </p>
       <Actions done="Next" onDone={onNext} />
     </>
@@ -137,8 +136,7 @@ function VaultDone({ onNext }: { onNext: () => void }) {
   return (
     <>
       <p>
-        Your vault is ready. If you already have documents in a folder, you can add them under{' '}
-        <Link to="/import">Import</Link>.
+        Your vault is ready. You can <Link to="/import">import</Link> documents you already have.
       </p>
       <Actions done="Next" onDone={onNext} />
     </>
@@ -190,7 +188,7 @@ function PoliciesStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => vo
   return (
     <>
       <p>
-        Every document has a tier, which decides what AI clients can see. You always see everything yourself.{' '}
+        The tier of a document decides what AI clients can see.{' '}
         <DocsLink to={GUIDE.tiers} />
       </p>
       <table className="list phone-cards setup-tiers">
@@ -257,9 +255,6 @@ function PoliciesStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => vo
           </ul>
         </>
       )}
-      <p className="muted">
-        You can change this later under <Link to="/policies">Policies</Link>.
-      </p>
       <Actions done="These fit" onDone={onDone} onSkip={onSkip} />
     </>
   )
@@ -272,8 +267,7 @@ function ServicesStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => vo
   return (
     <>
       <p>
-        chiro works without these services, and you can add them later. Start with the master key, because you need it to save
-        other keys and passwords. <DocsLink to={GUIDE.services} />
+        These are all optional. Start with the master key, because you need it to save other keys and passwords. <DocsLink to={GUIDE.services} />
       </p>
       <ServiceList services={services.data} />
       <p>
@@ -293,11 +287,10 @@ function BackupStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => 
   return (
     <>
       <p>
-        Without a backup, your documents are only on this server. chiro can back them up every night to another disk, to cloud
-        storage or to another server.
+        Without a backup, your documents are only on this server.
       </p>
       <p>
-        If you want to use a disk, you have to mount it into chiro’s container first.{' '}
+        A disk has to be mounted into chiro’s container first.{' '}
         <DocsLink to={GUIDE.backupSetup}>How to do this</DocsLink>
       </p>
       {step?.detail && <p className="muted">Now: {step.detail}.</p>}
@@ -371,13 +364,10 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
 
   return (
     <>
-      <p>
-        On your phone, you can approve what an AI client asks for, wherever you are. {step?.detail && <span className="muted">Now: {step.detail}.</span>}
-      </p>
+      {step?.detail && <p className="muted">Now: {step.detail}.</p>}
       <h3>Sign in on the phone</h3>
       <p>
-        Open <code>{window.location.origin}</code> on your phone. If your passkey is synced to it, for example with iCloud
-        Keychain or Google Password Manager, you can sign in. If not, create a link here and open it on the phone.
+        Open <code>{window.location.origin}</code> on your phone. If your passkey isn’t synced to it, create a link here and open it there.
       </p>
       {link ? (
         <div className="setup-link">
@@ -431,8 +421,7 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
         <ol className="setup-how-list">
           <li>Install the ntfy app on the phone (Android or iOS).</li>
           <li>
-            Choose a topic name that nobody can guess, such as <code>{topic}</code>. Anyone who knows it can read your pushes on{' '}
-            <code>ntfy.sh</code>. They contain the name of the client, but never a document.
+            Choose a topic name that nobody can guess, such as <code>{topic}</code>. Anyone who knows it can read your pushes.
           </li>
           <li>
             Set <code>CHIRO_NTFY_URL=https://ntfy.sh/{topic}</code> in <code>.env</code> and run{' '}
@@ -524,8 +513,7 @@ function ClientStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => void
   return (
     <>
       <p>
-        Connect Claude Desktop, Claude Code or another app that supports MCP. At first it only sees Open documents. You can give
-        it more access later under <Link to="/clients">Clients</Link>. <DocsLink to={GUIDE.clients} />
+        Connect Claude Desktop, Claude Code or another app that supports MCP. <DocsLink to={GUIDE.clients} />
       </p>
       <form
         className="setup-client"

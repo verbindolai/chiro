@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { api, message } from './api.ts'
+import { GUIDE } from './docs.ts'
 import { FOLDER_PROCESSING, tierName, type FolderProcessing } from './format.ts'
 import { useFlight, useLoad } from './hooks.ts'
 import { Impact } from './pages/Policies.tsx'
 import type { Done, FolderSettings, TierImpact } from './types.ts'
-import { ActionBar, ConfirmButton, ErrorBox, FolderName, Loading, Notice, TierBadge } from './ui.tsx'
+import { ActionBar, ConfirmButton, DocsLink, ErrorBox, FolderName, Loading, Notice, TierBadge } from './ui.tsx'
 
 /** A folder note's settings: access and keeping, processing, with what a change does. */
 export function FolderSettingsForm({ folder, onSaved }: { folder: string; onSaved: () => void }) {
@@ -79,9 +80,6 @@ function Form({ s, onSaved }: { s: FolderSettings; onSaved: () => void }) {
   return (
     <section className="surface folder-settings" aria-labelledby="folder-settings-title">
       <h2 id="folder-settings-title">Folder settings</h2>
-      <p className="muted folder-settings-lead">
-        They apply to everything in this folder.
-      </p>
 
       <fieldset className="settings-group">
         <legend>Access and keeping</legend>
@@ -109,7 +107,7 @@ function Form({ s, onSaved }: { s: FolderSettings; onSaved: () => void }) {
                   </>
                 ) : (
                   <>
-                    <FolderName path={s.tierSetBy} /> sets <TierBadge tier={s.inheritedTier} />. You can only choose a stricter tier here.
+                    <FolderName path={s.tierSetBy} /> sets <TierBadge tier={s.inheritedTier} />.
                   </>
                 )}
               </Help>
@@ -173,16 +171,9 @@ function Form({ s, onSaved }: { s: FolderSettings; onSaved: () => void }) {
             <Toggle key={key} setting={key} own={v[key]} by={s[`${key}By` as const]} onChange={(on) => void update({ ...v, [key]: on })} />
           ))}
         </div>
-        <details className="setting-why">
-          <summary>What these do</summary>
-          <ul>
-            {(['ocrOff', 'searchMetadata', 'injectionPatterns'] as const).map((key) => (
-              <li key={key}>
-                <b>{FOLDER_PROCESSING[key].label}:</b> {FOLDER_PROCESSING[key].help}
-              </li>
-            ))}
-          </ul>
-        </details>
+        <p className="setting-help">
+          <DocsLink to={GUIDE.folderSettings}>What these do</DocsLink>
+        </p>
       </fieldset>
 
       {impact && changed && <Impact impact={impact} />}

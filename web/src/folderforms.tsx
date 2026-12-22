@@ -48,7 +48,7 @@ export function NewFolderForm({
         New {what} {parent.path ? <>in <FolderName path={parent.path} /></> : 'in the vault'}
       </h2>
       <p className="muted folder-form-lead">
-        {numberHint(parent)} Nothing changes until you apply the plan.
+        {numberHint(parent)}
       </p>
       <div className="folder-form-fields">
         <label className="folder-form-number">
@@ -113,9 +113,6 @@ export function RenameFolderForm({
       }}
     >
       <h2 id="rename-folder-title">Rename {LEVEL_NAMES[level]}</h2>
-      <p className="muted folder-form-lead">
-        The number and everything in the folder stay the same.
-      </p>
       <div className="folder-form-fields">
         <span className="folder-form-number">
           <span className="field-label">Number</span>

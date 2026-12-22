@@ -418,7 +418,7 @@ export function PageHeader({
   children,
 }: {
   title: ReactNode
-  /** One sentence; [docs] links to the rest. */
+  /** One sentence, only where the title and the page do not say it; [docs] links to the rest. */
   description?: ReactNode
   /** The section of the docs site that explains this page. */
   docs?: string
@@ -429,15 +429,9 @@ export function PageHeader({
     <header className="page-header" hidden={hidden}>
       <div className="page-title">
         <h1>{title}</h1>
-        {description && (
+        {(description || docs) && (
           <p className="page-description">
-            {description}
-            {docs && (
-              <>
-                {' '}
-                <DocsLink to={docs} />
-              </>
-            )}
+            {description} {docs && <DocsLink to={docs} />}
           </p>
         )}
       </div>

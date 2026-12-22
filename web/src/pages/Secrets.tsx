@@ -29,7 +29,7 @@ export default function Secrets() {
       header={
         <PageHeader
           title="Known secrets"
-          description="Names, addresses, IBANs and other details that chiro always replaces before a cloud client gets a document."
+          description="chiro always replaces these details before a cloud client gets a document."
           docs={GUIDE.redaction}
         />
       }
@@ -40,7 +40,7 @@ export default function Secrets() {
       {!s && !secrets.error && <Loading />}
       {s && !s.configured && (
         <Notice kind="warn">
-          <span>You need the master key to use this list, because chiro stores it encrypted.</span>
+          <span>This list needs the master key.</span>
           <details className="setup">
             <summary>How to turn it on</summary>
             <ServiceHow id="secrets" />
@@ -78,7 +78,7 @@ export default function Secrets() {
                         className="ghost"
                         onConfirm={() => remove(e.id)}
                       >
-                        <p>chiro no longer always replaces it. Personal-data detection may still find it.</p>
+                        <p>Cloud clients may get to see it.</p>
                       </ConfirmButton>
                     </td>
                   </tr>
@@ -195,7 +195,7 @@ function TestText() {
       {error && <ErrorBox error={error} />}
       {result && (
         <>
-          <p className="muted">{result.found} found. In your documents, personal-data detection finds more.</p>
+          <p className="muted">{result.found} found</p>
           <pre className="extracted">{result.text}</pre>
         </>
       )}

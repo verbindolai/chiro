@@ -9,7 +9,7 @@ import { ClientConfigs } from '../clientconfig.tsx'
 import { navigate, useLocation } from '../router.ts'
 import type { AiView, ClientView, ClientsAnswer, Done, LimitPreview, ProviderCheck, ProviderView } from '../types.ts'
 import { Icon } from '../icons.tsx'
-import { ActionBar, ConfirmButton, Empty, ErrorBox, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
+import { ActionBar, ConfirmButton, DocsLink, Empty, ErrorBox, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
 
 /** The client registry: AI clients with their own token, tier limit, trust and write mode. */
 export default function Clients() {
@@ -30,7 +30,6 @@ export default function Clients() {
     <>
       <PageHeader
         title="Clients"
-        description="The AI apps and chats that can read your documents, and how much each one can see."
         docs={GUIDE.clients}
       >
         {!adding && (
@@ -48,7 +47,7 @@ export default function Clients() {
       </PageHeader>
       {clients.data && !clients.data.redacts && (
         <Notice kind="warn">
-          <span>Redaction is not set up, so cloud clients only see Open documents, whatever their limit is.</span>
+          <span>Redaction is not set up, so cloud clients only see Open documents.</span>
           <details className="setup">
             <summary>How to turn it on</summary>
             <ServiceHow id="pii" />
@@ -62,7 +61,7 @@ export default function Clients() {
           <h2 id="client-token-title">Connect {token.name}</h2>
           <Notice kind="warn">
             <span>
-              <strong>The token is only shown now.</strong> Copy what your client needs before you leave this page.
+              <strong>The token is only shown now.</strong>
             </span>
           </Notice>
           <ClientConfigs token={token.token} />
@@ -88,7 +87,7 @@ export default function Clients() {
           providers={ai.data?.providers ?? []}
           onAdded={(c) => {
             setAdding(null)
-            setNotice(`Added ${c.name}. It can see documents up to ${tierName(c.limit ?? '')} and propose changes. You can change both under Manage.`)
+            setNotice(`Added ${c.name}. It can see documents up to ${tierName(c.limit ?? '')}.`)
             clients.reload()
           }}
           onCancel={() => setAdding(null)}
@@ -201,11 +200,6 @@ function ClientCard({
       </header>
       {open && live && (
         <div className="client-body">
-          {chat && (
-            <p className="muted">
-              You use this model on the Chat page. It only sees documents up to its limit, like any other client.
-            </p>
-          )}
           {chat && c.providerProblem && (
             <Notice kind="warn">
               <span>
@@ -224,9 +218,6 @@ function ClientCard({
                   </option>
                 ))}
               </select>
-              <span className="setting-help">
-                The highest tier it can see.{c.trust !== 'local' && ' Personal data in Redacted and Ask documents is replaced.'}
-              </span>
             </label>
             <label>
               May change
@@ -237,7 +228,6 @@ function ClientCard({
                 <option value="none">Nothing</option>
                 <option value="approve">Proposes changes; you approve each</option>
               </select>
-              <span className="setting-help">Its proposals wait in Plans.</span>
             </label>
             {!chat && (
               <label>
@@ -249,7 +239,6 @@ function ClientCard({
                   <option value="no">No</option>
                   <option value="yes">Yes, up to 20 documents a day</option>
                 </select>
-                <span className="setting-help">What it adds waits in the inbox until you file it.</span>
               </label>
             )}
           </div>
@@ -258,7 +247,6 @@ function ClientCard({
               c={c}
               providers={providers}
               busy={busy}
-              help="At a cloud provider, personal data in Redacted and Ask documents is replaced."
               onSave={(body) => act(`/api/clients/${c.id}/model`, body)}
             />
           )}
@@ -291,7 +279,6 @@ function ClientCard({
                     className="primary"
                     onConfirm={() => act(`/api/clients/${c.id}/limit`, { tier, confirm: true })}
                   >
-                    <p>It can see these documents from its next request on.</p>
                   </ConfirmButton>
                 ) : (
                   <button type="button" className="primary" disabled={busy} onClick={() => void act(`/api/clients/${c.id}/limit`, { tier })}>
@@ -311,7 +298,7 @@ function ClientCard({
                   confirm="Remove now"
                   onConfirm={() => act(`/api/clients/${c.id}/revoke`, {})}
                 >
-                  <p>It stops answering. You can still read its conversations until they are deleted.</p>
+                  <p>Its conversations stay until they are deleted.</p>
                 </ConfirmButton>
               ) : (
                 <ConfirmButton
@@ -320,7 +307,7 @@ function ClientCard({
                   confirm="Revoke now"
                   onConfirm={() => act(`/api/clients/${c.id}/revoke`, {})}
                 >
-                  <p>It can’t connect anymore. To use it again, you have to add it as a new client.</p>
+                  <p>It can’t connect anymore. This can’t be undone.</p>
                 </ConfirmButton>
               )
             }
@@ -333,9 +320,7 @@ function ClientCard({
           {c.kind === 'classifier' ? (
             <>
               <p className="muted">
-                It suggests a folder for each new file in the inbox. For this, chiro sends it your folder names, except Sealed ones,
-                and the file’s name with about 300 characters of its text. Personal data is replaced first. You can see below what
-                was sent.
+                <DocsLink to={GUIDE.providers}>What is sent to the provider</DocsLink>
               </p>
               {!c.apiKey && (
                 <Notice kind="warn">
@@ -353,7 +338,6 @@ function ClientCard({
                 c={c}
                 providers={providers}
                 busy={busy}
-                help="Personal data is always replaced before anything is sent."
                 onSave={(body) => act(`/api/clients/${c.id}/model`, body)}
               />
               <ActionBar>
@@ -390,14 +374,11 @@ function ModelChoice({
   c,
   providers,
   busy,
-  help,
   onSave,
 }: {
   c: ClientView
   providers: ProviderView[]
   busy: boolean
-  /** What choosing another provider means for what is sent. */
-  help: string
   onSave: (body: { provider: string; model: string }) => Promise<void>
 }) {
   const [provider, setProvider] = useState(c.provider ?? 'anthropic')
@@ -423,14 +404,10 @@ function ModelChoice({
               </option>
             ))}
           </select>
-          <span className="setting-help">
-            One of your <Link to="/ai">AI providers</Link>. {help}
-          </span>
         </label>
         <label>
           Model
           <input value={model} onChange={(e) => setModel(e.target.value)} spellCheck={false} maxLength={120} />
-          <span className="setting-help">The model’s ID at the provider.</span>
         </label>
       </div>
       <ActionBar>
@@ -451,8 +428,7 @@ function AddClient({ onAdded, onCancel }: { onAdded: (name: string, token: strin
     <section className="surface client-add" aria-labelledby="client-add-title">
       <h2 id="client-add-title">Add a client</h2>
       <p className="muted">
-        Choose <strong>Local</strong> only if the model runs on your own machine. Apps such as Claude Desktop are cloud clients.
-        A new client only sees Open documents until you give it more access.
+        Local is only for a model on your own machine. Claude Desktop is a cloud client.
       </p>
       <form
         className="client-add-form"
@@ -518,7 +494,6 @@ function AddChat({
   const [busy, run] = useFlight()
   // The first provider that can be called, until you pick one.
   const provider = providers.find((p) => p.id === picked) ?? providers.find((p) => !p.unusable) ?? providers[0] ?? null
-  const local = provider?.trust === 'local'
 
   // Asks the provider which models it has: its address answers and its key is taken; no document text is sent.
   async function list() {
@@ -539,9 +514,6 @@ function AddChat({
   return (
     <section className="surface chat-add" aria-labelledby="chat-add-title">
       <h2 id="chat-add-title">Add a chat</h2>
-      <p className="muted">
-        Choose a model from one of your <Link to="/ai">AI providers</Link> to use it on the Chat page.
-      </p>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -576,13 +548,11 @@ function AddChat({
                 </option>
               ))}
             </select>
-            <span className={provider?.unusable ? 'setting-help warn' : 'setting-help'}>
-              {provider?.unusable
-                ? `${provider.unusable} The chat can’t answer until this is fixed.`
-                : local
-                  ? 'Local: the model gets the full text of documents up to the chat’s limit.'
-                  : 'Cloud: personal data in Redacted and Ask documents is replaced before it is sent.'}
-            </span>
+            {provider?.unusable && (
+              <span className="setting-help warn">
+                {provider.unusable} The chat can’t answer until this is fixed. <Link to="/ai">Open AI providers</Link>
+              </span>
+            )}
           </label>
           <label>
             Model

@@ -31,7 +31,6 @@ export default function Ai() {
     <>
       <PageHeader
         title="AI providers"
-        description="The AI services that chat and the classifier can use, with their keys."
         docs={GUIDE.providers}
       >
         {!adding && ai.data?.editable && (
@@ -229,11 +228,7 @@ function ProviderCard({
             }
             onChanged={onChanged}
           />
-          {p.builtIn ? (
-            <p className="muted">
-              Anthropic’s API. It always counts as cloud.
-            </p>
-          ) : (
+          {!p.builtIn && (
             <div className="form-grid hinted">
               <label>
                 Name
@@ -256,7 +251,7 @@ function ProviderCard({
                   <option value="cloud">Cloud: personal data is replaced</option>
                   <option value="local">Local: gets the full text</option>
                 </select>
-                <span className="setting-help">Choose Local only if the model runs on your own machines. chiro can’t check this.</span>
+                <span className="setting-help">Choose Local only for a model on your own machines.</span>
               </label>
             </div>
           )}
@@ -271,8 +266,7 @@ function ProviderCard({
                 aria-invalid={limits.budgetTokens === undefined}
               />
               <span className="setting-help">
-                In million tokens per calendar month, input and output together. When it is used up, chiro stops using this
-                provider until the next month.
+                Million tokens. When they are used up, chiro stops using this provider until the next month.
               </span>
             </label>
             <label>
@@ -296,7 +290,7 @@ function ProviderCard({
                 aria-invalid={limits.outputPrice === undefined}
               />
               <span className="setting-help">
-                US dollars per million tokens. Prices are only used to estimate your costs.
+                US dollars per million tokens.
               </span>
             </label>
           </div>
@@ -325,7 +319,7 @@ function ProviderCard({
                   onConfirm={() => post(`/api/ai/providers/${p.id}/remove`, {})}
                 >
                   <p>
-                    chiro deletes its address and the key you saved here. A key in <code>.env</code> stays there.
+                    The key you saved here is deleted too.
                   </p>
                 </ConfirmButton>
               )
@@ -376,10 +370,6 @@ function AddProvider({ taken, onAdded, onCancel }: { taken: string[]; onAdded: (
   return (
     <section className="surface client-add" aria-labelledby="provider-add-title">
       <h2 id="provider-add-title">Add a provider</h2>
-      <p className="muted">
-        For example OpenAI, OpenRouter, Mistral, or a model on your own machine with Ollama or LM Studio. chiro sends nothing
-        to it until you use it for a chat or the classifier.
-      </p>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -409,13 +399,7 @@ function AddProvider({ taken, onAdded, onCancel }: { taken: string[]; onAdded: (
               pattern="[a-z][a-z0-9]*(-[a-z0-9]+)*"
               required
             />
-            <span className={idTaken ? 'setting-help warn' : 'setting-help'}>
-              {idTaken ? (
-                'A provider with this id exists already.'
-              ) : (
-                'You enter the key after you add it.'
-              )}
-            </span>
+            {idTaken && <span className="setting-help warn">A provider with this id exists already.</span>}
           </label>
           <label>
             Kind
@@ -450,7 +434,7 @@ function AddProvider({ taken, onAdded, onCancel }: { taken: string[]; onAdded: (
               <option value="cloud">Cloud: personal data is replaced</option>
               <option value="local">Local: gets the full text</option>
             </select>
-            <span className="setting-help">Choose Local only if the model runs on your own machines. chiro can’t check this.</span>
+            <span className="setting-help">Choose Local only for a model on your own machines.</span>
           </label>
         </div>
         <ActionBar>

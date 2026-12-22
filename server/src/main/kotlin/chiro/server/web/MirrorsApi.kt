@@ -249,9 +249,9 @@ internal fun Route.mirrorRoutes(context: OwnerContext) {
             Done(
                 message =
                     if (answer.plans) {
-                        "Mirror $name makes a plan of each change with its next run; they wait under Plans."
+                        "The changes will be under Plans after the next run of $name."
                     } else {
-                        "Mirror $name puts the vault's version back with its next run; the device's wait in Changed/."
+                        "The next run of $name restores the versions from the vault."
                     },
             ),
         )
