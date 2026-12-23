@@ -2,16 +2,16 @@
 # CodeQL's Kotlin analysis supports versions below 2.4.30 and stops for anything newer: raise this
 # when it supports 2.5, and drop the matching ignore in .github/dependabot.yml.
 kotlin = "2.4.21"
-ktor = "3.6.2"
+ktor = "3.6.3"
 kotlinx-serialization = "1.13.0"
-logback = "1.6.8"
+logback = "1.6.10"
 ktlint-gradle = "15.0.1"
 pdfbox = "3.0.8"
 bouncycastle = "1.87"
 snakeyaml-engine = "3.2"
 clikt = "5.2.1"
 lucene = "10.6.1"
-anthropic = "3.24.0"
+anthropic = "3.25.0"
 # age encryption for the known-secrets file.
 jagged = "1.0.0"
 # The SLF4J that logback brings; the server routes System.Logger and java.util.logging into it.
