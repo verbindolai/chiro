@@ -10,7 +10,8 @@ GET  /health -> {"ready": true, "version": "...", "queued": 0, ...} at once, als
 
 Every request gets a thread of its own; the models do not. They run one call at a time, on one
 thread, in the order the calls came (ModelQueue). So /health never waits for an analysis, and the
-memory stays what one call needs.
+memory stays what one call needs. The first call after a quiet time also waits for the models to
+load (models.py); /health says "loaded": false until then, and is as ready as ever.
 """
 
 import logging
@@ -21,11 +22,13 @@ from concurrent.futures import ThreadPoolExecutor
 from flask import Flask, jsonify, request
 from werkzeug.serving import BaseWSGIServer, make_server
 
+from models import ModelsUnavailable, NoClassifier
 
 log = logging.getLogger("chiro-pii")
 
 # What a caller gets when the queue is full; the count behind it goes to the log only.
 BUSY = "The PII service is busy. Try again in a moment."
+DOWN = "The PII service's models are not running. Try again in a moment."
 
 
 class Busy(Exception):
@@ -72,9 +75,10 @@ def _timed(fn, *args):
     return result, round((time.perf_counter() - start) * 1000, 1)
 
 
-def create_app(info: dict, analyze, injection, models: ModelQueue, max_chars: int) -> Flask:
-    """[analyze] turns a text into Presidio's results; [injection] is the classifier, or None
-    without one (/injection then answers 503 and chiro relies on its patterns alone)."""
+def create_app(info: dict, models, queue: ModelQueue, max_chars: int) -> Flask:
+    """[models] has analyze(text), which gives Presidio's results, injection_score(text), and
+    loaded (models.Models). Without a classifier in [info], /injection answers 503 and chiro relies on
+    its patterns alone."""
     app = Flask(__name__)
 
     def text_or_error():
@@ -90,15 +94,21 @@ def create_app(info: dict, analyze, injection, models: ModelQueue, max_chars: in
         log.warning("%s refused: %s", request.path, e)
         return jsonify({"error": BUSY}), 503
 
+    def down(e: ModelsUnavailable):
+        log.warning("%s failed: %s", request.path, e)
+        return jsonify({"error": DOWN}), 503
+
     @app.post("/analyze")
     def analyze_route():
         text, error = text_or_error()
         if error:
             return error
         try:
-            results, ms = models.run(analyze, text)
+            results, ms = queue.run(models.analyze, text)
         except Busy as e:
             return busy(e)
+        except ModelsUnavailable as e:
+            return down(e)
         return jsonify({
             "version": info["version"],
             "ms": ms,
@@ -106,27 +116,35 @@ def create_app(info: dict, analyze, injection, models: ModelQueue, max_chars: in
                          "score": round(r.score, 4)} for r in results],
         })
 
+    def no_classifier():
+        return jsonify({"error": "no injection classifier"}), 503
+
     @app.post("/injection")
     def injection_route():
-        if injection is None:
-            return jsonify({"error": "no injection classifier"}), 503
+        classifier = info["injection"]
+        if "version" not in classifier:
+            return no_classifier()
         text, error = text_or_error()
         if error:
             return error
         try:
-            score, ms = models.run(injection.score, text)
+            score, ms = queue.run(models.injection_score, text)
         except Busy as e:
             return busy(e)
+        except ModelsUnavailable as e:
+            return down(e)
+        except NoClassifier:
+            return no_classifier()
         return jsonify({
-            "version": injection.version,
+            "version": classifier["version"],
             "ms": ms,
             "score": round(score, 4),
-            "attack": score >= injection.threshold,
+            "attack": score >= classifier["threshold"],
         })
 
     @app.get("/health")
     def health():
-        return jsonify({**info, "queued": models.queued})
+        return jsonify({**info, "loaded": models.loaded, "queued": queue.queued})
 
     return app
 

@@ -2,15 +2,11 @@
 every text a client can read, beside the patterns in chiro (InjectionScanner). The text is cut
 into overlapping chunks; the answer is the highest attack score of any chunk."""
 
-import hashlib
-import os
-from pathlib import Path
-
 import torch
 import yaml
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
-CONF = Path(os.environ.get("PII_CONF_DIR", "/conf"))
+from versions import CONF
 
 
 def tokenizer(name: str):
@@ -33,7 +29,6 @@ class InjectionClassifier:
     def __init__(self):
         c = yaml.safe_load((CONF / "injection.yaml").read_text(encoding="utf-8"))
         self.name = c["model"]
-        self.threshold = float(c["threshold"])
         self.chunk = int(c["chunk_tokens"])
         self.stride = int(c["stride"])
         self.tok = tokenizer(self.name)
@@ -42,8 +37,6 @@ class InjectionClassifier:
         self.attack = [i for i, l in self.model.config.id2label.items() if str(l).upper() in wanted]
         if not self.attack:
             raise ValueError(f"{self.name} has none of the labels {sorted(wanted)}")
-        h = hashlib.sha256((CONF / "injection.yaml").read_bytes())
-        self.version = "inj-" + h.hexdigest()[:12]
 
     def score(self, text: str) -> float:
         ids = self.tok(text, add_special_tokens=False, truncation=False)["input_ids"]

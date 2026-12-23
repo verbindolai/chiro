@@ -15,7 +15,8 @@ else is optional and can come later. Every setting chiro reads is listed in
 - **Docker** with Compose 2.24 or newer, on a server that is always on. The images are built for
   amd64 (x86-64) and arm64: a Raspberry Pi 4 or 5 with a 64-bit OS, an Apple Silicon Mac, an ARM
   server or NAS.
-  Memory: 2 GB for chiro. The optional PII service uses about 2 GB more and is capped at 3.5 GB; the
+  Memory: 2 GB for chiro. The optional PII service needs about 1.5 GB more while it works
+  and next to nothing when it is idle; the
   optional Ollama companion is capped at 2 GB. Two CPU cores are enough.
 - **Two empty folders**: the vault, where your documents will live as plain files, and chiro's data
   folder outside it, for what belongs to this server: your passkeys, the backup settings, the
@@ -284,7 +285,7 @@ elsewhere, or one several instances share), set its address instead.
 | Service | What it adds | With Compose | Otherwise |
 |---|---|---|---|
 | Semantic search | search by meaning, not only words | profile `ollama` | `CHIRO_OLLAMA_URL` to an [Ollama](https://ollama.com); chiro gets its model (`embeddinggemma`, 0.6 GB, under the Gemma Terms of Use) into it by itself |
-| PII detection | redacted text for cloud AI clients beyond Open documents | profile `pii` (3.5 GB of memory; its models download at the first start) | `CHIRO_PII_URL` to a container of `ghcr.io/verbindolai/chiro-pii`, such as `http://chiro-pii:3000` |
+| PII detection | redacted text for cloud AI clients beyond Open documents | profile `pii` (1.5 GB of memory while it works; its models download at the first start) | `CHIRO_PII_URL` to a container of `ghcr.io/verbindolai/chiro-pii`, such as `http://chiro-pii:3000` |
 | Pushes | approvals, failed backups and paused mirrors reach your phone | profile `ntfy`, with `NTFY_BASE_URL`, `CHIRO_NTFY_TOKEN` and `NTFY_PHONE_HASH` in `.env` (`.env.example` says how; this token stays there, as the ntfy container reads it too) | `CHIRO_NTFY_URL` ([ntfy](https://ntfy.sh), your own or the public one); a server with accounts needs a token, set under Pushes on the Server page |
 | Known secrets | your names, IBANs, addresses are replaced before anything leaves | the master key (step 2), then entries in the web app | the same |
 | Cloud classifier | a model reviews where new inbox files belong | a key for Claude, or another provider, on **AI providers**; then turn it on in **Clients** | the same |
