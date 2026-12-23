@@ -45,10 +45,13 @@ import type {
   Done,
   PlanView,
 } from '../types.ts'
-import { ActionBar, ConfirmButton, ConfirmDialog, Empty, ErrorBox, FolderName, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
+import { ActionBar, ConfirmButton, ConfirmDialog, Empty, ErrorBox, FolderName, Link, Loading, Menu, Notice, PageHeader, TierBadge } from '../ui.tsx'
 import { estimate } from '../usage.ts'
 import { vaultUrl } from '../vault.ts'
 import { Payload } from './Requests.tsx'
+
+/** How many conversations a new chat lists under its field. */
+const RECENT = 4
 
 /** Sends a change; null when it went through, after telling [done] what the server said, else what went wrong. */
 async function change(path: string, body: unknown, done: (message: string) => void): Promise<string | null> {
@@ -282,6 +285,7 @@ export function ChatThread({ id, panel = false }: { id: string | null; panel?: b
   const overview = useLoad(() => api.get<ChatView>('/api/chat'), [])
   const chats = overview.data?.chats
   const [picked, setPicked] = useState<string | null>(null)
+  const [removing, setRemoving] = useState(false)
   // What comes with the page, for a new conversation only: a question from the search palette, or
   // a document or a folder from its own page.
   const handedOver = useSyncExternalStore(watch, handed)
@@ -471,76 +475,65 @@ export function ChatThread({ id, panel = false }: { id: string | null; panel?: b
 
   const busy = state.live !== null
   const closed = conversation ? (conversation.closed ?? null) : (fresh?.problem ?? null)
-  const pick = !conversation && offered.length > 1 && fresh && (
-    <label className="chat-pick">
-      <span className="visually-hidden">Chat with</span>
-      <select value={fresh.id} onChange={(e) => setPicked(e.target.value)}>
-        {offered.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-    </label>
+  // A new conversation on its own page: the question in the middle, the last conversations under it.
+  const start = !conversation && !panel && items.length === 0 && !busy
+  const recent = start ? (overview.data?.conversations ?? []).slice(0, RECENT) : []
+  const beside = room && (
+    <button
+      type="button"
+      className="ghost icon-only"
+      aria-label="Open beside"
+      title="Keep this chat beside the other pages"
+      onClick={() => {
+        openPanel(shownId)
+        navigate(lastPage())
+      }}
+    >
+      <Icon name="panel" />
+    </button>
   )
-  const who = chat ? <ChatLine chat={chat} /> : conversation ? `${conversation.clientName}, which is not set up any more` : undefined
   return framed(
-    <div className="chat-thread" ref={setBox}>
-      {shownId !== null && !panel && <Crumbs />}
-      {panel && (
-        <div className="chat-panel-who muted">
-          {who}
-          {pick}
-        </div>
-      )}
+    <div className={start ? 'chat-thread start' : 'chat-thread'} ref={setBox}>
       {!panel && (
-        <PageHeader
-          title={title}
-          description={who}
-        >
-          {pick}
-          {!conversation && (
-            <button type="button" onClick={() => navigate('/chat/all')}>
-              Conversations
-            </button>
+        <header className="chat-head">
+          {!start && (
+            <>
+              <Link to="/chat/all" className="chat-head-back" aria-label="All conversations" title="All conversations">
+                <Icon name="chevronLeft" />
+              </Link>
+              <h1 title={title}>{title}</h1>
+              <button type="button" className="ghost icon-only" aria-label="New chat" title="New chat" onClick={() => navigate('/chat')}>
+                <Icon name="plus" />
+              </button>
+            </>
           )}
+          {beside}
           {conversation && (
-            <ConfirmButton
-              label="Remove"
-              className="ghost"
-              title="Remove this conversation?"
-              confirm="Remove"
-              danger
-              onConfirm={() =>
-                change(`/api/chat/conversations/${conversation.id}/remove`, {}, () => {
-                  dropFromPanel(conversation.id)
-                  navigate('/chat/all')
-                })
-              }
-            >
-              <p>It is deleted from this server. This can’t be undone.</p>
-            </ConfirmButton>
+            <Menu title="More for this conversation" className="ghost icon-only" label={<Icon name="more" size={20} />}>
+              <button type="button" className="menu-item" onClick={() => setRemoving(true)}>
+                Remove…
+              </button>
+            </Menu>
           )}
-          {conversation && (
-            <button type="button" onClick={() => navigate('/chat')}>
-              New chat
-            </button>
-          )}
-          {room && (
-            <button
-              type="button"
-              title="Keep this chat beside the other pages"
-              onClick={() => {
-                openPanel(shownId)
-                navigate(lastPage())
-              }}
-            >
-              <Icon name="panel" size={16} />
-              Open beside
-            </button>
-          )}
-        </PageHeader>
+        </header>
       )}
+      {removing && conversation && (
+        <ConfirmDialog
+          title="Remove this conversation?"
+          confirm="Remove"
+          danger
+          onConfirm={() =>
+            change(`/api/chat/conversations/${conversation.id}/remove`, {}, () => {
+              dropFromPanel(conversation.id)
+              navigate('/chat/all')
+            })
+          }
+          onClose={() => setRemoving(false)}
+        >
+          <p>It is deleted from this server. This can’t be undone.</p>
+        </ConfirmDialog>
+      )}
+      {start && <h1 className="chat-start-title">What are you looking for?</h1>}
       {!conversation && closed && (
         <Notice kind="warn">
           <span>
@@ -548,12 +541,7 @@ export function ChatThread({ id, panel = false }: { id: string | null; panel?: b
           </span>
         </Notice>
       )}
-      {items.length === 0 && !busy && !closed && chat && (
-        <p className="chat-hint muted">
-          For example, ask where something is filed, what a letter says or what is due.
-        </p>
-      )}
-      <Items items={items} streamed={text} running={flying} conversation={shownId} />
+      {!start && <Items items={items} streamed={text} running={flying} conversation={shownId} />}
       {state.error && conversation && <ErrorBox error={state.error} onRetry={() => load(conversation.id)} />}
       {conversation && conversation.calls > 0 && !busy && (
         <p className="chat-usage muted">
@@ -592,10 +580,32 @@ export function ChatThread({ id, panel = false }: { id: string | null; panel?: b
           id={shownId}
           panel={panel}
           chat={chat}
+          choices={conversation ? [] : offered}
+          onPick={setPicked}
           asked={asked}
           onSend={send}
           onStop={() => (shownId ? change(`/api/chat/conversations/${shownId}/stop`, {}, () => undefined) : Promise.resolve(null))}
         />
+      )}
+      {recent.length > 0 && (
+        <section className="chat-recent" aria-labelledby="chat-recent-title">
+          <div className="section-head">
+            <h2 id="chat-recent-title">Recent</h2>
+            <Link to="/chat/all" className="small-link">
+              All conversations
+            </Link>
+          </div>
+          <ul>
+            {recent.map((c) => (
+              <li key={c.id}>
+                <Link to={`/chat/${c.id}`}>
+                  <span className="chat-row-title">{c.title || 'New conversation'}</span>
+                  <span className={c.running ? 'chat-answering' : 'muted'}>{c.running ? 'Answering…' : relative(c.updated)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>,
   )
@@ -677,13 +687,24 @@ function Crumbs() {
   )
 }
 
-/** A chat in a line: its name, its model and where that runs, and what it sees. */
-function ChatLine({ chat }: { chat: ChatClientView }) {
+/** Who answers, at the foot of the field: its name and what it sees; the model and where it runs in the title. */
+function Answerer({ chat, choices, onPick }: { chat: ChatClientView; choices: ChatClientView[]; onPick: (id: string) => void }) {
+  const where = `${chat.model}${chat.providerName ? ` at ${chat.providerName}` : ''}, ${chat.trust === 'local' ? 'local' : 'cloud'}. It sees documents up to ${tierName(chat.limit)}; Clients changes that.`
   return (
-    <span className="chat-line">
-      <Icon name={chat.trust === 'local' ? 'computer' : 'cloud'} size={15} /> {chat.name} · {chat.model}
-      {chat.providerName && <> at {chat.providerName}</>} · {chat.trust === 'local' ? 'local' : 'cloud'} · sees up to{' '}
-      <TierBadge tier={chat.limit} title={`It sees documents up to ${tierName(chat.limit)}; Clients changes that.`} />
+    <span className="chat-answerer" title={where}>
+      <Icon name={chat.trust === 'local' ? 'computer' : 'cloud'} size={16} />
+      {choices.length > 1 ? (
+        <select aria-label="Chat with" value={chat.id} onChange={(e) => onPick(e.target.value)}>
+          {choices.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span className="chat-answerer-name">{chat.name}</span>
+      )}
+      <span className="muted">up to {tierName(chat.limit)}</span>
     </span>
   )
 }
@@ -1115,6 +1136,8 @@ function Attached({ one }: { one: AttachedView }) {
  * the chat may have of it: attaching releases nothing, the model reads through the gate.
  */
 function Composer({
+  choices,
+  onPick,
   id,
   panel,
   running,
@@ -1138,6 +1161,9 @@ function Composer({
   asked?: Asked | null
   onSend: (text: string, attached: AttachedView[]) => Promise<string | null>
   onStop: () => Promise<string | null>
+  /** The chats a new conversation can be with; none once it has one. */
+  choices: ChatClientView[]
+  onPick: (id: string) => void
 }) {
   // A question handed over whole is sent alone, without what an earlier visit left in the field.
   const [left] = useState(() => (asked?.text ? { text: '', attached: [] } : draftOf(id)))
@@ -1156,7 +1182,7 @@ function Composer({
     const el = field.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+    el.style.height = `${Math.min(el.scrollHeight, 320)}px`
   }, [text])
 
   function submit(written = text, pointing = attached) {
@@ -1266,24 +1292,13 @@ function Composer({
             {chat.name} can’t see {unseen === chips.length ? (unseen === 1 ? 'this' : 'these') : `${unseen} of these`}.
           </p>
         )}
-        <div className="chat-composer-row">
-          <button
-            type="button"
-            className="icon-button chat-attach"
-            aria-label="Attach a document or a folder"
-            title={attached.length >= MOST_ATTACHED ? `A question carries at most ${MOST_ATTACHED}.` : 'Attach a document or a folder'}
-            aria-haspopup="dialog"
-            disabled={attached.length >= MOST_ATTACHED}
-            onClick={() => setPicking(true)}
-          >
-            <Icon name="plus" size={18} />
-          </button>
+        <div className="chat-field">
           <textarea
             ref={field}
             value={text}
             rows={1}
             maxLength={20000}
-            placeholder="Ask about your archive"
+            placeholder={id === null ? 'Ask about your archive' : 'Ask a follow-up'}
             aria-label="Your question"
             autoFocus={!touch && !panel}
             onChange={(e) => setText(e.target.value)}
@@ -1294,23 +1309,40 @@ function Composer({
               }
             }}
           />
-          {running ? (
+          <div className="chat-field-foot">
             <button
               type="button"
-              onClick={() =>
-                void run(async () => {
-                  setError(await onStop())
-                })
-              }
-              disabled={sending}
+              className="ghost icon-only"
+              aria-label="Attach a document or a folder"
+              title={attached.length >= MOST_ATTACHED ? `A question carries at most ${MOST_ATTACHED}.` : 'Attach a document or a folder'}
+              aria-haspopup="dialog"
+              disabled={attached.length >= MOST_ATTACHED}
+              onClick={() => setPicking(true)}
             >
-              Stop
+              <Icon name="plus" size={20} />
             </button>
-          ) : (
-            <button type="submit" className="primary" disabled={busy || sending || !text.trim()}>
-              Send
-            </button>
-          )}
+            {chat && <Answerer chat={chat} choices={choices} onPick={onPick} />}
+            {running ? (
+              <button
+                type="button"
+                className="chat-send"
+                aria-label="Stop"
+                title="Stop"
+                onClick={() =>
+                  void run(async () => {
+                    setError(await onStop())
+                  })
+                }
+                disabled={sending}
+              >
+                <Icon name="stop" size={18} />
+              </button>
+            ) : (
+              <button type="submit" className="primary chat-send" aria-label="Send" title="Send" disabled={busy || sending || !text.trim()}>
+                <Icon name="send" size={18} />
+              </button>
+            )}
+          </div>
         </div>
       </form>
       {picking && (

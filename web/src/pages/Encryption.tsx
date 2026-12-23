@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { api } from '../api.ts'
 import { GUIDE } from '../docs.ts'
 import { cannotTurnOn, failure, tierWords } from '../encryption.ts'
@@ -7,7 +7,8 @@ import { count, formatDate } from '../format.ts'
 import { useLoad } from '../hooks.ts'
 import { PlanCard } from '../planview.tsx'
 import type { EncryptionView, PlanView, UnlockPasskey, WrapView } from '../types.ts'
-import { ActionBar, ConfirmButton, Copy, DocsLink, ErrorBox, FormPage, Link, Loading, Notice, PageHeader } from '../ui.tsx'
+import { Icon } from '../icons.tsx'
+import { ConfirmButton, ConfirmDialog, DocsLink, ErrorBox, FoldRow, FormPage, Link, Loading, Menu, Notice, PageHeader, StateHead } from '../ui.tsx'
 import { lock } from '../unlock.ts'
 import { TestRecoveryKey, UnlockDialog } from '../unlockview.tsx'
 import { fromB64url, wrap } from '../vaultkey.ts'
@@ -37,16 +38,8 @@ export default function Encryption() {
     )
   }
 
-  return (
-    <FormPage
-      header={
-        <PageHeader
-          title="Encryption"
-          description="Only you can open encrypted documents, not the server."
-          docs={GUIDE.encryption}
-        />
-      }
-    >
+  const notices = (
+    <>
       {notice && <Notice kind="ok">{notice}</Notice>}
       {v.problem && (
         <Notice kind="error">
@@ -54,7 +47,18 @@ export default function Encryption() {
           do.
         </Notice>
       )}
-      {v.enabled ? <On view={v} reload={view.reload} /> : <Off view={v} onTurnOn={() => setTurningOn(true)} />}
+    </>
+  )
+  // What the setup said holds until the next change.
+  const changed = () => {
+    setNotice(null)
+    view.reload()
+  }
+  if (v.enabled) return <On view={v} reload={changed} notices={notices} />
+  return (
+    <FormPage header={<PageHeader title="Encryption" docs={GUIDE.encryption} />}>
+      {notices}
+      <Off view={v} onTurnOn={() => setTurningOn(true)} />
     </FormPage>
   )
 }
@@ -62,36 +66,46 @@ export default function Encryption() {
 function Off({ view, onTurnOn }: { view: EncryptionView; onTurnOn: () => void }) {
   const why = view.problem ? null : cannotTurnOn(view, passkeysAvailable())
   return (
-    <section className="panel">
-      <h2>Off</h2>
-      {view.tiers.length === 0 ? (
-        <p>
-          No tier is set to be encrypted. Choose one under <Link to="/policies">Policies</Link>.
-        </p>
-      ) : (
-        <p>
-          For documents in {tierWords(view.tiers)}. <Link to="/policies">Change tiers</Link>
-        </p>
-      )}
-      {why && view.tiers.length > 0 && <p className="muted">{why}</p>}
-      {!view.problem && (
-        <button type="button" className="primary" disabled={why !== null} onClick={onTurnOn}>
-          Turn on encryption…
-        </button>
-      )}
+    <>
+      <StateHead
+        icon="lock"
+        kind="off"
+        title="Encryption is off"
+        line={
+          view.tiers.length === 0 ? (
+            <>
+              No tier is set to be encrypted. Choose one under <Link to="/policies">Policies</Link>.
+            </>
+          ) : (
+            <>
+              For documents in {tierWords(view.tiers)}. <Link to="/policies">Change tiers</Link>
+              {why && <div>{why}</div>}
+            </>
+          )
+        }
+      >
+        {!view.problem && (
+          <button type="button" className="primary" disabled={why !== null} onClick={onTurnOn}>
+            Turn on…
+          </button>
+        )}
+      </StateHead>
       {view.encrypted > 0 && (
         <Notice kind="warn">
           {count(view.encrypted, 'document')} {view.encrypted === 1 ? 'is' : 'are'} encrypted, but the encryption settings are missing.
           Restore encryption.yaml from a backup before you turn encryption on again, because a new key can’t open them.
         </Notice>
       )}
-    </section>
+    </>
   )
 }
 
-function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
+function On({ view, reload, notices }: { view: EncryptionView; reload: () => void; notices: ReactNode }) {
   const [adding, setAdding] = useState<UnlockPasskey | null>(null)
-  const [plan, setPlan] = useState<PlanView | null>(null)
+  const [plan, setPlan] = useState<{ kind: 'settle' | 'decrypt'; plan: PlanView } | null>(null)
+  const [testing, setTesting] = useState(false)
+  /** The question before everything is decrypted, or before the key goes. */
+  const [asking, setAsking] = useState<'decrypt' | 'off' | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   /** What came of a change to a passkey, said beside the passkeys. */
   const [passkeyNotice, setPasskeyNotice] = useState<string | null>(null)
@@ -117,7 +131,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
 
   const propose = (kind: 'settle' | 'decrypt') =>
     act(async () => {
-      setPlan(await api.post<PlanView>('/api/encryption/plan', { kind }))
+      setPlan({ kind, plan: await api.post<PlanView>('/api/encryption/plan', { kind }) })
     })
 
   /** Null when [p] can unlock now, else what went wrong. */
@@ -150,116 +164,219 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
       setPasskeyNotice(`“${w.name}” can no longer unlock.`)
     })
 
+  /** Null when encryption is off now, else what went wrong. */
+  async function turnOff(): Promise<string | null> {
+    try {
+      await api.post('/api/encryption/off')
+      lock()
+      reload()
+      return null
+    } catch (e) {
+      return failure(e)
+    }
+  }
+
   const inTrash = view.plainInTrash ?? 0
   const filedPlain = view.plain - inTrash
+  const settled = view.plain === 0 && view.outside === 0
+  const where = view.inTiers === 0
+    ? `No document is in ${tiers} yet`
+    : filedPlain === 0
+      ? `All ${count(view.inTiers, 'document')} in ${tiers} ${view.inTiers === 1 ? 'is' : 'are'} encrypted`
+      : `${filedPlain} of ${count(view.inTiers, 'document')} in ${tiers} ${filedPlain === 1 ? 'is' : 'are'} not encrypted yet`
 
   return (
-    <>
+    <FormPage
+      header={
+        <PageHeader title="Encryption" docs={GUIDE.encryption}>
+          <Menu title="More for encryption" className="ghost icon-only" label={<Icon name="more" size={20} />}>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() =>
+                void act(async () => {
+                  await navigator.clipboard.writeText(view.recipient ?? '')
+                  return 'The public key is copied.'
+                })
+              }
+            >
+              Copy the public key
+            </button>
+            <button
+              type="button"
+              className="menu-item danger"
+              disabled={busy || plan !== null}
+              onClick={() => setAsking(view.encrypted > 0 ? 'decrypt' : 'off')}
+            >
+              {view.encrypted > 0 ? 'Decrypt all and turn off…' : 'Turn encryption off…'}
+            </button>
+          </Menu>
+        </PageHeader>
+      }
+    >
+      {notices}
       {notice && <Notice kind="ok">{notice}</Notice>}
       {error && <ErrorBox error={error} />}
-      <section className="panel">
-        <h2>On</h2>
-        <p>
-          Since {formatDate(view.created)}.{' '}
-          {view.tiers.length === 0 ? (
+      {asking === 'decrypt' && (
+        <ConfirmDialog
+          title={`Decrypt ${count(view.encrypted, 'document')}?`}
+          confirm="Make the plan"
+          danger
+          onConfirm={async () => {
+            await propose('decrypt')
+            return null
+          }}
+          onClose={() => setAsking(null)}
+        >
+          <p>
+            These are all encrypted documents, those in the trash too. You review the plan first. When it is applied, chiro asks whether to
+            turn encryption off.
+          </p>
+        </ConfirmDialog>
+      )}
+      {asking === 'off' && (
+        <ConfirmDialog title="Turn encryption off?" confirm="Turn it off" danger onConfirm={turnOff} onClose={() => setAsking(null)}>
+          <p>Keep your recovery key if you have backups with encrypted documents. If you turn encryption on again, you get a new one.</p>
+        </ConfirmDialog>
+      )}
+      <StateHead
+        icon="lock"
+        kind={settled ? 'ok' : 'warn'}
+        title="Encryption is on"
+        line={
+          view.tiers.length === 0 ? (
             <>
               No tier is set to be encrypted. Choose one under <Link to="/policies">Policies</Link>.
             </>
-          ) : view.inTiers === 0
-            ? `No document is in ${tiers} yet.`
-            : filedPlain === 0
-              ? `All ${count(view.inTiers, 'document')} in ${tiers} ${view.inTiers === 1 ? 'is' : 'are'} encrypted.`
-              : `${filedPlain} of ${count(view.inTiers, 'document')} in ${tiers} ${filedPlain === 1 ? 'is' : 'are'} not encrypted yet.`}
-          {inTrash > 0 &&
-            ` ${count(inTrash, 'document')} of ${tiers} in the trash ${inTrash === 1 ? 'is' : 'are'} not encrypted.`}
-          {view.outside > 0 &&
-            ` ${count(view.outside, 'encrypted document')} ${view.outside === 1 ? 'is' : 'are'} in a tier that is not encrypted.`}
-        </p>
-        {(view.plain > 0 || view.outside > 0) && !plan && (
-          <ActionBar>
-            <button type="button" className="primary" disabled={busy} onClick={() => void propose('settle')}>
-              {view.outside === 0 ? 'Encrypt them…' : 'Fix this…'}
-            </button>
-          </ActionBar>
+          ) : (
+            <>
+              {where}
+              {inTrash > 0 && (
+                <div>
+                  {count(inTrash, 'document')} of {tiers} in the trash {inTrash === 1 ? 'is' : 'are'} not encrypted
+                </div>
+              )}
+              {view.outside > 0 && (
+                <div>
+                  {count(view.outside, 'encrypted document')} {view.outside === 1 ? 'is' : 'are'} in a tier that is not encrypted
+                </div>
+              )}
+            </>
+          )
+        }
+      >
+        {!settled && !plan && (
+          <button type="button" className="primary" disabled={busy} onClick={() => void propose('settle')}>
+            {view.outside === 0 ? 'Encrypt them…' : 'Fix this…'}
+          </button>
         )}
-        {plan && (
-          <PlanCard
-            plan={plan}
-            onDone={(outcome, said) => {
-              setPlan(null)
-              setNotice(outcome === 'applied' ? (said ?? 'Applied.') : 'Plan rejected; nothing changed.')
-              reload()
-            }}
-          />
-        )}
-        <p className="muted">
-          Public key <code>{view.recipient}</code> <Copy text={view.recipient ?? ''} />
-        </p>
-      </section>
+      </StateHead>
+      {plan && (
+        <PlanCard
+          plan={plan.plan}
+          onDone={(outcome, said) => {
+            if (plan.kind === 'decrypt' && outcome === 'applied') setAsking('off')
+            setPlan(null)
+            setNotice(outcome === 'applied' ? (said ?? 'Applied.') : 'Plan rejected; nothing changed.')
+            reload()
+          }}
+        />
+      )}
 
       <section className="panel">
-        <h2>Passkeys that unlock</h2>
+        <h2>What opens them</h2>
         {none && (
           <Notice kind="warn">
-            No passkey can unlock at the moment. Choose “Let this passkey unlock…” and enter the recovery key.
+            No passkey can open them at the moment. Choose “Allow…” and enter the recovery key.
           </Notice>
         )}
         {passkeyNotice && <Notice kind="ok">{passkeyNotice}</Notice>}
-        <table className="list compact phone-cards">
-          <tbody>
-            {view.passkeys.map((p) => (
-              <tr key={p.credential}>
-                <td>
-                  {p.name} {p.current && <span className="flag">signed in with this</span>}
-                </td>
-                <td>{p.unlocks ? 'can unlock' : 'can’t unlock yet'}</td>
-                <td className="actions">
-                  {p.unlocks ? (
-                    <ConfirmButton
-                      label="Stop unlocking"
-                      title={`Stop ${p.name} from unlocking?`}
-                      confirm="Stop it"
-                      className="ghost"
-                      onConfirm={() => stop(p)}
-                    >
-                      <p>You can still sign in with it.</p>
-                      <p>
-                        <DocsLink to={GUIDE.lostDevice}>If it was lost or stolen</DocsLink>
-                      </p>
-                    </ConfirmButton>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={busy || !view.rpId}
-                      title={view.rpId ? undefined : 'Passkeys need an https address'}
-                      onClick={() => setAdding(p)}
-                    >
-                      Let this passkey unlock…
-                    </button>
-                  )}
-                </td>
-              </tr>
+        <ul className="fold-list">
+          {view.passkeys.map((p) => (
+            <FoldRow
+              key={p.credential}
+              icon="passkeys"
+              name={p.name}
+              main={
+                <>
+                  <strong>{p.name}</strong>
+                  <div className="muted">
+                    {p.current ? 'Passkey of this browser' : 'Passkey'}
+                    {!p.unlocks && ', can’t open them yet'}
+                  </div>
+                </>
+              }
+              action={
+                p.unlocks ? (
+                  <ConfirmButton
+                    label="Stop"
+                    title={`Stop ${p.name} from opening them?`}
+                    confirm="Stop it"
+                    className="ghost"
+                    onConfirm={() => stop(p)}
+                  >
+                    <p>You can still sign in with it.</p>
+                    <p>
+                      <DocsLink to={GUIDE.lostDevice}>If it was lost or stolen</DocsLink>
+                    </p>
+                  </ConfirmButton>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy || !view.rpId}
+                    title={view.rpId ? undefined : 'Passkeys need an https address'}
+                    onClick={() => setAdding(p)}
+                  >
+                    Allow…
+                  </button>
+                )
+              }
+            />
+          ))}
+          {view.wraps
+            .filter((w) => !w.here)
+            .map((w) => (
+              <FoldRow
+                key={`${w.rp}:${w.credential}`}
+                icon="passkeys"
+                name={w.name}
+                main={
+                  <>
+                    <strong>{w.name}</strong>
+                    <div className="muted">
+                      Passkey for {w.rp}, added {formatDate(w.added)}, doesn’t work at this address
+                    </div>
+                  </>
+                }
+                action={
+                  <ConfirmButton label="Remove" title={`Remove ${w.name}?`} confirm="Remove it" className="ghost" onConfirm={() => stop(w)}>
+                    <p>This passkey can no longer open them at {w.rp}.</p>
+                  </ConfirmButton>
+                }
+              />
             ))}
-            {view.wraps
-              .filter((w) => !w.here)
-              .map((w) => (
-                <tr key={`${w.rp}:${w.credential}`}>
-                  <td>{w.name}</td>
-                  <td>
-                    added {formatDate(w.added)} for {w.rp}, doesn’t work at this address
-                  </td>
-                  <td className="actions">
-                    <ConfirmButton label="Remove" title={`Remove ${w.name}?`} confirm="Remove it" className="ghost" onConfirm={() => stop(w)}>
-                      <p>This passkey can no longer unlock at {w.rp}.</p>
-                    </ConfirmButton>
-                  </td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
+          <FoldRow
+            icon="note"
+            name="the recovery key"
+            main={
+              <>
+                <strong>Recovery key</strong>
+                <div className="muted">Only you have it, chiro keeps no copy</div>
+              </>
+            }
+            action={
+              !testing && (
+                <button type="button" className="ghost" onClick={() => setTesting(true)}>
+                  Test…
+                </button>
+              )
+            }
+            notice={testing && <TestRecoveryKey view={view} onClose={() => setTesting(false)} />}
+          />
+        </ul>
         {adding && (
           <UnlockDialog
-            title={`Let ${adding.name} unlock?`}
+            title={`Let ${adding.name} open them?`}
             confirm={`Continue with ${adding.name}`}
             view={view}
             onKey={(identity) => letUnlock(adding, identity)}
@@ -269,50 +386,7 @@ function On({ view, reload }: { view: EncryptionView; reload: () => void }) {
             <p>First unlock with {none ? 'the recovery key' : 'a passkey that already can, or with the recovery key'}. Then confirm with “{adding.name}”.</p>
           </UnlockDialog>
         )}
-        <p className="muted">
-          Lost a device? Remove its passkey under <Link to="/passkeys">Passkeys</Link>. <DocsLink to={GUIDE.lostDevice} />
-        </p>
       </section>
-
-      <section className="panel">
-        <h2>Recovery key</h2>
-        <p>
-          chiro has no copy and can’t show it again. <DocsLink to={GUIDE.withoutChiro}>Open documents without chiro</DocsLink>
-        </p>
-        <TestRecoveryKey view={view} />
-      </section>
-
-      <section className="panel">
-        <h2>Turn off</h2>
-        {view.encrypted > 0 ? (
-          <>
-            <p>
-              Decrypt all documents first, including the trash.
-            </p>
-            {!plan && (
-              <button type="button" disabled={busy} onClick={() => void propose('decrypt')}>
-                Decrypt all {view.encrypted}…
-              </button>
-            )}
-          </>
-        ) : (
-          <>
-            <ConfirmButton
-              label="Turn encryption off"
-              title="Turn encryption off?"
-              confirm="Turn it off"
-              onConfirm={() =>
-                act(async () => {
-                  await api.post('/api/encryption/off')
-                  lock()
-                })
-              }
-            >
-              <p>Keep your recovery key if you have backups with encrypted documents. If you turn encryption on again, you get a new one.</p>
-            </ConfirmButton>
-          </>
-        )}
-      </section>
-    </>
+    </FormPage>
   )
 }

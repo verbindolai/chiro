@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { api, CHANGED, message } from '../api.ts'
-import { COMMANDS, GUIDE } from '../docs.ts'
+import { GUIDE } from '../docs.ts'
 import { byWhom, bytes, count, relative } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { JobView } from './Ocr.tsx'
 import { hashFile, hashText } from '../sha256.ts'
 import type { CliKey, ImportPreview, ImportStatus, PendingConnect } from '../types.ts'
-import { ActionBar, ConfirmButton, DocsLink, ErrorBox, FormPage, Link, Notice, PageHeader } from '../ui.tsx'
+import { Icon } from '../icons.tsx'
+import { ActionBar, ConfirmButton, ErrorBox, FormPage, Link, Notice, PageHeader } from '../ui.tsx'
 
 export type Picked = { path: string; file: File }
 type Row = { map: string; skip: boolean; tier: string; ocrOff: boolean }
@@ -17,7 +18,7 @@ type Row = { map: string; skip: boolean; tier: string; ocrOff: boolean }
  */
 export type NewVaultOptions = { language: string }
 
-/** Import an existing folder: from this browser, or from a laptop with the client CLI. */
+/** Import an existing folder: from this browser, or from the server's import folder. */
 export default function Import() {
   const [picked, setPicked] = useState<Picked[] | null>(null)
   return (
@@ -36,7 +37,6 @@ export default function Import() {
           <Picker onPicked={setPicked} />
           <ServerFolderSection />
           <Sessions />
-          <CliSection />
         </>
       )}
     </FormPage>
@@ -147,7 +147,6 @@ export function Picker({ onPicked }: { onPicked: (files: Picked[]) => void }) {
 
   return (
     <section className="panel">
-      <h2>From this browser</h2>
       <div
         className={`dropzone ${over ? 'over' : ''}`}
         onDragOver={(e) => {
@@ -157,10 +156,12 @@ export function Picker({ onPicked }: { onPicked: (files: Picked[]) => void }) {
         onDragLeave={() => setOver(false)}
         onDrop={(e) => void drop(e)}
       >
-        <p>Drop a folder here, or</p>
-        <button className="primary" onClick={() => input.current?.click()}>
+        <Icon name="folder" size={32} />
+        <strong>Drop a folder here</strong>
+        <button type="button" className="primary" onClick={() => input.current?.click()}>
           Choose a folder…
         </button>
+        <p className="muted">You see a preview before anything is filed.</p>
         <input
           ref={input}
           type="file"
@@ -685,47 +686,34 @@ function Sessions() {
   )
 }
 
-/** The client CLI: the command, the code it shows, and its keys. */
-export function CliSection() {
-  const keys = useLoad(() => api.get<CliKey[]>('/api/cli/keys'), [])
-  const server = window.location.origin
+/** The keys that imports from another computer have now, each to be taken back. */
+export function CliKeys({ keys, onChanged }: { keys: CliKey[]; onChanged: () => void }) {
   return (
-    <section className="panel">
-      <h2>From a laptop</h2>
-      <p>On the laptop, with the chiro command line installed:</p>
-      <pre>chiro import ~/Documents/Archive --server {server}</pre>
-      <p className="muted">
-        Then enter the code it shows here.{' '}
-        <DocsLink to={COMMANDS}>All options</DocsLink>
-      </p>
-      <ConnectForm onAllowed={keys.reload} />
-      {keys.data && keys.data.length > 0 && (
-        <table className="list compact phone-cards">
-          <tbody>
-            {keys.data.map((k) => (
-              <tr key={k.id}>
-                <td>{k.name}</td>
-                <td className="muted">allowed by {byWhom(k.allowedBy)}</td>
-                <td>expires {relative(k.expires)}</td>
-                <td className="actions">
-                  <ConfirmButton
-                    label="Revoke"
-                    title={`Revoke the key of ${k.name}?`}
-                    confirm="Revoke now"
-                    className="ghost"
-                    onConfirm={() => api.del(`/api/cli/keys/${k.id}`).then(keys.reload, keys.reload)}
-                  >
-                  </ConfirmButton>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
+    <table className="list compact phone-cards">
+      <tbody>
+        {keys.map((k) => (
+          <tr key={k.id}>
+            <td>{k.name}</td>
+            <td className="muted">allowed by {byWhom(k.allowedBy)}</td>
+            <td>expires {relative(k.expires)}</td>
+            <td className="actions">
+              <ConfirmButton
+                label="Revoke"
+                title={`Revoke the key of ${k.name}?`}
+                confirm="Revoke now"
+                className="ghost"
+                onConfirm={() => api.del(`/api/cli/keys/${k.id}`).then(onChanged, onChanged)}
+              >
+              </ConfirmButton>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 
+/** The code `chiro import --server` shows on another computer, which lets that run import here. */
 export function ConnectForm({ onAllowed }: { onAllowed?: () => void }) {
   const pending = useLoad(() => api.get<PendingConnect[]>('/api/cli/pending'), [])
   const [code, setCode] = useState('')
@@ -756,7 +744,7 @@ export function ConnectForm({ onAllowed }: { onAllowed?: () => void }) {
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
           placeholder="KQ7M-3XHD"
-          aria-label="Code from the laptop"
+          aria-label="Code from the other computer"
           autoComplete="off"
           spellCheck={false}
           required

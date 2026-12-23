@@ -12,8 +12,8 @@ export const HTTPS_GUIDE = `${DOCS}/install.md#4-an-https-address`
 /** The reference of every variable chiro reads. */
 export const CONFIGURATION = `${DOCS}/configuration.md`
 
-/** The reference of the command line. */
-export const COMMANDS = `${DOCS}/cli.md`
+/** `chiro import` from another computer, in the server guide. */
+export const OTHER_COMPUTER = `${DOCS}/operations.md#importing-from-another-computer`
 
 /** Sections of the docs site, by what they explain. */
 export const GUIDE = {
@@ -33,7 +33,7 @@ export const GUIDE = {
   lostDevice: `${SITE}/security/encryption#if-you-lose-a-device`,
   deviceMirrors: `${SITE}/backups#device-mirrors`,
   masterKey: `${SITE}/install#create-the-master-key`,
-  mirrors: `${SITE}/backups#folder-mirrors`,
+  mirrors: `${SITE}/backups#mirrors`,
   passkeys: `${SITE}/setup#passkeys`,
   policySettings: `${SITE}/security/tiers#other-settings`,
   plans: `${SITE}/filing#plans`,

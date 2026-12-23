@@ -149,8 +149,8 @@ one, so take the newest. Whoever opens it first becomes the owner, so do it righ
 
 The page then makes the vault: a starter structure in German or English, only the System area, or
 an import of a folder you already have, from the browser or from a folder on the server mounted
-read-only at `/import` (in `compose.override.yaml`: `- /path/to/old:/import:ro` under `volumes`). A laptop can send a folder with chiro's CLI too
-([operations.md](operations.md#importing-a-folder-from-a-laptop); the CLI is built from this
+read-only at `/import` (in `compose.override.yaml`: `- /path/to/old:/import:ro` under `volumes`). Another computer can send a folder with chiro's CLI too
+([operations.md](operations.md#importing-from-another-computer); the CLI is built from this
 repository and needs Java 25). After that, its **Setup** page goes through the rest, each step
 skippable: the tiers, the services, your phone, an AI client and backups. The Overview keeps a
 checklist until they are done or you hide it.

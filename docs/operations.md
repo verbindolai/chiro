@@ -97,19 +97,19 @@ Safari on iPhone and iPad has no share target for web apps, and chiro does not a
 menu. There, use **Add files** or **Photo** on the Inbox page: the picker offers the photo library,
 the camera and the Files app, where scanner apps can save their PDFs.
 
-### Importing a folder from a laptop
+### Importing from another computer
 
-The web app's Import page takes a folder dragged into the browser. From a laptop's command line,
-with the chiro CLI built from this
-repository (`./gradlew :cli:installDist`, then `cli/build/install/chiro/bin/chiro`):
+The web app's Import page takes a folder dragged into the browser. The chiro CLI does the same from
+the command line of any computer that reaches chiro. It is built from this repository, with a JDK 25
+(`./gradlew :cli:installDist`, then `cli/build/install/chiro/bin/chiro`):
 
 ```bash
 chiro import ~/Documents/Archive --server https://<server>:8443 --dry-run
 chiro import ~/Documents/Archive --server https://<server>:8443 --map mapping.yaml
 ```
 
-It prints a code; type it into the web app (Import, or `/connect`) to give that one run an import
-key for 12 hours, which opens imports and nothing else. The folder is only read: its files are
+It prints a code and the address of the page to type it into (`/connect` in the web app), to give that one run an import
+key for 12 hours, which opens imports and nothing else. That page also lists the keys and revokes them. The folder is only read: its files are
 hashed, uploaded in pieces (a run that broke off resumes where it stopped) and wait in chiro's data
 folder until the plans the import proposes are applied, rejected or expired. Review and apply them
 in the web app's Plans. The mapping file is described in [cli.md](cli.md#moving-an-existing-johnnydecimal-folder-in).

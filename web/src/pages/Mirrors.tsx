@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { DeviceMirrors } from './OfflineAccess.tsx'
 import { api, message } from '../api.ts'
 import { GUIDE } from '../docs.ts'
-import { bytes, count, formatDate, relative } from '../format.ts'
+import { bytes, count, formatDate, relative, tierName } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import type { Done, MirrorInfo, MirrorsView, WaitingChange } from '../types.ts'
 import { Icon } from '../icons.tsx'
-import { ActionBar, ConfirmButton, DocsLink, Empty, ErrorBox, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
+import { MirrorLine, RetiredToggle } from '../mirrorline.tsx'
+import { ActionBar, ConfirmButton, DocsLink, Empty, ErrorBox, FoldRow, Link, Loading, Notice, PageHeader } from '../ui.tsx'
 
-/** Mirrors: folders a sync tool carries away, one way, up to each one's tier. */
+/** Mirrors: the devices that keep a copy to read offline, and the folders a sync tool carries away. */
 export default function Mirrors() {
   const mirrors = useLoad(() => api.get<MirrorsView>('/api/mirrors'), [])
   const [note, setNote] = useState<string | null>(null)
@@ -16,7 +17,9 @@ export default function Mirrors() {
   const [adding, setAdding] = useState(false)
   // The mirror chiro works on after your answer: its buttons stay off until the page has loaded again.
   const [answered, setAnswered] = useState<{ name: string; seen?: MirrorsView } | null>(null)
+  const [showRetired, setShowRetired] = useState(false)
   const data = mirrors.data
+  const retired = data?.mirrors.filter((m) => m.revoked) ?? []
   const working = answered && answered.seen === data ? answered.name : null
 
   /** Sends your answer for mirror [name]; chiro acts on it in the background, so the page looks again a little later. */
@@ -42,7 +45,7 @@ export default function Mirrors() {
         {data && !adding && (
           <button type="button" className="primary" onClick={() => setAdding(true)}>
             <Icon name="plus" size={16} />
-            Add a folder mirror
+            Add a folder
           </button>
         )}
       </PageHeader>
@@ -70,11 +73,14 @@ export default function Mirrors() {
       )}
       {data && (
         <section className="panel" aria-labelledby="folder-mirrors">
-          <h2 id="folder-mirrors">Folder mirrors</h2>
-          {data.mirrors.length === 0 && !adding && <Empty icon="mirrors">No folder mirrors yet.</Empty>}
+          <div className="section-head">
+            <h2 id="folder-mirrors">Folders</h2>
+            <RetiredToggle count={retired.length} shown={showRetired} onToggle={() => setShowRetired(!showRetired)} />
+          </div>
+          {data.mirrors.length === 0 && !adding && <Empty icon="folder">No folders yet.</Empty>}
           {adding && (
             <section className="mirror-new" aria-labelledby="mirror-new-title">
-              <h3 id="mirror-new-title">A new mirror</h3>
+              <h3 id="mirror-new-title">A new folder</h3>
               <MirrorEditor
                 view={data}
                 onDone={() => {
@@ -85,20 +91,19 @@ export default function Mirrors() {
               />
             </section>
           )}
-          <div className="mirrors">
-            {data.mirrors.map((m) => (
-              <MirrorSection
+          <ul className="fold-list">
+            {[...data.mirrors.filter((m) => !m.revoked), ...(showRetired ? retired : [])].map((m) => (
+              <FolderRow
                 key={m.name}
                 m={m}
                 view={data}
-                available={data.available}
                 working={working === m.name}
                 onResume={() => send(m.name, 'resume', {})}
                 onAnswer={(plans) => send(m.name, 'device', { plans })}
                 onChanged={mirrors.reload}
               />
             ))}
-          </div>
+          </ul>
         </section>
       )}
       {data && <TextEditor view={data} onSaved={mirrors.reload} />}
@@ -106,19 +111,28 @@ export default function Mirrors() {
   )
 }
 
-function stateOf(m: MirrorInfo, available: boolean): string {
-  if (m.revoked) return `retired ${formatDate(m.revoked)}`
-  if (!m.active) return 'inactive'
-  if (!available) return 'not kept'
-  if (m.pause) return 'paused'
-  if (m.error) return 'failed'
-  return m.lastSync ? `up to date, ${relative(m.lastSync)}` : 'not filled yet'
+/** How a folder stands: the dot's colour, and the words. */
+function stateOf(m: MirrorInfo, available: boolean): { dot: string; words: string } {
+  if (m.revoked) return { dot: '', words: `Retired ${formatDate(m.revoked)}` }
+  if (!m.active) return { dot: '', words: 'Inactive' }
+  if (!available) return { dot: 'dot-bad', words: 'Not kept' }
+  if (m.pause) return { dot: 'dot-warn', words: 'Paused' }
+  if (m.error) return { dot: 'dot-bad', words: 'Failed' }
+  if (!m.lastSync) return { dot: 'dot-busy', words: 'Not filled yet' }
+  return { dot: 'dot-ok', words: relative(m.lastSync) }
 }
 
-function MirrorSection({
+/** What a folder holds, in a few words. */
+function carried(m: MirrorInfo, view: MirrorsView): string {
+  const areas = m.areas ? m.areas.map((a) => view.areas.find((v) => v.number === a)?.folder ?? a).join(', ') : 'All areas'
+  if (!m.tierLimit) return areas
+  const first = view.tiers[0]?.id === m.tierLimit
+  return `${areas}, ${first ? 'only' : 'up to'} ${tierName(m.tierLimit)}`
+}
+
+function FolderRow({
   m,
   view,
-  available,
   working,
   onResume,
   onAnswer,
@@ -126,7 +140,6 @@ function MirrorSection({
 }: {
   m: MirrorInfo
   view: MirrorsView
-  available: boolean
   /** chiro works on your last answer for it. */
   working: boolean
   onResume: () => Promise<void>
@@ -134,18 +147,16 @@ function MirrorSection({
   onChanged: () => void
 }) {
   const [editing, setEditing] = useState(false)
+  const state = stateOf(m, view.available)
+  const asks = m.pause || m.devicePause || working || m.error
   return (
-    <section aria-labelledby={`mirror-${m.name}`}>
-      <div className="section-head mirror-head">
-        <h3 id={`mirror-${m.name}`}>{m.name}</h3>
-        <span className="muted">{stateOf(m, available)}</span>
-        {!m.revoked && !editing && (
-          <button type="button" className="ghost" onClick={() => setEditing(true)}>
-            Change
-          </button>
-        )}
-      </div>
-      {editing && (
+    <FoldRow
+      icon="folder"
+      name={m.name}
+      main={<MirrorLine name={m.name} what={carried(m, view)} holds={count(m.documents, 'document')} dot={state.dot} state={state.words} />}
+      notice={asks ? <FolderAsks m={m} working={working} onResume={onResume} onAnswer={onAnswer} /> : undefined}
+    >
+      {editing ? (
         <MirrorEditor
           view={view}
           initial={m}
@@ -155,7 +166,36 @@ function MirrorSection({
           }}
           onCancel={() => setEditing(false)}
         />
+      ) : (
+        <>
+          <FolderFacts m={m} />
+          {!m.revoked && (
+            <ActionBar>
+              <button type="button" onClick={() => setEditing(true)}>
+                Change…
+              </button>
+            </ActionBar>
+          )}
+        </>
       )}
+    </FoldRow>
+  )
+}
+
+/** What keeps a folder from being up to date, with your answer to it. */
+function FolderAsks({
+  m,
+  working,
+  onResume,
+  onAnswer,
+}: {
+  m: MirrorInfo
+  working: boolean
+  onResume: () => Promise<void>
+  onAnswer: (plans: boolean) => Promise<void>
+}) {
+  return (
+    <>
       {m.pause?.reason === 'deletes' && (
         <>
           <Notice kind="warn">
@@ -239,35 +279,32 @@ function MirrorSection({
       )}
       {working && <p className="muted" role="status">Working on it…</p>}
       {m.error && <Notice kind="error">{m.error}</Notice>}
-      <div className="surface facts-panel">
-        <dl className="facts">
-          <dt>Tiers</dt>
-          <dd>
-            up to <TierBadge tier={m.tierLimit} />
-          </dd>
-          <dt>Protection</dt>
-          <dd>None. Anyone who can open the folder can read the files, and so can an AI agent.</dd>
-          <dt>Areas</dt>
-          <dd>{m.areas ? m.areas.join(', ') : 'all'}</dd>
-          <dt>Holds</dt>
-          <dd>
-            {count(m.documents, 'document')}, {bytes(m.bytes)}
-            {m.files !== m.documents && m.active && !m.revoked && <span className="muted"> · {m.files} in the folder now</span>}
-          </dd>
+    </>
+  )
+}
+
+function FolderFacts({ m }: { m: MirrorInfo }) {
+  return (
+    <dl className="facts">
           <dt>Folder</dt>
           <dd>
             <code>{m.folder}</code>
             {m.syncTool && <span className="muted"> · carried by {m.syncTool}</span>}
           </dd>
-          {m.active && !m.revoked && (
+          <dt>Holds</dt>
+          <dd>
+            {count(m.documents, 'document')}, {bytes(m.bytes)}
+            {m.files !== m.documents && m.active && !m.revoked && <span className="muted"> · {m.files} in the folder now</span>}
+          </dd>
+          <dt>Protection</dt>
+          <dd>None: whoever opens the folder can read the files.</dd>
+          {m.active && !m.revoked && (m.inboxTaken > 0 || m.inboxKnown > 0 || m.inboxWaiting > 0 || m.inboxLeft.length > 0) && (
             <>
               <dt>Inbox</dt>
               <dd>
-                Files in <code>Inbox/</code> are added to chiro’s inbox.
                 {m.inboxTaken > 0 && (
-                  <span className="muted">
-                    {' '}
-                    {count(m.inboxTaken, 'file')} since chiro started
+                  <span>
+                    {count(m.inboxTaken, 'file')} added to chiro’s inbox since chiro started
                     {m.inboxLast && (
                       <>
                         , the last <span title={formatDate(m.inboxLast)}>{relative(m.inboxLast)}</span>
@@ -329,9 +366,7 @@ function MirrorSection({
               </dd>
             </>
           )}
-        </dl>
-      </div>
-    </section>
+    </dl>
   )
 }
 
@@ -340,9 +375,9 @@ function WriteBack({ m }: { m: MirrorInfo }) {
   const planned = m.waiting.filter((w) => w.plan)
   return (
     <>
-      <dt>Write-back</dt>
+      <dt>Changes from there</dt>
       <dd>
-        On. {planned.length > 0 ? (
+        Become plans.{planned.length > 0 ? (
           <>
             {' '}
             <Link to="/plans">

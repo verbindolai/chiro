@@ -45,12 +45,29 @@ So there is no line:
 | Facts, `dl.facts` | properties of one thing | label muted at the left, value at the right, no lines |
 | Surface, `.surface` | what is set apart: an open form, details beside a document, a card with a state and actions of its own | a tinted plane without border or shadow, never inside another surface |
 | Notice, `Notice` | a state the owner should know about | a tinted plane; `warn` and `error` only when something is wrong or missing |
+| State, `StateHead` | how the thing a page is about stands, first on the page (encryption is on, nothing is damaged) | a surface with a shape in the state's colour, the state, one muted line, and the one action that fixes it |
+| Row that opens, `FoldRow` in `ul.fold-list` | things with more facts than a row shows (mirrors, devices) | a row with an icon, what matters, and an arrow for the details; what needs an answer stands under the row, open or not |
 | Fold, `details` | what few need: technical details, a file as text | a triangle and a muted label |
 | Empty state, `Empty` | a list without entries | an icon, one sentence, and the action that fills it |
 
 A section's own action ("Change", "Check again") is a ghost button at the right of its heading
 (`.section-head`). A row's actions are ghost buttons at the row's right end. More than two go into a
 "⋯" menu.
+
+A list of things whose properties are compared (AI providers) is a table with column heads, not a
+sentence per row. What is retired or done is not in the list: a muted count at the right of the
+section's heading shows it.
+
+A list beside a form (the inbox) has one line above it: its views as tabs with their counts, and the
+other filters behind a filter icon. A filter that is on is named under that line. An entry has two
+lines: what it is, and the one thing to know next. An action for a view stands in that view only.
+
+## Chat
+
+- The conversation is a centred column of 760 px. A new one starts in the middle of the page: a
+  question, the field, and the last conversations.
+- The field is one box: the text, and under it attaching, who answers, and Send as a round icon button.
+- Its head is one line: back, the title, and icon buttons. It has no `PageHeader`.
 
 ## Type
 

@@ -14,7 +14,8 @@ import { prepareSample, type Sample } from '../offlineTest.ts'
 import { CopyStatus, LockedSync, Removed, RemoveDevice, StorageNote, SyncProblem } from '../offlineview.tsx'
 import { hasPendingShares, testRecord } from '../shared.ts'
 import type { MirrorsView } from '../types.ts'
-import { ActionBar, ConfirmButton, DocsLink, ErrorBox, FormPage, Link, Loading, Notice, PageHeader } from '../ui.tsx'
+import { MirrorLine, RetiredToggle } from '../mirrorline.tsx'
+import { ActionBar, ConfirmButton, Empty, ErrorBox, FoldRow, FormPage, Link, Loading, Notice, PageHeader } from '../ui.tsx'
 import { passkeyError, passkeysAvailable } from '../webauthn.ts'
 
 type Preview = { documents: number; originals: number; originalBytes: number; unavailable: number; encrypted: number }
@@ -45,13 +46,40 @@ function Synced({ device: { synced, scope } }: { device: Device }) {
   )
 }
 
+const tierNames = (tiers: TierChoice[]) => tiers.map((t) => t.name).join(', ')
+
+/** What a device's selection holds, in a few words. */
+function carried(device: Device, view: Choices): string {
+  const { held } = tierState(view.tiers, device.scope)
+  const areas = view.areas.every((a) => device.scope.areas.includes(a.number))
+  const tiers = held.length === view.tiers.length
+  if (areas && tiers) return 'Everything'
+  const where = areas ? 'All areas' : device.scope.areas.map((a) => view.areas.find((v) => v.number === a)?.folder ?? a).join(', ')
+  if (tiers) return where
+  return `${where}, ${held.length ? `only ${tierNames(held)}` : 'no tier'}`
+}
+
+/** A device's tiers that changed since its owner confirmed the selection. */
+function TierChanges({ device, view }: { device: Device; view: Choices }) {
+  const { waiting, stopped } = tierState(view.tiers, device.scope)
+  if (stopped.length === 0 && waiting.length === 0) return null
+  return (
+    <Notice kind="warn">
+      {stopped.length > 0 && <span>{tierNames(stopped)}: no longer allowed offline. The next sync removes these documents.</span>}
+      {waiting.length > 0 && <span>{tierNames(waiting)}: allowed offline again. Save the selection on the device to add these documents.</span>}
+    </Notice>
+  )
+}
+
 /** Management works from any signed-in browser, even one without local storage. */
 export function DeviceMirrors({ view }: { view: MirrorsView }) {
   const list = useLoad(registeredDevices, [])
   const local = useLoad(currentInstallation, [])
   const current = list.data && findDevice(local.data, list.data)
   const active = list.data?.devices.filter((d) => !d.retired)
-  const retired = list.data?.devices.filter((d) => d.retired)
+  const retired = list.data?.devices.filter((d) => d.retired) ?? []
+  const [showRetired, setShowRetired] = useState(false)
+  const choices = { areas: view.areas, tiers: view.offlineTiers }
   async function retire(device: Device) {
     try {
       await api.post(devicesPath + '/' + device.id + '/retire', { version: device.version })
@@ -62,31 +90,74 @@ export function DeviceMirrors({ view }: { view: MirrorsView }) {
     }
   }
   return (
-    <section className="panel">
+    <section className="panel" aria-labelledby="device-mirrors">
       <div className="section-head">
-        <h2>Offline devices</h2>
-        <Link to="/offline-access">Offline access on this device</Link>
+        <h2 id="device-mirrors">Devices</h2>
+        <RetiredToggle count={retired.length} shown={showRetired} onToggle={() => setShowRetired(!showRetired)} />
       </div>
-      {list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !active ? <Loading /> :
-        active.length === 0 ? <p className="muted">No devices registered.</p> : <>
-          {active.map((device) => (
-            <article key={device.id} className="surface offline-device">
-              <div>
-                <strong>{device.name}</strong> {current?.id === device.id && <span className="flag">This device</span>}
-                <Selection device={device} view={{ areas: view.areas, tiers: view.offlineTiers }} />
-                <Synced device={device} />
-              </div>
-              <ConfirmButton label="Retire" title={'Retire ' + device.name + '?'} confirm="Retire device" onConfirm={() => retire(device)}>
-                <p>The device stops syncing and deletes its documents the next time it reaches chiro. While it stays offline, they remain on it.</p>
-              </ConfirmButton>
-            </article>
+      {list.error && <ErrorBox error={list.error} onRetry={list.reload} />}
+      {!list.error && !active && <Loading />}
+      {active?.length === 0 && (
+        <Empty icon="phone" action={<Link to="/offline-access">Set up this device</Link>}>
+          No devices yet.
+        </Empty>
+      )}
+      <ul className="fold-list">
+        {active?.map((device) => {
+          // What the device last reported. It says nothing about what the device holds since.
+          const { scope, synced } = device
+          return (
+            <FoldRow
+              key={device.id}
+              icon="phone"
+              name={device.name}
+              notice={<TierChanges device={device} view={choices} />}
+              main={
+                <MirrorLine
+                  name={device.name}
+                  flag={current?.id === device.id ? 'This device' : undefined}
+                  what={carried(device, choices)}
+                  holds={synced ? count(scope.originals ? synced.files : synced.documents, 'document') : ''}
+                  dot={synced ? 'dot-ok' : 'dot-busy'}
+                  state={synced ? relative(synced.at) : 'Not fully synced yet'}
+                />
+              }
+            >
+              <dl className="facts">
+                <dt>Keeps</dt>
+                <dd>
+                  {scope.originals ? 'Files and details' : 'Only titles and details'}
+                  {synced && scope.originals && `, ${bytes(synced.bytes)}`}
+                </dd>
+                <dt>Areas</dt>
+                <dd>{scope.areas.map((a) => view.areas.find((v) => v.number === a)?.folder ?? a).join(', ')}</dd>
+                <dt>Tiers</dt>
+                <dd>{tierNames(tierState(choices.tiers, scope).held) || 'None'}</dd>
+                {synced && (
+                  <>
+                    <dt>Synced</dt>
+                    <dd>{formatDate(synced.at)}</dd>
+                  </>
+                )}
+              </dl>
+              <ActionBar>
+                <ConfirmButton label="Retire" title={'Retire ' + device.name + '?'} confirm="Retire device" onConfirm={() => retire(device)}>
+                  <p>The device stops syncing and deletes its documents the next time it reaches chiro. While it stays offline, they remain on it.</p>
+                </ConfirmButton>
+              </ActionBar>
+            </FoldRow>
+          )
+        })}
+        {showRetired &&
+          retired.map((d) => (
+            <FoldRow
+              key={d.id}
+              icon="phone"
+              name={d.name}
+              main={<MirrorLine name={d.name} what={carried(d, choices)} holds="" dot="" state={`Retired ${formatDate(d.retired!)}`} />}
+            />
           ))}
-          <p className="setting-help"><DocsLink to={GUIDE.deviceMirrors} /></p>
-        </>}
-      {!!retired?.length && <details>
-        <summary>Retired devices ({retired.length})</summary>
-        {retired.map((d) => <p key={d.id}>{d.name} · Retired {formatDate(d.retired!)}</p>)}
-      </details>}
+      </ul>
     </section>
   )
 }

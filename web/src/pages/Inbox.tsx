@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { api, message } from '../api.ts'
 import { GUIDE } from '../docs.ts'
-import { bytes, clearable, count, fileKind, folderName, isQuarantined, tierName } from '../format.ts'
+import { FLAG_NAMES, bytes, clearable, count, fileKind, folderName, isQuarantined, tierName } from '../format.ts'
 import { useLoad, useMedia, useRefresh } from '../hooks.ts'
 import { NotAnAttackChecklist, NotAnAttackPanel, PlanCard } from '../planview.tsx'
 import { SuggestInput, TagInput } from '../combobox.tsx'
@@ -9,7 +9,7 @@ import { FolderPicker, type FolderHint } from '../folderpicker.tsx'
 import { QuarantineBanner } from '../quarantine.tsx'
 import { navigate, useLocation } from '../router.ts'
 import type { DocDetail, Done, FileAnswer, FolderNode, InboxAnswer, InboxDoc, PlanView, Suggestion, Vocabulary } from '../types.ts'
-import { ActionBar, ConfirmButton, Empty, ErrorBox, FolderName, Link, Loading, Menu, Notice, PageHeader, QuarantineBadge } from '../ui.tsx'
+import { ActionBar, ConfirmButton, Empty, ErrorBox, FolderName, Link, Loading, Menu, Notice, PageHeader } from '../ui.tsx'
 import { Icon } from '../icons.tsx'
 import { PdfView } from '../pdfview.tsx'
 import { findNode } from '../vault.ts'
@@ -44,6 +44,7 @@ export default function Inbox() {
   const all = inbox.data?.documents ?? []
   const quarantined = all.filter((d) => isQuarantined(d.doc)).length
   const origins = originsOf(all)
+  const origin = origins.find((o) => o.key === from)
   const docs = all.filter(
     (d) => (!onlyQuarantine || quarantined === 0 || isQuarantined(d.doc)) && (!from || origins.length === 0 || originOf(d) === from),
   )
@@ -207,7 +208,7 @@ export default function Inbox() {
         </nav>
       )}
       <PageHeader
-        title={`Inbox${all.length ? ` (${all.length})` : ''}`}
+        title="Inbox"
         docs={GUIDE.documentsAdd}
         hidden={single}
       >
@@ -227,13 +228,8 @@ export default function Inbox() {
               </button>
             )}
             <button type="button" className="menu-item" disabled={busy || withFolder === 0} onClick={() => void acceptAll()}>
-              Accept all suggestions{withFolder ? ` (${withFolder})` : ''}…
+              Accept all{withFolder ? ` (${withFolder})` : ''}…
             </button>
-            {suspects.length > 1 && (
-              <button type="button" className="menu-item" disabled={busy} onClick={() => setClearing(!clearing)}>
-                Not an attack ({suspects.length} flagged)…
-              </button>
-            )}
           </Menu>
         ) : (
           <>
@@ -245,8 +241,7 @@ export default function Inbox() {
             )}
             <button type="button" disabled={busy || withFolder === 0} onClick={() => void acceptAll()}>
               <Icon name="check" size={16} />
-              Accept all suggestions
-              {withFolder ? ` (${withFolder})` : ''}…
+              Accept all{withFolder ? ` (${withFolder})` : ''}…
             </button>
           </>
         )}
@@ -298,46 +293,73 @@ export default function Inbox() {
       )}
       {inbox.error && <ErrorBox error={inbox.error} onRetry={inbox.reload} />}
       {!inbox.data && !inbox.error && <Loading />}
-      {inbox.data && docs.length === 0 && (
+      {inbox.data && all.length === 0 && (
         <Empty icon="inbox">The inbox is empty.</Empty>
       )}
-      {docs.length > 0 && (
+      {all.length > 0 && (
         <div className="inbox">
           <div className="inbox-side" hidden={single}>
-            {quarantined > 0 && (
-              <div className="segmented inbox-filter" role="group" aria-label="Show">
-                <button className={onlyQuarantine ? '' : 'active'} aria-pressed={!onlyQuarantine} onClick={() => navigate(inboxUrl(false, from), { replace: true })}>
-                  All <span className="chip-count">{all.length}</span>
-                </button>
+            <div className="inbox-bar">
+              <div className="tabs" role="group" aria-label="Show">
                 <button
-                  className={`quarantine-filter${onlyQuarantine ? ' active' : ''}`}
-                  aria-pressed={onlyQuarantine}
-                  onClick={() => navigate(inboxUrl(true, from), { replace: true })}
+                  type="button"
+                  className={`tab${onlyQuarantine && quarantined > 0 ? '' : ' active'}`}
+                  aria-pressed={!onlyQuarantine || quarantined === 0}
+                  onClick={() => navigate(inboxUrl(false, from), { replace: true })}
                 >
-                  <Icon name="quarantine" size={14} />
-                  Quarantine <span className="chip-count">{quarantined}</span>
+                  All <span className="tab-count">{all.length}</span>
                 </button>
+                {quarantined > 0 && (
+                  <button
+                    type="button"
+                    className={`tab${onlyQuarantine ? ' active' : ''}`}
+                    aria-pressed={onlyQuarantine}
+                    onClick={() => navigate(inboxUrl(true, from), { replace: true })}
+                  >
+                    Quarantine <span className="tab-count">{quarantined}</span>
+                  </button>
+                )}
               </div>
+              {origins.length > 0 && (
+                <Menu
+                  title={origin ? `From ${origin.key === 'you' ? 'you' : origin.name}` : 'Filter by who added it'}
+                  className={`ghost icon-only${origin ? ' on' : ''}`}
+                  label={<Icon name="filter" size={18} />}
+                >
+                  <button type="button" className="menu-item" aria-pressed={!origin} onClick={() => navigate(inboxUrl(onlyQuarantine, null), { replace: true })}>
+                    From everyone <span className="tab-count">{all.length}</span>
+                  </button>
+                  {origins.map((o) => (
+                    <button
+                      key={o.key}
+                      type="button"
+                      className="menu-item"
+                      aria-pressed={origin?.key === o.key}
+                      onClick={() => navigate(inboxUrl(onlyQuarantine, o.key), { replace: true })}
+                    >
+                      From {o.key === 'you' ? 'you' : o.name} <span className="tab-count">{o.count}</span>
+                    </button>
+                  ))}
+                </Menu>
+              )}
+            </div>
+            {origin && (
+              <p className="inbox-line muted">
+                <span>From {origin.key === 'you' ? 'you' : origin.name}</span>
+                <button type="button" className="ghost" onClick={() => navigate(inboxUrl(onlyQuarantine, null), { replace: true })}>
+                  Show all
+                </button>
+              </p>
             )}
-            {origins.length > 0 && (
-              <select
-                aria-label="From"
-                value={from ?? ''}
-                onChange={(e) => navigate(inboxUrl(onlyQuarantine, e.target.value || null), { replace: true })}
-              >
-                <option value="">From everyone ({all.length})</option>
-                {origins.map((o) => (
-                  <option key={o.key} value={o.key}>
-                    From {o.key === 'you' ? 'you' : o.name} ({o.count})
-                  </option>
-                ))}
-              </select>
+            {onlyQuarantine && suspects.length > 1 && (
+              <p className="inbox-line muted">
+                <span>{suspects.length} can be cleared</span>
+                <button type="button" className="ghost" aria-expanded={clearing} disabled={busy} onClick={() => setClearing(!clearing)}>
+                  Not an attack…
+                </button>
+              </p>
             )}
-            {suspects.length > 1 && !phone && (
-              <button type="button" className="inbox-naa" aria-expanded={clearing} disabled={busy} onClick={() => setClearing(!clearing)}>
-                Not an attack ({suspects.length} flagged)…
-              </button>
-            )}
+            {docs.length === 0 && <p className="muted">Nothing here.</p>}
             <ul className="inbox-list" aria-label="Documents in the inbox">
               {docs.map((d) => (
                 <li key={d.doc.id ?? d.doc.path}>
@@ -349,12 +371,8 @@ export default function Inbox() {
                     <Icon name={fileKind(d.doc).icon} className="inbox-kind" />
                     <span className="inbox-text">
                       <span className="doc-title">{d.suggestion?.title ?? d.doc.title}</span>
-                      <span className="doc-meta">{d.doc.fileName}</span>
-                      {d.addedBy && <span className="doc-meta inbox-origin">added by {d.addedBy}</span>}
                       {isQuarantined(d.doc) ? (
-                        <span className="doc-meta">
-                          <QuarantineBadge flags={d.doc.flags} />
-                        </span>
+                        <span className="doc-meta inbox-flags">{d.doc.flags.map((f) => FLAG_NAMES[f] ?? f.replace(/_/g, ' ')).join(', ')}</span>
                       ) : (
                         <span className="doc-meta inbox-folder">
                           {!d.adopted ? (
@@ -572,6 +590,7 @@ function FileForm({
         )}
         <p className="muted">
           {item.doc.fileName} {item.size ? `· ${bytes(item.size)}` : ''} {item.pages ? `· ${item.pages} page${item.pages === 1 ? '' : 's'}` : ''}
+          {item.addedBy && ` · added by ${item.addedBy}`}
           {item.ocr === true && ' · OCR text added'}
           {item.waiting ? ` · ${WAITING[item.waiting]}` : s?.by && ` · suggested by ${s.by}`} · <Link to={`/documents/${id}`}>details</Link>
         </p>
@@ -712,8 +731,7 @@ function Capture({ onDone, onError }: { onDone: (message: string, id?: string | 
     <>
       <button onClick={() => camera.current?.click()} disabled={busy !== null}>
         <Icon name="camera" size={16} />
-        <span className="wide-only">Take a photo</span>
-        <span className="narrow-only">Photo</span>
+        Photo
       </button>
       <button onClick={() => files.current?.click()} disabled={busy !== null}>
         <Icon name="plus" size={16} />
