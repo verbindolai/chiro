@@ -254,6 +254,11 @@ class Importer(
      * chiro escaped it.
      */
     private val given: Map<String, Given> = emptyMap(),
+    /**
+     * The inbox's OCR reads these files right after the import: a file that has no text before
+     * it is left out of the cloud classifier's review here, and gets it once, when OCR is done.
+     */
+    private val ocrFollows: Boolean = false,
 ) {
     /** What a caller knows of a file it hands over, beside the file itself. */
     data class Given(
@@ -276,6 +281,7 @@ class Importer(
             val cases =
                 scan.candidates
                     .filter { !it.certain && it.group == null }
+                    .filterNot { ocrFollows && it.ocrNeed != null && it.text.isBlank() }
                     .map {
                         ClassifierStep.Case(
                             it.relative,

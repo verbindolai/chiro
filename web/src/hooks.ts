@@ -38,6 +38,28 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   }
 }
 
+/**
+ * Calls [reload] every [every] milliseconds while the page is on screen, and when it comes back to
+ * it, for a page whose content changes on the server.
+ */
+export function useRefresh(reload: () => void, every: number) {
+  const latest = useRef(reload)
+  useEffect(() => {
+    latest.current = reload
+  })
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === 'visible') latest.current()
+    }
+    const timer = window.setInterval(again, every)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [every])
+}
+
 /** Whether the media query [query] matches now, e.g. a phone's width. */
 export function useMedia(query: string): boolean {
   return useSyncExternalStore(

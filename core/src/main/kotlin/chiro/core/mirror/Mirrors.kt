@@ -53,13 +53,15 @@ class Mirrors(
     private val debounce: Duration = Duration.ofSeconds(5),
     /** The opt-in cloud classifier for what a mirror's inbox brings, as for an upload. */
     classifier: () -> chiro.core.classify.CloudClassifier? = { null },
+    /** Whether the inbox's OCR runs, and reads what comes in without text. */
+    ocrFollows: () -> Boolean = { false },
     /** How often the mirrors' inboxes are looked at. */
     private val inboxEvery: Duration = Duration.ofMinutes(1),
     /** How long a device's delete holds before it is planned. */
     deleteSettle: Duration = MirrorWriteBack.SETTLE,
 ) : AutoCloseable {
     val sync = MirrorSync(root, clock)
-    val inbox = MirrorInbox(vault, root, clock, classifier)
+    val inbox = MirrorInbox(vault, root, clock, classifier, ocrFollows)
 
     /** Write-back: a device's changes, for mirrors that have it on, as plans. */
     val writeBack = MirrorWriteBack(vault, sync, clock, settle = deleteSettle)

@@ -10,7 +10,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * OCR for the inbox on the server, in the background. It runs on a thread of its own,
  * one document at a time, so neither the server's start nor the inbox intake waits for it: a new
  * scan gets its notes file and a first suggestion at once, its text and a better suggestion when
- * OCR is done. [wake] after every sync; a pass already waiting covers the next wake too.
+ * OCR is done. [wake] after every sync and every upload; a pass already waiting covers the next
+ * wake too.
  */
 class OcrWorker(
     private val ocr: VaultOcr,
@@ -26,6 +27,9 @@ class OcrWorker(
         }
     private val waiting = AtomicBoolean(false)
 
+    /** Whether a pass runs or is about to. */
+    val busy: Boolean get() = waiting.get() || status == "working"
+
     /** `idle` or `working`, for the web app's overview. */
     @Volatile
     var status: String = "idle"
@@ -35,6 +39,8 @@ class OcrWorker(
         if (!waiting.compareAndSet(false, true)) return
         try {
             executor.execute {
+                // Working before it stops waiting, so [busy] holds without a gap.
+                status = "working"
                 waiting.set(false)
                 pass()
             }
@@ -44,7 +50,6 @@ class OcrWorker(
     }
 
     private fun pass() {
-        status = "working"
         try {
             val events = ocr.inbox { logger.log(System.Logger.Level.INFO, it) }
             ocr.clean()

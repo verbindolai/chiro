@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { api, message } from '../api.ts'
 import { GUIDE } from '../docs.ts'
 import { bytes, clearable, count, fileKind, folderName, isQuarantined, tierName } from '../format.ts'
-import { useLoad, useMedia } from '../hooks.ts'
+import { useLoad, useMedia, useRefresh } from '../hooks.ts'
 import { NotAnAttackChecklist, NotAnAttackPanel, PlanCard } from '../planview.tsx'
 import { SuggestInput, TagInput } from '../combobox.tsx'
 import { FolderPicker, type FolderHint } from '../folderpicker.tsx'
@@ -14,6 +14,7 @@ import { Icon } from '../icons.tsx'
 import { PdfView } from '../pdfview.tsx'
 import { findNode } from '../vault.ts'
 import { SHARE_PATH, countShared } from '../shared.ts'
+import { mergeSuggested, suggestedValues } from '../suggested.ts'
 
 /** The inbox: chiro's suggestion for each new document; file one, or accept them all. */
 export default function Inbox() {
@@ -54,6 +55,17 @@ export default function Inbox() {
   const opened = params.get('item')
   const shown = narrow ? (opened ? (docs.find((d) => d.doc.id === opened) ?? null) : null) : current
   const single = narrow && shown !== null
+
+  // Files and better suggestions come in while the page is open, soon while OCR reads. The document
+  // in the form stays the one in it, wherever a new file goes in the list.
+  useRefresh(
+    () => {
+      const open = current?.doc.id
+      if (open) setSelected((id) => id ?? open)
+      inbox.reload()
+    },
+    inbox.data?.working ? 3_000 : 15_000,
+  )
 
   /** Opens [id], or the list for null; on a phone it is a step Back undoes. */
   function pick(id: string | null, replace = false) {
@@ -442,12 +454,23 @@ function FileForm({
   onReview: (plan: PlanView) => void
 }) {
   const s = item.suggestion
-  const [folder, setFolder] = useState(s?.folder ?? '')
-  const [title, setTitle] = useState(s?.title ?? item.doc.title)
-  const [date, setDate] = useState(() => s?.date ?? item.doc.date ?? new Date().toISOString().slice(0, 10))
-  const [correspondent, setCorrespondent] = useState(s?.correspondent ?? '')
-  const [type, setType] = useState(s?.type ?? '')
-  const [tags, setTags] = useState<string[]>(s?.tags ?? [])
+  const [today] = useState(() => new Date().toISOString().slice(0, 10))
+  const suggested = suggestedValues(item, today)
+  const [values, setValues] = useState(suggested)
+  // OCR may make the suggestion again while the form is open: the fields nobody changed take it.
+  const [seen, setSeen] = useState(suggested)
+  if (JSON.stringify(seen) !== JSON.stringify(suggested)) {
+    setSeen(suggested)
+    setValues(mergeSuggested(values, seen, suggested))
+  }
+  const { folder, title, date, correspondent, type, tags } = values
+  const set = (change: Partial<typeof values>) => setValues((v) => ({ ...v, ...change }))
+  const setFolder = (folder: string) => set({ folder })
+  const setTitle = (title: string) => set({ title })
+  const setDate = (date: string) => set({ date })
+  const setCorrespondent = (correspondent: string) => set({ correspondent })
+  const setType = (type: string) => set({ type })
+  const setTags = (tags: string[]) => set({ tags })
   const [tier, setTier] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
