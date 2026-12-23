@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, CHANGED, message } from '../api.ts'
 import { GUIDE } from '../docs.ts'
 import { relative } from '../format.ts'
-import { useLoad } from '../hooks.ts'
+import { useLoad, useRefresh } from '../hooks.ts'
 import type { ApprovalView } from '../types.ts'
 import { ActionBar, Empty, ErrorBox, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
 
@@ -13,8 +13,8 @@ export default function Requests() {
   const pending = requests.data?.filter((r) => r.status === 'pending') ?? []
   const decided = requests.data?.filter((r) => r.status !== 'pending') ?? []
 
-  // Requests come while the page is open: ask again every 15 seconds while it is on screen, and
-  // whenever something changed. A new count tells the navigation's badge, so the two agree.
+  // Requests come while the page is open: ask again every 15 seconds, and whenever something changed. A new count tells the navigation's badge, so the two agree.
+  useRefresh(requests.reload, 15_000)
   const reload = useRef(requests.reload)
   useEffect(() => {
     reload.current = requests.reload
@@ -23,14 +23,8 @@ export default function Requests() {
     const again = () => {
       if (document.visibilityState === 'visible') reload.current()
     }
-    const timer = window.setInterval(again, 15_000)
     window.addEventListener(CHANGED, again)
-    document.addEventListener('visibilitychange', again)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener(CHANGED, again)
-      document.removeEventListener('visibilitychange', again)
-    }
+    return () => window.removeEventListener(CHANGED, again)
   }, [])
   const waiting = requests.data ? pending.length : null
   const told = useRef<number | null>(null)

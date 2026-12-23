@@ -455,7 +455,8 @@ the PII service.
 
 The image carries OCRmyPDF and Tesseract with German and English.
 chiro OCRs new inbox files in the background, one page at a time at
-low priority; filed documents only get OCR through `chiro ocr`, as plans for review:
+low priority, right after an upload; filed documents only get OCR through `chiro ocr`, as plans
+for review. The cloud classifier, when it is on, reviews a scan once, after OCR has read it:
 
 ```bash
 docker compose exec chiro chiro ocr /vault --dry-run   # what needs OCR

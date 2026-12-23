@@ -86,6 +86,8 @@ data class InboxAnswer(
     /** Every category, where a new ID may go. */
     val categories: List<String>,
     val tiers: List<String>,
+    /** OCR is reading documents in the background: their text and a better suggestion are on the way. */
+    val working: Boolean = false,
 )
 
 @Serializable
@@ -202,6 +204,7 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
                 folders.filter { Location.of(it).id != null },
                 folders.filter { Location.of(it).let { l -> l.category != null && l.id == null } },
                 policies.tiers.dropLast(0).map { it.id },
+                working = context.ocr()?.busy == true,
             ),
         )
     }
@@ -213,7 +216,9 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
         call.respond(answer)
     }
     post("/inbox/intake") {
-        val adopted = withContext(Dispatchers.IO) { Inbox(context.vault, context.classifier()).intake() }
+        val adopted =
+            withContext(Dispatchers.IO) { Inbox(context.vault, context.classifier(), context.ocr() != null).intake() }
+        context.ocr()?.wake()
         call.respond(Done(message = if (adopted.isEmpty()) "No new files." else "Read ${adopted.size} new file(s)."))
     }
     post("/inbox/accept-all") {
@@ -351,7 +356,7 @@ private suspend fun capture(
     call: io.ktor.server.application.ApplicationCall,
     name: String,
 ): CaptureAnswer {
-    val capture = Capture(context.vault, context.imports.root, context.classifier)
+    val capture = Capture(context.vault, context.imports.root, context.classifier, context.ocr)
     val captured =
         capturing {
             capture.staged { staging ->

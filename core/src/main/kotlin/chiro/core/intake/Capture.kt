@@ -1,6 +1,7 @@
 package chiro.core.intake
 
 import chiro.core.classify.CloudClassifier
+import chiro.core.ocr.OcrWorker
 import chiro.core.service.VaultService
 import chiro.core.text.NoteText
 import chiro.core.vault.FileNames
@@ -21,6 +22,8 @@ class Capture(
     private val root: Path,
     /** The opt-in cloud classifier, as the inbox's intake uses it; null keeps every suggestion local. */
     private val classifier: () -> CloudClassifier? = { null },
+    /** The inbox's OCR, started for each file taken instead of after the next sync; null without OCR. */
+    private val ocr: () -> OcrWorker? = { null },
 ) {
     /** Why a file was not taken. */
     enum class Reason {
@@ -99,6 +102,7 @@ class Capture(
             throw Refused(Reason.DUPLICATE, "chiro has this file already: ${known.substringAfterLast('/')}.")
         }
         // The import engine's way into the inbox: a suggestion from the text, flags from the check, a plan.
+        val worker = ocr()
         val importer =
             Importer(
                 service,
@@ -108,6 +112,7 @@ class Capture(
                 by = by,
                 origin = origin,
                 given = given?.let { mapOf(FileNames.nfc(name) to it) }.orEmpty(),
+                ocrFollows = worker != null,
             )
         val preview = importer.preview()
         val item =
@@ -120,6 +125,7 @@ class Capture(
                 )
         importer.propose(preview).forEach { service.apply(it.id) }
         service.sync()
+        worker?.wake()
         val doc =
             service.snapshot
                 ?.documents

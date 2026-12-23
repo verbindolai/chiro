@@ -377,6 +377,9 @@ fun Application.chiroModule(
             )
         }
 
+    // OCR runs on a thread of its own, one inbox document at a time.
+    val ocr = AtomicReference<OcrWorker?>()
+
     // The vault's mirrors: folders outside the vault that a sync tool carries away.
     val mirrors =
         vault?.let { v ->
@@ -395,12 +398,11 @@ fun Application.chiroModule(
                         log = { log.info(it) },
                         warn = { log.warn(it) },
                         classifier = { cloud.get()?.current() },
+                        ocrFollows = { ocr.get() != null },
                     )
             }
         }
 
-    // OCR runs on a thread of its own, one inbox document at a time.
-    val ocr = AtomicReference<OcrWorker?>()
     // The owner's OCR runs and imports from the web app, one at a time.
     monitor.subscribe(ApplicationStopped) { jobs.close() }
     // The doctor: one check at a time, and once a day after the full scan, when nothing
@@ -455,6 +457,7 @@ fun Application.chiroModule(
                     injection?.wake()
                 },
                 classifier = classifiers::current,
+                ocrFollows = { ocr.get() != null },
             )
 
         // The first sync builds the full-text index (vectors follow on their own thread); it can take
@@ -538,7 +541,16 @@ fun Application.chiroModule(
             val imports = ImportSessions(importsRoot, importFolder)
             // Documents clients add to the inbox, for those allowed to: as the web app's capture takes them.
             val inbox =
-                ClientInbox(vault, Capture(vault, imports.root) { cloud.get()?.current() }, notifier).also { i ->
+                ClientInbox(
+                    vault,
+                    Capture(
+                        vault,
+                        imports.root,
+                        { cloud.get()?.current() },
+                        ocr::get,
+                    ),
+                    notifier,
+                ).also { i ->
                     monitor.subscribe(ApplicationStopped) { i.close() }
                 }
             // One gateway for every client: the ones that connect over MCP, and the Chat page's own.
@@ -609,6 +621,7 @@ fun Application.chiroModule(
                     publicUrl = publicUrl,
                     pushes = notifier != null,
                     classifier = { cloud.get()?.current() },
+                    ocr = ocr::get,
                     ocrTools = ocrTools,
                     jobs = jobs,
                     imports = imports,

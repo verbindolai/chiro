@@ -3,6 +3,7 @@ package chiro.core.intake
 import chiro.core.classify.ClassifierStep
 import chiro.core.classify.CloudClassifier
 import chiro.core.journal.JournalEvent
+import chiro.core.ocr.OcrCheck
 import chiro.core.plan.Adopt
 import chiro.core.plan.CreateFolder
 import chiro.core.plan.Move
@@ -59,6 +60,8 @@ class Inbox(
     private val service: VaultService,
     /** The opt-in cloud classifier; null keeps every suggestion local. */
     private val classifier: CloudClassifier? = null,
+    /** The inbox's OCR runs after [intake]: a scan without text gets the classifier's review then, once. */
+    private val ocrFollows: Boolean = false,
 ) {
     /**
      * Adopts the inbox's new files. Runs as `chiro` and applies at once: it only adds notes files
@@ -92,15 +95,20 @@ class Inbox(
         // Ids now, not when the plan is made: the cloud classifier's audit record names the documents.
         val ids = fresh.associate { it.path to Ulid.next() }
         val cases =
-            fresh.map {
-                ClassifierStep.Case(
-                    it.path,
-                    it.fileName,
-                    texts.getValue(it.path),
-                    suggestions.getValue(it.path),
-                    doc = ids.getValue(it.path),
-                )
-            }
+            fresh
+                .filterNot {
+                    ocrFollows &&
+                        texts.getValue(it.path).isBlank() &&
+                        OcrCheck.need(service.vault.resolve(it.path)) != null
+                }.map {
+                    ClassifierStep.Case(
+                        it.path,
+                        it.fileName,
+                        texts.getValue(it.path),
+                        suggestions.getValue(it.path),
+                        doc = ids.getValue(it.path),
+                    )
+                }
         suggestions.putAll(review(snapshot, suggester, cases))
         val ops =
             fresh.map { document ->

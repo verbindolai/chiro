@@ -439,6 +439,8 @@ export type InboxAnswer = {
   folders: string[]
   categories: string[]
   tiers: string[]
+  /** OCR is reading documents: their text and a better suggestion are on the way. */
+  working?: boolean
 }
 
 export type FileAnswer = {

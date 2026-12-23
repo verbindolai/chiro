@@ -52,6 +52,8 @@ class MirrorInbox(
     private val root: Path,
     private val clock: Clock = Clock.systemUTC(),
     private val classifier: () -> CloudClassifier? = { null },
+    /** Whether the inbox's OCR runs, and reads what comes in without text. */
+    private val ocrFollows: () -> Boolean = { false },
     private val settle: Duration = Duration.ofSeconds(30),
 ) {
     private data class Seen(
@@ -167,6 +169,7 @@ class MirrorInbox(
                         // chiro's own job, as the inbox's intake: a mirror is not let into the plans of clients.
                         by = "chiro",
                         origin = "mirror:$name",
+                        ocrFollows = ocrFollows(),
                     )
                 val preview = importer.preview()
                 for ((relative, reason) in preview.skipped) {

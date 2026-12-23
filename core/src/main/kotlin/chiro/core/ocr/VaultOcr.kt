@@ -382,11 +382,12 @@ class VaultOcr(
     ): List<Op> {
         val id = document.meta.id!!
         val ops = mutableListOf<Op>(result.op(id))
-        if (result.found && document.meta.status == "inbox") {
+        if (document.meta.status != "inbox") return ops
+        if (!result.found) {
+            byName(document)?.let { ops += it }
+        } else {
             val snapshot = service.snapshot!!
-            val chain =
-                suggester
-                    ?: Suggester(Suggester.folders(snapshot), service.examples.of(snapshot)).also { suggester = it }
+            val chain = suggester(snapshot)
             val rules = chain.suggest(result.text, document.fileName)
             val case = ClassifierStep.Case(document.path, document.fileName, result.text, rules, doc = id)
             val s = Inbox(service, classifier()).review(snapshot, chain, listOf(case))[document.path] ?: rules
@@ -398,6 +399,37 @@ class VaultOcr(
         }
         return ops
     }
+
+    /**
+     * The cloud classifier's review of an inbox document OCR found no text in, from its name;
+     * intake left it to OCR. Null when the classifier changes nothing or had its say before.
+     */
+    private fun byName(document: Document): SetMetadata? {
+        if (document.meta.status != "inbox") return null
+        if (document.meta.suggestion.keys
+                .any { it == "by" || it.startsWith("${Inbox.CLASSIFIER}_") }
+        ) {
+            return null
+        }
+        val classifier = classifier() ?: return null
+        val id = document.meta.id!!
+        val snapshot = service.snapshot!!
+        val chain = suggester(snapshot)
+        val case =
+            ClassifierStep.Case(
+                document.path,
+                document.fileName,
+                "",
+                chain.suggest("", document.fileName),
+                doc = id,
+            )
+        val s = Inbox(service, classifier).review(snapshot, chain, listOf(case))[document.path] ?: return null
+        val set = Inbox.toMetadata(s)
+        return SetMetadata(id, set = set, unset = NotesMeta.SUGGESTION_KEYS.filter { it !in set })
+    }
+
+    private fun suggester(snapshot: VaultSnapshot): Suggester =
+        suggester ?: Suggester(Suggester.folders(snapshot), service.examples.of(snapshot)).also { suggester = it }
 
     /**
      * The inbox's scans and images, one at a time: OCR, then a plan by chiro that adds the text
@@ -412,13 +444,10 @@ class VaultOcr(
             if (Thread.currentThread().isInterrupted) break
             try {
                 val result = run(vault.resolve(document.path), need) ?: continue
-                val plan = service.propose(ops(document, result), by = "chiro")
-                try {
-                    events += service.apply(plan.id)
-                } catch (e: Exception) {
-                    service.reject(plan.id)
-                    throw e
-                }
+                // As it is now: it may have been filed, or gone to the trash, while OCR read it.
+                val now = service.snapshot?.document(document.meta.id!!) ?: continue
+                if (now.location.zone == Location.Zone.TRASH) continue
+                events += applied(ops(now, result))
                 log(
                     "OCR ${document.fileName}: ${result.summary}" +
                         if (result.millis > 0) " in ${result.millis / 1000} s" else "",
@@ -429,9 +458,30 @@ class VaultOcr(
             } catch (e: Exception) {
                 document.meta.sha256?.let { failed[it] = e.message ?: e.toString() }
                 log("OCR ${document.fileName} failed: ${e.message}")
+                // Its text will not come, so the classifier's review from the name does now.
+                try {
+                    val now = service.snapshot?.document(document.meta.id!!) ?: continue
+                    byName(now)?.let { events += applied(listOf(it)) }
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    break
+                } catch (e: Exception) {
+                    log("${document.fileName} keeps its first suggestion: ${e.message}")
+                }
             }
         }
         return events
+    }
+
+    /** [ops] as a plan by chiro, applied at once; a plan that does not apply is rejected. */
+    private fun applied(ops: List<Op>): List<JournalEvent> {
+        val plan = service.propose(ops, by = "chiro")
+        try {
+            return service.apply(plan.id)
+        } catch (e: Exception) {
+            service.reject(plan.id)
+            throw e
+        }
     }
 
     /**
