@@ -179,11 +179,11 @@ export const FOLDER_PROCESSING_KEYS = Object.keys(FOLDER_PROCESSING) as FolderPr
 
 export type FolderProcessing = keyof typeof FOLDER_PROCESSING
 
-/** What a tier gives a client, in words, with a mark that reads without colour too. */
-export const RELEASE: Record<string, { mark: string; kind: string; words: string }> = {
-  full: { mark: '●', kind: 'full', words: 'Full text' },
-  redacted: { mark: '◐', kind: 'redacted', words: 'Redacted text' },
-  approve: { mark: '?', kind: 'ask', words: 'After you approve' },
-  approve_redacted: { mark: '?', kind: 'ask', words: 'After you approve, redacted' },
-  deny: { mark: '✕', kind: 'never', words: 'Never' },
+/** What a tier gives a client, in words. */
+export const RELEASE: Record<string, string> = {
+  full: 'Full text',
+  redacted: 'Redacted text',
+  approve: 'After you approve',
+  approve_redacted: 'After you approve, redacted',
+  deny: 'Never',
 }

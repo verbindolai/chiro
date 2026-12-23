@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { api, message } from '../api.ts'
 import { GUIDE } from '../docs.ts'
 import { count, RELEASE, tierName } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
-import { draftOf, emptyRule, redacts, requestOf, type PolicyDraft, type RuleDraft } from '../policyForm.ts'
+import { Icon } from '../icons.tsx'
+import { draftOf, emptyRule, redacts, requestOf, ruleApplies, settingLines, tierExtras, type PolicyDraft, type RuleDraft } from '../policyForm.ts'
 import type { Done, EncryptionView, PoliciesAnswer, PolicySettings, TierImpact, TierView } from '../types.ts'
 import { ActionBar, ConfirmButton, DocsLink, ErrorBox, FormPage, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
 
@@ -11,20 +12,7 @@ import { ActionBar, ConfirmButton, DocsLink, ErrorBox, FormPage, Link, Loading, 
 const RELEASES = ['full', 'redacted', 'approve', 'approve_redacted', 'deny']
 
 function releaseWords(value: string): string {
-  return RELEASE[value]?.words ?? value
-}
-
-function Release({ value }: { value: string }) {
-  const r = RELEASE[value]
-  if (!r) return <code>{value}</code>
-  return (
-    <span className={`release release-${r.kind}`} title={value}>
-      <span className="release-mark" aria-hidden="true">
-        {r.mark}
-      </span>
-      {r.words}
-    </span>
-  )
+  return RELEASE[value] ?? value
 }
 
 /**
@@ -161,55 +149,111 @@ function PolicyForm({
         if (changed && !busy) void review()
       }}
     >
-      <Tiers offline={p.offlinePreview ?? false} encryptionOff={encryptionOff} d={d} limit={limits.tiers} onChange={(tiers) => edit({ ...d, tiers })} onText={onText} />
-      <Rules d={d} p={p} limit={limits.rules} onChange={(rules) => edit({ ...d, rules })} onText={onText} />
-      <Settings d={d} onChange={(settings) => edit({ ...d, settings })} />
+      <Tiers
+        offline={p.offlinePreview ?? false}
+        encryptionOff={encryptionOff}
+        d={d}
+        initial={initial}
+        limit={limits.tiers}
+        onChange={(tiers) => edit({ ...d, tiers })}
+        onText={onText}
+      />
+      <Rules d={d} initial={initial} p={p} limit={limits.rules} onChange={(rules) => edit({ ...d, rules })} onText={onText} />
+      <Settings d={d} initial={initial} onChange={(settings) => edit({ ...d, settings })} />
       <div ref={reviewRef} className="policy-review" aria-live="polite">
         {error && <ErrorBox error={error} />}
         {impact && <Impact impact={impact} tiers={d.tiers} />}
       </div>
-      <div className={`policy-actions${changed ? ' changed' : ''}`}>
-        <ActionBar
-          start={
-            <span className="muted">
-              {!changed
-                ? 'No changes yet.'
-                : reviewed
-                  ? 'Nothing is saved until you save.'
-                  : 'Review your changes to see what they do.'}
-            </span>
-          }
-        >
-          {changed && (
+      {changed && (
+        <div className="policy-actions">
+          <ActionBar
+            start={
+              <span className="muted">
+                {reviewed ? 'Nothing is saved until you save.' : 'Review your changes to see what they do.'}
+              </span>
+            }
+          >
             <button type="button" onClick={() => edit(initial)}>
               Discard changes
             </button>
-          )}
-          {reviewed ? (
-            confirmWords ? (
-              <ConfirmButton label="Save" title="Save these policies?" confirm={confirmWords} className="primary" disabled={busy} onConfirm={() => save(true)}>
-                <p>The review above shows what changes for your documents.</p>
-              </ConfirmButton>
+            {reviewed ? (
+              confirmWords ? (
+                <ConfirmButton label="Save" title="Save these policies?" confirm={confirmWords} className="primary" disabled={busy} onConfirm={() => save(true)}>
+                  <p>The review above shows what changes for your documents.</p>
+                </ConfirmButton>
+              ) : (
+                <button type="button" className="primary" disabled={busy} onClick={() => void save(false)}>
+                  Save
+                </button>
+              )
             ) : (
-              <button type="button" className="primary" disabled={busy} onClick={() => void save(false)}>
-                Save
+              <button type="submit" className="primary" disabled={busy}>
+                Review changes
               </button>
-            )
-          ) : (
-            <button type="submit" className="primary" disabled={!changed || busy}>
-              Review changes
-            </button>
-          )}
-        </ActionBar>
-      </div>
+            )}
+          </ActionBar>
+        </div>
+      )}
     </form>
   )
 }
+
+// --- Rows --------------------------------------------------------------------------------------
+
+/** One tier, rule or group of settings: what it says now, and its fields only while it is edited. */
+function EditRow({
+  name,
+  main,
+  changed,
+  startOpen = false,
+  children,
+}: {
+  /** What is edited, for a screen reader. */
+  name: string
+  main: ReactNode
+  /** It differs from what is saved: said on the row, since its fields may be closed again. */
+  changed: boolean
+  /** One made just now is edited right away. */
+  startOpen?: boolean
+  /** The fields; none for a part that is edited as text. */
+  children?: ReactNode
+}) {
+  const [open, setOpen] = useState(startOpen)
+  const id = useId()
+  return (
+    <li className="row">
+      <div className="policy-row">
+        <div className="policy-row-main">{main}</div>
+        {changed && <span className="flag">changed</span>}
+        {children && (
+          <button
+            type="button"
+            className="ghost"
+            aria-expanded={open}
+            aria-controls={open ? id : undefined}
+            aria-label={open ? `Close the fields of ${name}` : `Edit ${name}`}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? 'Close' : 'Edit'}
+          </button>
+        )}
+      </div>
+      {open && children && (
+        <div id={id} className="policy-fields">
+          {children}
+        </div>
+      )}
+    </li>
+  )
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 // --- Tiers -------------------------------------------------------------------------------------
 
 function Tiers({
   d,
+  initial,
   limit,
   offline,
   encryptionOff,
@@ -217,6 +261,7 @@ function Tiers({
   onText,
 }: {
   d: PolicyDraft
+  initial: PolicyDraft
   limit?: string
   /** Offline access is on. */
   offline: boolean
@@ -238,116 +283,92 @@ function Tiers({
     <section className="panel" aria-labelledby="policy-tiers">
       <h2 id="policy-tiers">Tiers</h2>
       {limit && <AsText part="tiers" reason={limit} onText={onText} />}
-      <table className="policy-tiers">
-        <thead>
-          <tr>
-            <th scope="col">Tier</th>
-            <th scope="col">Local clients get</th>
-            <th scope="col">Cloud clients get</th>
-            <th scope="col">May ask for single values</th>
-            <th scope="col">
-              Encrypt
-              {encryptionOff && (
-                <Link to="/encryption" className="policy-off">
-                  Encryption is off
-                </Link>
-              )}
-            </th>
-            {offline && <th scope="col">Offline access</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {d.tiers.map((t, i) => (
-            <tr key={t.id}>
-              <td>
-                <span className="policy-tier-name">
-                  <TierBadge tier={t.id} compact />
-                  {limit || i === last ? (
-                    <span>{t.name}</span>
+      <ul className="fold-list">
+        {d.tiers.map((t, i) => {
+          const id = `tier-${t.id}`
+          return (
+            <EditRow
+              key={t.id}
+              name={t.name}
+              changed={!same(t, initial.tiers.find((one) => one.id === t.id))}
+              main={
+                <div className="policy-tier">
+                  <span className="policy-tier-name">
+                    <TierBadge tier={t.id} compact />
+                    <strong>{t.name}</strong>
+                  </span>
+                  {i === last ? (
+                    <span className="policy-tier-never">AI clients never get these documents</span>
                   ) : (
-                    <input
-                      aria-label={`Name of the tier ${tierName(t.id)}`}
-                      value={t.name}
-                      onChange={(e) => set(i, { name: e.target.value })}
-                    />
+                    <>
+                      <Fact label="Local clients">{releaseWords(t.local)}</Fact>
+                      <Fact label="Cloud clients">{releaseWords(t.cloud)}</Fact>
+                    </>
                   )}
-                </span>
-              </td>
-              {i === last ? (
-                <td colSpan={3} className="muted" data-label="Clients get">
-                  Last tier: AI clients never get these documents
-                </td>
-              ) : limit ? (
+                  <span className="policy-tier-more muted">{tierExtras(t, offline, encryptionOff)}</span>
+                </div>
+              }
+            >
+              {!limit && (
                 <>
-                  <td data-label="Local clients get">
-                    <Release value={t.local} />
-                  </td>
-                  <td data-label="Cloud clients get">
-                    <Release value={t.cloud} />
-                  </td>
-                  <td data-label="May ask for single values">{t.reveal ? 'Yes, after you approve' : 'No'}</td>
-                </>
-              ) : (
-                <>
-                  <td data-label="Local clients get">
-                    <ReleaseSelect label={`What local clients get at ${t.name}`} value={t.local} onChange={(local) => set(i, { local })} />
-                  </td>
-                  <td data-label="Cloud clients get">
-                    <ReleaseSelect label={`What cloud clients get at ${t.name}`} value={t.cloud} onChange={(cloud) => set(i, { cloud })} />
-                  </td>
-                  <td data-label="May ask for single values" className={`policy-check policy-reveal${redacts(t) || t.reveal ? '' : ' none'}`}>
-                    {redacts(t) || t.reveal ? (
-                      <input
-                        type="checkbox"
-                        aria-label={`At ${t.name}, clients may ask for single values`}
-                        checked={t.reveal ?? false}
-                        onChange={(e) => set(i, { reveal: e.target.checked })}
-                      />
-                    ) : (
-                      <span className="muted" title="Nothing is redacted at this tier">
-                        —<span className="visually-hidden">: nothing is redacted at this tier</span>
-                      </span>
+                  {i !== last && (
+                    <div className="policy-grid">
+                      <label htmlFor={`${id}-name`}>
+                        Name
+                        <input id={`${id}-name`} value={t.name} onChange={(e) => set(i, { name: e.target.value })} />
+                      </label>
+                      <label htmlFor={`${id}-local`}>
+                        Local clients get
+                        <ReleaseSelect id={`${id}-local`} value={t.local} onChange={(local) => set(i, { local })} />
+                      </label>
+                      <label htmlFor={`${id}-cloud`}>
+                        Cloud clients get
+                        <ReleaseSelect id={`${id}-cloud`} value={t.cloud} onChange={(cloud) => set(i, { cloud })} />
+                      </label>
+                    </div>
+                  )}
+                  <div className="policy-checks">
+                    {i !== last && (redacts(t) || t.reveal) && (
+                      <label className="check">
+                        <input type="checkbox" checked={t.reveal ?? false} onChange={(e) => set(i, { reveal: e.target.checked })} />
+                        Clients may ask for single values
+                      </label>
                     )}
-                  </td>
+                    <label className="check">
+                      <input type="checkbox" checked={t.encryption ?? false} onChange={(e) => set(i, { encryption: e.target.checked })} />
+                      Encrypt
+                      {encryptionOff && <Link to="/encryption">Encryption is off</Link>}
+                    </label>
+                    {offline && (
+                      <label className="check">
+                        <input type="checkbox" checked={t.offline ?? false} onChange={(e) => set(i, { offline: e.target.checked })} />
+                        Offline access
+                      </label>
+                    )}
+                  </div>
                 </>
               )}
-              <td data-label={encryptionOff ? 'Encrypt (encryption is off)' : 'Encrypt'} className="policy-check">
-                {limit ? (
-                  t.encryption ? 'Yes' : 'No'
-                ) : (
-                  <input
-                    type="checkbox"
-                    aria-label={`Encrypt ${t.name}`}
-                    checked={t.encryption ?? false}
-                    onChange={(e) => set(i, { encryption: e.target.checked })}
-                  />
-                )}
-              </td>
-              {offline && (
-                <td data-label="Offline access" className="policy-check">
-                  {limit ? (
-                    t.offline ? 'Yes' : 'No'
-                  ) : (
-                    <input
-                      type="checkbox"
-                      aria-label={`Offline access for ${t.name}`}
-                      checked={t.offline ?? false}
-                      onChange={(e) => set(i, { offline: e.target.checked })}
-                    />
-                  )}
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            </EditRow>
+          )
+        })}
+      </ul>
     </section>
   )
 }
 
-function ReleaseSelect({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+/** A value under its name. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+    <span className="policy-fact">
+      <span className="muted">{label}</span>
+      {children}
+    </span>
+  )
+}
+
+function ReleaseSelect({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
       {RELEASES.map((r) => (
         <option key={r} value={r}>
           {releaseWords(r)}
@@ -376,12 +397,14 @@ function AsText({ part, reason, onText }: { part: string; reason: string; onText
 
 function Rules({
   d,
+  initial,
   p,
   limit,
   onChange,
   onText,
 }: {
   d: PolicyDraft
+  initial: PolicyDraft
   p: PoliciesAnswer
   limit?: string
   onChange: (rules: RuleDraft[]) => void
@@ -401,7 +424,14 @@ function Rules({
 
   return (
     <section className="panel" aria-labelledby="policy-rules">
-      <h2 id="policy-rules">Rules</h2>
+      <div className="section-head">
+        <h2 id="policy-rules">Rules</h2>
+        {!limit && (
+          <button type="button" className="ghost" onClick={add}>
+            <Icon name="plus" size={18} /> Add a rule
+          </button>
+        )}
+      </div>
       {limit ? (
         <>
           <AsText part="rules" reason={limit} onText={onText} />
@@ -416,36 +446,55 @@ function Rules({
         </>
       ) : (
         <>
-          <p className="section-note">
-            Separate values with commas, <code>*</code> stands for any text. <DocsLink to={GUIDE.rules} />
-          </p>
           {d.rules.length === 0 && <p className="muted">No rules yet.</p>}
-          <ol className="policy-rules">
+          <ul className="fold-list">
             {d.rules.map((r, i) => (
-              <RuleFields
+              <EditRow
                 key={r.key}
-                r={r}
-                tiers={d.tiers}
-                autoFocus={r.key === added}
-                onChange={(change) => set(i, change)}
-                onRemove={() => onChange(d.rules.filter((_, j) => j !== i))}
-              />
+                name={r.name || 'the new rule'}
+                startOpen={r.key === added}
+                changed={!same(r, initial.rules.find((one) => one.key === r.key))}
+                main={<RuleLine r={r} tiers={d.tiers} />}
+              >
+                <RuleFields
+                  r={r}
+                  tiers={d.tiers}
+                  autoFocus={r.key === added}
+                  onChange={(change) => set(i, change)}
+                  onRemove={() => onChange(d.rules.filter((_, j) => j !== i))}
+                />
+              </EditRow>
             ))}
-          </ol>
-          <div className="form-actions">
-            <button type="button" onClick={add}>
-              Add a rule
-            </button>
-            {(p.rulesComments ?? 0) > 0 && (
-              <span className="muted">
-                A change to the rules writes them anew in {p.path.split('/').pop()}: the {count(p.rulesComments ?? 0, 'comment')}{' '}
-                among them go.
-              </span>
-            )}
-          </div>
+          </ul>
+          {(p.rulesComments ?? 0) > 0 && !same(d.rules, initial.rules) && (
+            <p className="muted">
+              Saving writes the rules anew in {p.path.split('/').pop()}: the {count(p.rulesComments ?? 0, 'comment')} among them go.
+            </p>
+          )}
         </>
       )}
     </section>
+  )
+}
+
+/** A rule in one line: its name, what it applies to, and what it does. */
+function RuleLine({ r, tiers }: { r: RuleDraft; tiers: TierView[] }) {
+  const tier = tiers.find((t) => t.id === r.tier)
+  return (
+    <div className="policy-rule">
+      <div>
+        <strong>{r.name || 'New rule'}</strong>
+        <div className="muted">{ruleApplies(r)}</div>
+      </div>
+      <span>
+        {r.tier !== '' && (
+          <>
+            <span className="muted">At least</span> <TierBadge tier={r.tier} /> {tier && tier.name !== tierName(r.tier) && tier.name}
+          </>
+        )}
+      </span>
+      <span className="muted">{r.holdYears !== '' && `Kept for ${count(Number(r.holdYears), 'year')}`}</span>
+    </div>
   )
 }
 
@@ -463,46 +512,25 @@ function RuleFields({
   onRemove: () => void
 }) {
   const id = `rule-${r.key}`
-  const conditions: [keyof RuleDraft, string][] = [
+  const conditions: ['tags' | 'types' | 'correspondents' | 'paths', string][] = [
     ['tags', 'Tags'],
     ['types', 'Type'],
     ['correspondents', 'Correspondent'],
     ['paths', 'Path'],
   ]
   return (
-    <li className="policy-rule">
-      <div className="policy-rule-head">
-        <label htmlFor={`${id}-name`} className="visually-hidden">
-          Name of the rule
+    <>
+      <div className="policy-grid">
+        <label htmlFor={`${id}-name`}>
+          Name
+          <input
+            id={`${id}-name`}
+            placeholder="Such as Tax papers"
+            autoFocus={autoFocus}
+            value={r.name}
+            onChange={(e) => onChange({ name: e.target.value })}
+          />
         </label>
-        <input
-          id={`${id}-name`}
-          className="policy-rule-name"
-          placeholder="Name, such as Tax papers"
-          autoFocus={autoFocus}
-          value={r.name}
-          onChange={(e) => onChange({ name: e.target.value })}
-        />
-        <ConfirmButton label="Remove" title={r.name ? `Remove the rule ${r.name}?` : 'Remove this rule?'} confirm="Remove the rule" className="ghost" onConfirm={onRemove}>
-          <p>The rule is removed when you save the policies.</p>
-        </ConfirmButton>
-      </div>
-      <fieldset className="policy-rule-match">
-        <legend>Applies to</legend>
-        <div className="policy-rule-fields">
-          {conditions.map(([key, label]) => (
-            <label key={key} htmlFor={`${id}-${key}`}>
-              {label}
-              <input
-                id={`${id}-${key}`}
-                value={r[key] as string}
-                onChange={(e) => onChange({ [key]: e.target.value })}
-              />
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <div className="policy-rule-effect">
         <label htmlFor={`${id}-tier`}>
           At least
           <select id={`${id}-tier`} value={r.tier} onChange={(e) => onChange({ tier: e.target.value })}>
@@ -532,102 +560,158 @@ function RuleFields({
           </span>
         </label>
       </div>
-    </li>
+      <fieldset className="settings-group">
+        <legend>Applies to</legend>
+        <div className="policy-grid four">
+          {conditions.map(([key, label]) => (
+            <label key={key} htmlFor={`${id}-${key}`}>
+              {label}
+              <input id={`${id}-${key}`} value={r[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="policy-fields-foot">
+        <span className="muted">
+          Separate values with commas. In tags and paths, <code>*</code> stands for any text.{' '}
+          <DocsLink to={GUIDE.rules}>How rules work</DocsLink>
+        </span>
+        <ConfirmButton label="Remove" title={r.name ? `Remove the rule ${r.name}?` : 'Remove this rule?'} confirm="Remove the rule" className="ghost" onConfirm={onRemove}>
+          <p>The rule is removed when you save the policies.</p>
+        </ConfirmButton>
+      </div>
+    </>
   )
 }
 
 // --- Settings ----------------------------------------------------------------------------------
 
-function Settings({ d, onChange }: { d: PolicyDraft; onChange: (settings: PolicySettings) => void }) {
+function Settings({ d, initial, onChange }: { d: PolicyDraft; initial: PolicyDraft; onChange: (settings: PolicySettings) => void }) {
   const s = d.settings
   const set = (change: Partial<PolicySettings>) => onChange({ ...s, ...change })
+  const differs = (...keys: (keyof PolicySettings)[]) => keys.some((k) => s[k] !== initial.settings[k])
+  const says = settingLines(s, d.tiers)
   return (
     <section className="panel" aria-labelledby="policy-settings">
       <h2 id="policy-settings">Settings</h2>
-      <fieldset className="settings-group">
-        <legend>Defaults</legend>
-        <div className="settings-fields">
-          <Field id="policy-default-tier" label="Default tier" help={HELP.defaultTier[0]} yaml={HELP.defaultTier[1]}>
-            <select id="policy-default-tier" value={s.defaultTier} onChange={(e) => set({ defaultTier: e.target.value })}>
-              {d.tiers.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field id="policy-trash-days" label="Days in the trash" help={HELP.trash[0]} yaml={HELP.trash[1]}>
-            <input
-              id="policy-trash-days"
-              type="number"
-              min={1}
-              value={s.trashRetentionDays}
-              onChange={(e) => set({ trashRetentionDays: Number(e.target.value) })}
-            />
-          </Field>
-        </div>
-      </fieldset>
-      <fieldset className="settings-group">
-        <legend>Documents that wait for your approval</legend>
-        <div className="settings-fields">
-          <Field id="policy-ask-search" label="A client’s search finds them" help={HELP.askSearch[0]} yaml={HELP.askSearch[1]}>
-            <select id="policy-ask-search" value={s.askSearch} onChange={(e) => set({ askSearch: e.target.value })}>
-              <option value="text">By their text</option>
-              <option value="none">Not at all</option>
-            </select>
-          </Field>
-          <Field id="policy-ask-metadata" label="A client sees of them" help={HELP.askMetadata[0]} yaml={HELP.askMetadata[1]}>
-            <select id="policy-ask-metadata" value={s.askSearchMetadata} onChange={(e) => set({ askSearchMetadata: e.target.value })}>
-              <option value="minimal">Id, type, date and folder</option>
-              <option value="title">Those and the title</option>
-              <option value="full">All their metadata</option>
-            </select>
-          </Field>
-        </div>
-      </fieldset>
-      <fieldset className="settings-group">
-        <legend>Limits per client and hour</legend>
-        <div className="settings-fields">
-          <Field id="policy-brake-docs" label="Documents" help={HELP.documents[0]} yaml={HELP.documents[1]}>
-            <input
-              id="policy-brake-docs"
-              type="number"
-              min={1}
-              value={s.bulkBrakeDocuments}
-              onChange={(e) => set({ bulkBrakeDocuments: Number(e.target.value) })}
-            />
-          </Field>
-          <Field id="policy-brake-kb" label="Kilobytes of text" help={HELP.kilobytes[0]} yaml={HELP.kilobytes[1]}>
-            <input
-              id="policy-brake-kb"
-              type="number"
-              min={1}
-              value={s.bulkBrakeKilobytes}
-              onChange={(e) => set({ bulkBrakeKilobytes: Number(e.target.value) })}
-            />
-          </Field>
-          <Field id="policy-brake-reveals" label="Requests for single values" help={HELP.reveals[0]} yaml={HELP.reveals[1]}>
-            <input
-              id="policy-brake-reveals"
-              type="number"
-              min={0}
-              value={s.bulkBrakeReveals}
-              onChange={(e) => set({ bulkBrakeReveals: Number(e.target.value) })}
-            />
-          </Field>
-        </div>
-      </fieldset>
-      <fieldset className="settings-group">
-        <legend>Search</legend>
-        <div className="settings-fields">
-          <Field id="policy-search-model" label="Search model" help={HELP.searchModel[0]} yaml={HELP.searchModel[1]}>
-            <select id="policy-search-model" value={s.searchModel ?? 'idle'} onChange={(e) => set({ searchModel: e.target.value })}>
-              <option value="idle">Unloaded when idle</option>
-              <option value="keep">Always loaded</option>
-            </select>
-          </Field>
-        </div>
-      </fieldset>
+      <ul className="fold-list">
+        <EditRow
+          name="Defaults"
+          changed={differs('defaultTier', 'trashRetentionDays')}
+          main={
+            <>
+              <strong>Defaults</strong>
+              <div className="muted">{says.defaults}</div>
+            </>
+          }
+        >
+          <div className="settings-fields">
+            <Field id="policy-default-tier" label="Default tier" help={HELP.defaultTier[0]} yaml={HELP.defaultTier[1]}>
+              <select id="policy-default-tier" value={s.defaultTier} onChange={(e) => set({ defaultTier: e.target.value })}>
+                {d.tiers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field id="policy-trash-days" label="Days in the trash" help={HELP.trash[0]} yaml={HELP.trash[1]}>
+              <input
+                id="policy-trash-days"
+                type="number"
+                min={1}
+                value={s.trashRetentionDays}
+                onChange={(e) => set({ trashRetentionDays: Number(e.target.value) })}
+              />
+            </Field>
+          </div>
+        </EditRow>
+        <EditRow
+          name="Documents that wait for your approval"
+          changed={differs('askSearch', 'askSearchMetadata')}
+          main={
+            <>
+              <strong>Documents that wait for your approval</strong>
+              <div className="muted">{says.waiting}</div>
+            </>
+          }
+        >
+          <div className="settings-fields">
+            <Field id="policy-ask-search" label="A client’s search finds them" help={HELP.askSearch[0]} yaml={HELP.askSearch[1]}>
+              <select id="policy-ask-search" value={s.askSearch} onChange={(e) => set({ askSearch: e.target.value })}>
+                <option value="text">By their text</option>
+                <option value="none">Not at all</option>
+              </select>
+            </Field>
+            <Field id="policy-ask-metadata" label="A client sees of them" help={HELP.askMetadata[0]} yaml={HELP.askMetadata[1]}>
+              <select id="policy-ask-metadata" value={s.askSearchMetadata} onChange={(e) => set({ askSearchMetadata: e.target.value })}>
+                <option value="minimal">Id, type, date and folder</option>
+                <option value="title">Those and the title</option>
+                <option value="full">All their metadata</option>
+              </select>
+            </Field>
+          </div>
+        </EditRow>
+        <EditRow
+          name="Limits per client and hour"
+          changed={differs('bulkBrakeDocuments', 'bulkBrakeKilobytes', 'bulkBrakeReveals')}
+          main={
+            <>
+              <strong>Limits per client and hour</strong>
+              <div className="muted">{says.limits}</div>
+            </>
+          }
+        >
+          <div className="settings-fields">
+            <Field id="policy-brake-docs" label="Documents" help={HELP.documents[0]} yaml={HELP.documents[1]}>
+              <input
+                id="policy-brake-docs"
+                type="number"
+                min={1}
+                value={s.bulkBrakeDocuments}
+                onChange={(e) => set({ bulkBrakeDocuments: Number(e.target.value) })}
+              />
+            </Field>
+            <Field id="policy-brake-kb" label="Kilobytes of text" help={HELP.kilobytes[0]} yaml={HELP.kilobytes[1]}>
+              <input
+                id="policy-brake-kb"
+                type="number"
+                min={1}
+                value={s.bulkBrakeKilobytes}
+                onChange={(e) => set({ bulkBrakeKilobytes: Number(e.target.value) })}
+              />
+            </Field>
+            <Field id="policy-brake-reveals" label="Requests for single values" help={HELP.reveals[0]} yaml={HELP.reveals[1]}>
+              <input
+                id="policy-brake-reveals"
+                type="number"
+                min={0}
+                value={s.bulkBrakeReveals}
+                onChange={(e) => set({ bulkBrakeReveals: Number(e.target.value) })}
+              />
+            </Field>
+          </div>
+        </EditRow>
+        <EditRow
+          name="Search"
+          changed={differs('searchModel')}
+          main={
+            <>
+              <strong>Search</strong>
+              <div className="muted">{says.search}</div>
+            </>
+          }
+        >
+          <div className="settings-fields">
+            <Field id="policy-search-model" label="Search model" help={HELP.searchModel[0]} yaml={HELP.searchModel[1]}>
+              <select id="policy-search-model" value={s.searchModel ?? 'idle'} onChange={(e) => set({ searchModel: e.target.value })}>
+                <option value="idle">Unloaded when idle</option>
+                <option value="keep">Always loaded</option>
+              </select>
+            </Field>
+          </div>
+        </EditRow>
+      </ul>
       <p className="muted">
         <DocsLink to={GUIDE.policySettings}>What these settings do</DocsLink>
       </p>

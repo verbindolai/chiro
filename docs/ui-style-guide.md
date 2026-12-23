@@ -47,6 +47,7 @@ So there is no line:
 | Notice, `Notice` | a state the owner should know about | a tinted plane; `warn` and `error` only when something is wrong or missing |
 | State, `StateHead` | how the thing a page is about stands, first on the page (encryption is on, nothing is damaged) | a surface with a shape in the state's colour, the state, one muted line, and the one action that fixes it |
 | Row that opens, `FoldRow` in `ul.fold-list` | things with more facts than a row shows (mirrors, devices) | a row with an icon, what matters, and an arrow for the details; what needs an answer stands under the row, open or not |
+| Row that is edited, `EditRow` on the Policies page | things that are read often and changed seldom (tiers, rules, settings) | one line in words that says how it is set, and **Edit**, which opens its fields under it; a "changed" flag until it is saved. Nobody meets a page of open fields |
 | Finding, `FoldRow` on the Doctor page | something chiro asks or warns about | one plain sentence that names the document, a muted line with what it means, the button that settles it; paths and exact messages only in the details. More than three of a kind are one row |
 | Fold, `details` | what few need: technical details, a file as text | a triangle and a muted label |
 | Empty state, `Empty` | a list without entries | an icon, one sentence, and the action that fills it |
