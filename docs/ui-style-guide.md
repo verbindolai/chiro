@@ -86,6 +86,16 @@ What belongs together stands closer than what does not.
 - Green, amber and red belong to tiers and states, always with a shape or a word beside them.
 - An area's colour is only its small square.
 
+## Forms
+
+- One field per row: the label stands at the left of its field (`.setting-field`, the inbox's
+  `.file-form`).
+- Several fields in a row, as in a document's edit form: every label of the form stands above its
+  field (`.form-grid`).
+- On a phone every label stands above.
+- Every field has a `<label>` linked to it. A placeholder is an example, not a label. Only a field in
+  a table, whose column head names it, or a search has an `aria-label` instead.
+
 ## Buttons
 
 | Kind | For |

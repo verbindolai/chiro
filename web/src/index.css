@@ -6125,16 +6125,6 @@ button.tile[aria-pressed='true'] .tile-icon {
   margin: 0;
 }
 
-.client-add-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.client-add-fields input {
-  flex: 1 1 16rem;
-}
-
 /* Where passkeys cannot work: the sign-in and the setup share it; long commands wrap on a phone. */
 .https-help code {
   overflow-wrap: anywhere;
