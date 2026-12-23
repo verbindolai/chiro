@@ -5,6 +5,7 @@ import { PALETTE_KEY, areaOf, formatDate, splitFolderName } from './format.ts'
 import { useInView, useLoad, useMedia } from './hooks.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { fold, searchFolders } from './match.ts'
+import { beside, openPanel } from './chatpanel.ts'
 import { navigate } from './router.ts'
 import { Thumb } from './thumbs.tsx'
 import type { AttachedView, ChatClientView, ChatView, DocSummary, FolderNode, SearchAnswer } from './types.ts'
@@ -140,7 +141,8 @@ export function SearchPalette({
     } else if (item?.kind === 'ask') {
       // The Chat page makes the conversation and sends the question, as if it were written there.
       hand(item.chat.id, item.q)
-      navigate('/chat/new')
+      if (beside()) openPanel(null)
+      else navigate('/chat')
     } else {
       return
     }

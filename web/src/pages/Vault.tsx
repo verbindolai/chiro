@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, message, query } from '../api.ts'
+import { beside } from '../chatpanel.ts'
 import { askAbout } from '../ask.ts'
 import { FacetStrip } from '../facets.tsx'
 import { Flight } from '../flight.ts'
@@ -257,7 +258,8 @@ function VaultHeader({
   const askable = !!node && p.folder !== ''
   const ask = () => {
     askAbout({ kind: 'folder', target: p.folder })
-    navigate('/chat/new')
+    // A chat beside the page takes it into its field.
+    if (!beside()) navigate('/chat')
   }
 
   // A tier set here or above: a new folder's own tier can only be stricter.

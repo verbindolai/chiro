@@ -46,7 +46,7 @@ function changed() {
   listeners.forEach((listener) => listener())
 }
 
-/** Hands a question to the Chat page's new conversation. The page that is open at `/chat/new` takes it. */
+/** Hands a question to the Chat page's new conversation. The page that is open at `/chat` takes it. */
 export function hand(chat: string | null, text: string, now = Date.now(), attached: AttachedView[] = []): Asked {
   waiting = { chat, text, attached, at: now }
   changed()
@@ -55,7 +55,8 @@ export function hand(chat: string | null, text: string, now = Date.now(), attach
 
 /**
  * Hands [one], a document or a folder, to a new conversation: it waits in the field there for the
- * question about it, and nothing is sent. The caller goes to `/chat/new`.
+ * question about it, and nothing is sent. The caller goes to `/chat`, unless the chat stands beside
+ * the page: the conversation there takes it.
  */
 export function askAbout(one: AttachedView): Asked {
   return hand(null, '', Date.now(), [one])
