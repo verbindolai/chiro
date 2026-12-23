@@ -140,8 +140,8 @@ comes in, at intake, on import and after OCR, glyph by glyph against what the pa
   OCR included.
 - PDFs that came in before the check: `chiro doctor` lists them as notices, and
   `chiro flags my-vault` proposes one plan that adds their flags (`--dry-run` lists them).
-  The web app's Doctor page does both: it checks once a day by itself, and "Propose the flags
-  as a plan" makes the same plan. Flags are only ever added; you take one out yourself.
+  The web app's Doctor page does both: it checks once a day by itself, and **Mark it…**
+  makes the same plan. Flags are only ever added; you take one out yourself.
 
 ## Moving an existing Johnny.Decimal folder in
 

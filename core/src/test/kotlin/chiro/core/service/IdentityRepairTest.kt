@@ -198,6 +198,26 @@ class IdentityRepairTest {
     }
 
     @Test
+    fun `a change taken for damage is accepted when the owner says it was theirs`() {
+        val service = VaultService(vault).also { it.sync() }
+        val id = notesOf("$strom/$bill").data["id"].toString()
+        assertFalse(service.acceptChange(id), "nothing is in doubt")
+        val file = vault.resolve("$strom/$bill").toFile()
+        val modified = file.lastModified()
+        val bytes = file.readBytes()
+        bytes[bytes.size / 2] = (bytes[bytes.size / 2] + 1).toByte()
+        file.writeBytes(bytes)
+        file.setLastModified(modified)
+        service.sync(full = true)
+        assertEquals(1, problems(Problem.Code.HASH_MISMATCH).size)
+
+        assertTrue(service.acceptChange(id))
+        assertEquals(emptySet(), service.snapshot!!.rot)
+        assertEquals(VaultScanner.sha256(file.toPath()), notesOf("$strom/$bill").data["sha256"])
+        assertEquals(emptyList(), problems(Problem.Code.HASH_MISMATCH))
+    }
+
+    @Test
     fun `what does not fit one repair exactly is left for chiro doctor`() {
         val service = VaultService(vault).also { it.sync() }
         // The bill copied to one folder and moved to another, its notes file left behind:

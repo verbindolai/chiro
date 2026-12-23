@@ -697,6 +697,26 @@ into an empty folder and point an instance at it, rather than over the live vaul
 the restored vault as it is, its notes files tell it every document's hash, and `chiro doctor`
 checks it.
 
+## The doctor
+
+The Doctor page checks the vault against its format, once a day by itself and when you choose
+**Check now**. `chiro doctor` runs the same check on the command line. A check changes nothing.
+
+- **Fix this first**: a document may be lost or unprotected. "May be damaged" means the daily full scan
+  saw a file change while its size and time stayed the same, which an edit does not do. Bring the file
+  back from a backup ([Restoring](#restoring)) and put it in the same place: chiro compares it with the
+  checksum in its notes file. If the change was yours, choose **The change was mine…** and chiro takes
+  the file as it is now.
+- **For you to decide**: nothing is lost, but only you know what is right. For two documents with the
+  same content, **Compare…** shows both: trash one, or choose **Keep both** and the doctor stops
+  asking until there is a further copy. chiro remembers that in its data folder, and `chiro doctor`
+  leaves these out too.
+- **Notes**: valid, and nothing to do, such as folder numbers that are not used.
+
+`chiro doctor` calls the first two groups problems and exits with 1 when there are any. PDFs with
+hidden content that is not marked yet are among the notices there; on the page they are for you to
+decide, because one plan marks them all.
+
 ## Offline access
 
 Offline access keeps chosen documents on a phone or computer, encrypted, and opens them there without

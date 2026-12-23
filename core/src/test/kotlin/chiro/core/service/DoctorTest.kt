@@ -4,6 +4,7 @@ import chiro.core.plan.CreateFolder
 import chiro.core.plan.RemoveFolder
 import chiro.core.policy.Policies
 import chiro.core.text.PdfFlags
+import chiro.core.vault.Location
 import chiro.core.vault.NumberGaps
 import chiro.core.vault.Problem
 import chiro.core.vault.VaultScanner
@@ -11,6 +12,7 @@ import java.nio.file.Path
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.CancellationException
+import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.moveTo
@@ -19,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** The doctor as the CLI and the server run it, and the gaps in the numbers it reports. */
@@ -128,6 +131,53 @@ class DoctorTest {
         assertEquals(first.notices, doctor(pdfs = true, verdicts = again).notices)
         var asked = 0
         assertFailsWith<CancellationException> { doctor(pdfs = true, cancelled = { ++asked > 3 }) }
+    }
+
+    @Test
+    fun `duplicates the owner keeps are not listed, until there is one more copy`() {
+        val kept = KeptDuplicates(vault.resolve(".chiro/doctor.json"))
+        val original =
+            scan().documents.first {
+                it.location.zone == Location.Zone.VAULT &&
+                    it.fileName.endsWith(
+                        ".pdf",
+                    )
+            }
+
+        fun copyTo(folder: String) {
+            create(folder)
+            vault.resolve(original.path).copyTo(vault.resolve("$category/$folder/${original.fileName}"))
+            service.sync()
+        }
+
+        fun check() = scan().let { Doctor(vault, it, null, pdfs = false, kept = kept).check() }
+
+        fun ids() = Doctor.copies(scan(), original.path).map { it.meta.id!! }.toSet()
+
+        fun duplicates(result: Doctor.Result) = result.problems.filter { it.code == Problem.Code.DUPLICATE_CONTENT }
+        val before = duplicates(check()).size
+        copyTo("52.18 Kopie")
+        assertEquals(before + 1, duplicates(check()).size)
+        kept.keep(ids())
+        assertEquals(before, duplicates(check()).size)
+        assertEquals(1, check().kept.size)
+        // Another server process reads the same answer.
+        assertTrue(KeptDuplicates(vault.resolve(".chiro/doctor.json")).has(ids()))
+
+        copyTo("52.19 Noch eine Kopie")
+        assertEquals(before + 1, duplicates(check()).size, "a further copy is a new question")
+        kept.keep(ids())
+        assertEquals(before, duplicates(check()).size)
+        kept.forget(ids())
+        assertEquals(before + 1, duplicates(check()).size)
+    }
+
+    @Test
+    fun `what breaks a schema in the trash is a notice, elsewhere a problem`() {
+        fun violation(path: String) = Problem(Problem.Code.SCHEMA_VIOLATION, path, "x")
+        assertTrue(Doctor.isNotice(violation(".trash/2026-11-02 abc/brief.pdf.md")))
+        assertFalse(Doctor.isNotice(violation("$category/52.01 Strom/brief.pdf.md")))
+        assertFalse(Doctor.isNotice(violation("00-09 System/01 Chiro/policies.yaml")))
     }
 
     @Test

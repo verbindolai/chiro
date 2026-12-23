@@ -1,17 +1,27 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { api, CHANGED, message } from '../api.ts'
-import { count, relative } from '../format.ts'
+import { DOCTOR, RESTORING } from '../docs.ts'
+import { asks, folderName, nameOf, noteLine, verdict, wordsFor } from '../doctorwords.ts'
+import { count, formatDate, relative } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { PlanCard } from '../planview.tsx'
-import type { DoctorFinding, DoctorKind, DoctorRunning, DoctorState, PlanView } from '../types.ts'
-import { Empty, ErrorBox, Link, Loading, Notice, PageHeader } from '../ui.tsx'
+import { navigate } from '../router.ts'
+import { Thumb } from '../thumbs.tsx'
+import type { DocDetail, DoctorDocument, DoctorFinding, DoctorKind, DoctorReport, DoctorRunning, DoctorState, PlanView } from '../types.ts'
+import { ConfirmDialog, Copy, DocsLink, Empty, ErrorBox, FoldRow, FolderName, Link, Loading, Notice, PageHeader, StateHead } from '../ui.tsx'
 
-/** How many findings of a kind show before "Show all". */
+/** How many findings of a kind get a row each; more are one row that opens. */
+const APART = 3
+/** How many places a row lists before "Show all". */
 const SHOWN = 25
 
+/** Sends something to the server that ends in a new check, and shows where that stands. */
+type Send = (path: string, body?: unknown) => Promise<string | null>
+
 /**
- * The doctor: the vault checked against its format, as `chiro doctor` does it. The last
- * check stays until the next; one runs at a time, can be cancelled, and runs by itself once a day.
+ * The doctor: the vault checked against its format, as `chiro doctor` does it. First the verdict,
+ * then what to fix, what only the owner can decide, and folded what needs nothing. The last check
+ * stays until the next; one runs at a time, can be cancelled, and runs by itself once a day.
  */
 export default function Doctor() {
   const doctor = useLoad(() => api.get<DoctorState>('/api/doctor'), [])
@@ -28,33 +38,32 @@ export default function Doctor() {
         setState(next)
         if (!next.running) window.dispatchEvent(new Event(CHANGED))
       }, () => undefined)
-    }, 1500)
+    }, 1000)
     return () => window.clearInterval(timer)
   }, [running])
 
   const [busy, run] = useFlight()
-  async function act(path: string) {
-    setError(null)
-    await run(async () => {
-      try {
-        setState(await api.post<DoctorState>(path))
-      } catch (e) {
-        setError(message(e))
-      }
-    })
+  const send: Send = async (path, body) => {
+    try {
+      setState(await api.post<DoctorState>(path, body))
+      return null
+    } catch (e) {
+      return message(e)
+    }
+  }
+  const act = (path: string) => run(async () => setError(await send(path)))
+  // After a plan the last report is out of date: check again. One that runs already will do.
+  const recheck = () => {
+    window.dispatchEvent(new Event(CHANGED))
+    void send('/api/doctor/run')
   }
 
   const last = current?.last ?? null
-  const problems = last?.kinds.filter((k) => !k.notice) ?? []
-  const notices = last?.kinds.filter((k) => k.notice) ?? []
   return (
     <>
-      <PageHeader
-        title="Doctor"
-        description="Checks the vault for damaged files, missing notes and other problems."
-      >
+      <PageHeader title="Doctor" docs={DOCTOR}>
         {current && !running && (
-          <button type="button" className="primary" disabled={busy} onClick={() => void act('/api/doctor/run')}>
+          <button type="button" disabled={busy} onClick={() => void act('/api/doctor/run')}>
             Check now
           </button>
         )}
@@ -62,61 +71,478 @@ export default function Doctor() {
       {error && <ErrorBox error={error} />}
       {doctor.error && <ErrorBox error={doctor.error} onRetry={doctor.reload} />}
       {!current && !doctor.error && <Loading />}
-      {running && <Progress running={running} onCancel={() => void act('/api/doctor/cancel')} />}
       {current?.failed && !running && <Notice kind="error">The last check failed: {current.failed}</Notice>}
+      {running && <Progress running={running} onCancel={() => void act('/api/doctor/cancel')} />}
       {current && !last && !running && <Empty icon="doctor">No check yet.</Empty>}
-      {last && (
+      {last && !running && <Verdict report={last} />}
+      {last && <Findings report={last} send={send} recheck={recheck} />}
+    </>
+  )
+}
+
+function Verdict({ report }: { report: DoctorReport }) {
+  const { ok, title } = verdict(report.kinds)
+  return (
+    <StateHead
+      icon={ok ? 'check' : 'alert'}
+      kind={ok ? 'ok' : 'bad'}
+      title={title}
+      line={
         <>
-          <p className="muted" role="status">
-            Last checked <span title={last.finished}>{relative(last.finished)}</span>
-            {last.trigger === 'schedule' ? ' (daily check)' : ''} in {seconds(last.millis)}:{' '}
-            {count(last.documents, 'document')}, {count(last.folderNotes, 'folder note')}.
-            {!last.tiers && ' Tiers were not checked, because chiro can’t read policies.yaml.'}
-          </p>
-          {last.problems === 0 ? (
-            <Notice kind="ok">No problems.{last.notices > 0 && ` ${count(last.notices, 'notice')}.`}</Notice>
-          ) : (
-            <Notice kind="warn">
-              {count(last.problems, 'problem')}
-              {last.notices > 0 && `, ${count(last.notices, 'notice')}`}.
-            </Notice>
-          )}
-          {problems.length > 0 && (
-            <section className="panel" aria-labelledby="doctor-problems">
-              <h2 id="doctor-problems">Problems</h2>
-              {problems.map((k) => (
-                <Kind key={k.code} kind={k} />
-              ))}
-            </section>
-          )}
-          {notices.length > 0 && (
-            <section className="panel" aria-labelledby="doctor-notices">
-              <h2 id="doctor-notices">Notices</h2>
-              {notices.map((k) => (
-                <Kind key={k.code} kind={k} />
-              ))}
-            </section>
-          )}
-          {last.repairs.length > 0 && (
-            <section className="panel" aria-labelledby="doctor-repairs">
-              <h2 id="doctor-repairs">chiro repairs these by itself</h2>
-              <ul>
-                {last.repairs.map((r) => (
-                  <li key={r} className="break">
-                    {r}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          {count(report.documents, 'document')} checked <span title={report.finished}>{relative(report.finished)}</span>
+          {!report.tiers && '. Tiers were not checked, because chiro can’t read policies.yaml'}
         </>
+      }
+    />
+  )
+}
+
+function Findings({ report, send, recheck }: { report: DoctorReport; send: Send; recheck: () => void }) {
+  const open = report.kinds.filter(asks)
+  const notes = report.kinds.filter((k) => !asks(k))
+  const kept = report.kept ?? []
+  const quiet = notes.reduce((n, k) => n + k.findings.length, 0) + kept.length + report.repairs.length
+  return (
+    <>
+      {(['fix', 'decide'] as const).map((group) => {
+        const kinds = open.filter((k) => wordsFor(k).group === group)
+        if (kinds.length === 0) return null
+        const total = kinds.reduce((n, k) => n + k.findings.length, 0)
+        return (
+          <section key={group} className="panel" aria-labelledby={`doctor-${group}`}>
+            <h2 id={`doctor-${group}`}>
+              {group === 'fix' ? 'Fix this first' : 'For you to decide'} ({total})
+            </h2>
+            <ul className="fold-list doctor-list">
+              {kinds.flatMap((k) =>
+                // One plan marks every PDF, so they are always one row.
+                k.findings.length > APART || (k.code === 'flags_missing' && k.findings.length > 1)
+                  ? [<Many key={k.code} kind={k} send={send} recheck={recheck} />]
+                  : k.findings.map((f) => <One key={`${k.code}:${f.path}`} kind={k} finding={f} send={send} recheck={recheck} />),
+              )}
+            </ul>
+          </section>
+        )
+      })}
+      {quiet > 0 && (
+        <details className="panel">
+          <summary>{count(quiet, 'note')}, nothing to do</summary>
+          <ul className="fold-list doctor-list">
+            {notes.map((k) => (
+              <FoldRow key={k.code} icon="info" name={noteLine(k)} main={`${noteLine(k)} (${k.findings.length})`}>
+                <Places findings={k.findings} />
+                <p className="muted">
+                  <Prose text={k.action} />
+                </p>
+              </FoldRow>
+            ))}
+            {kept.length > 0 && (
+              <FoldRow icon="fileText" name="the documents you keep more than once" main={`Documents you keep more than once (${kept.length})`}>
+                <ul className="doctor-places">
+                  {kept.map((f) => (
+                    <Kept key={f.path} finding={f} send={send} />
+                  ))}
+                </ul>
+              </FoldRow>
+            )}
+            {report.repairs.length > 0 && (
+              <FoldRow icon="check" name="what chiro repairs" main={`chiro repairs these by itself (${report.repairs.length})`}>
+                <ul className="doctor-places">
+                  {report.repairs.map((r) => (
+                    <li key={r} className="muted break">
+                      {r}
+                    </li>
+                  ))}
+                </ul>
+              </FoldRow>
+            )}
+          </ul>
+        </details>
       )}
     </>
   )
 }
 
-function seconds(millis: number): string {
-  return millis < 1000 ? `${millis} ms` : `${(millis / 1000).toFixed(millis < 10000 ? 1 : 0)} s`
+/** One finding as a row: what is wrong, what that means, the way out, and folded where exactly. */
+function One({ kind, finding, send, recheck }: { kind: DoctorKind; finding: DoctorFinding; send: Send; recheck: () => void }) {
+  const words = wordsFor(kind)
+  const title = words.one(finding)
+  const { action, notice } = useAnswer(kind, finding, send, recheck)
+  return (
+    <FoldRow
+      icon={words.icon}
+      tone={words.group === 'fix' ? 'bad' : 'warn'}
+      name={title}
+      main={
+        <>
+          <strong>{title}</strong>
+          <div className="muted">{words.line(finding)}</div>
+        </>
+      }
+      action={action}
+      notice={notice}
+    >
+      <Places findings={[finding]} />
+      <p className="muted">
+        <Prose text={kind.action} />
+      </p>
+    </FoldRow>
+  )
+}
+
+/** Many findings of one kind as one row, each with its own way out inside. */
+function Many({ kind, send, recheck }: { kind: DoctorKind; send: Send; recheck: () => void }) {
+  const words = wordsFor(kind)
+  const [all, setAll] = useState(false)
+  const shown = all ? kind.findings : kind.findings.slice(0, SHOWN)
+  const title = words.many(kind.findings.length)
+  // What answers all of them at once stands on the row; the rest on each finding.
+  const together = kind.code === 'flags_missing' || kind.code === 'not_encrypted' || kind.code === 'encryption_key'
+  const { action, notice } = useAnswer(kind, kind.findings[0], send, recheck)
+  return (
+    <FoldRow
+      icon={words.icon}
+      tone={words.group === 'fix' ? 'bad' : 'warn'}
+      name={title}
+      main={
+        <>
+          <strong>{title}</strong>
+          {together && <div className="muted">{words.line(kind.findings[0])}</div>}
+        </>
+      }
+      action={together ? action : undefined}
+      notice={together ? notice : undefined}
+    >
+      <p className="muted">
+        <Prose text={kind.action} />
+      </p>
+      {together ? (
+        <Places findings={shown} />
+      ) : (
+        <ul className="doctor-places">
+          {shown.map((f) => (
+            <Item key={f.path} kind={kind} finding={f} send={send} recheck={recheck} />
+          ))}
+        </ul>
+      )}
+      {kind.findings.length > shown.length && (
+        <button type="button" className="link handle" onClick={() => setAll(true)}>
+          Show all {kind.findings.length}
+        </button>
+      )}
+    </FoldRow>
+  )
+}
+
+function Item({ kind, finding, send, recheck }: { kind: DoctorKind; finding: DoctorFinding; send: Send; recheck: () => void }) {
+  const { action, notice } = useAnswer(kind, finding, send, recheck)
+  return (
+    <li>
+      <Place finding={finding} />
+      {action}
+      {notice}
+    </li>
+  )
+}
+
+/** The way out of a finding: its buttons, and the plan or refusal that came of them. */
+function useAnswer(
+  kind: DoctorKind,
+  finding: DoctorFinding,
+  send: Send,
+  recheck: () => void,
+): { action: ReactNode; notice: ReactNode } {
+  const [plan, setPlan] = useState<PlanView | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [asking, setAsking] = useState<'backup' | 'mine' | 'compare' | null>(null)
+  const [busy, run] = useFlight()
+
+  async function propose(path: string, body?: unknown): Promise<string | null> {
+    try {
+      setPlan(await api.post<PlanView>(path, body))
+      window.dispatchEvent(new Event(CHANGED))
+      return null
+    } catch (e) {
+      return message(e)
+    }
+  }
+  const ask = (path: string, body?: unknown) => run(async () => setError(await propose(path, body)))
+  const close = () => setAsking(null)
+  const id = finding.document
+
+  let action: ReactNode = null
+  switch (kind.code) {
+    case 'hash_mismatch':
+      action = (
+        <div className="doctor-actions">
+          {finding.damaged && id && (
+            <button type="button" className="ghost" onClick={() => setAsking('mine')}>
+              The change was mine…
+            </button>
+          )}
+          <button type="button" className="primary" onClick={() => setAsking('backup')}>
+            Find it in a backup…
+          </button>
+        </div>
+      )
+      break
+    case 'encrypted_file':
+      action = (
+        <button type="button" onClick={() => setAsking('backup')}>
+          Find it in a backup…
+        </button>
+      )
+      break
+    case 'encryption_key':
+    case 'not_encrypted':
+      action = (
+        <Link to="/encryption" className="button">
+          Open Encryption
+        </Link>
+      )
+      break
+    case 'duplicate_content':
+      if ((finding.copies?.length ?? 0) > 1 && finding.copies!.every((c) => c.id)) {
+        action = (
+          <button type="button" onClick={() => setAsking('compare')}>
+            Compare…
+          </button>
+        )
+      }
+      break
+    case 'tier_loosening':
+      if (id) {
+        action = (
+          <button type="button" disabled={busy} onClick={() => void ask(`/api/documents/${id}/edit`, { tier: '' })}>
+            Remove the setting…
+          </button>
+        )
+      }
+      break
+    case 'flags_missing':
+      action = (
+        <button type="button" disabled={busy} onClick={() => void ask('/api/doctor/flags')}>
+          Mark {kind.findings.length > 1 ? 'them' : 'it'}…
+        </button>
+      )
+      break
+  }
+  if (!action) {
+    const to = linkOf(finding)
+    if (to) {
+      action = (
+        <Link to={to} className="button">
+          {id ? 'Open' : 'Open folder'}
+        </Link>
+      )
+    }
+  }
+
+  const name = nameOf(finding)
+  const notice = (
+    <>
+      {error && <ErrorBox error={error} />}
+      {plan && (
+        <PlanCard
+          plan={plan}
+          onDone={(outcome) => {
+            setPlan(null)
+            if (outcome === 'applied') recheck()
+            else window.dispatchEvent(new Event(CHANGED))
+          }}
+        />
+      )}
+    </>
+  )
+  // Beside the buttons: a dialog is no part of the row's text.
+  const dialogs = (
+    <>
+      {asking === 'backup' && (
+        <ConfirmDialog
+          title={`Bring back ${name}`}
+          confirm="Open Backups"
+          onConfirm={async () => {
+            navigate('/backups')
+            return null
+          }}
+          onClose={close}
+        >
+          <p>Restore this file from a snapshot made before it changed, and put it in the same place:</p>
+          <p>
+            <code className="break">{finding.path}</code> <Copy text={finding.path} />
+          </p>
+          <p className="muted">
+            At the next check, chiro compares it with the checksum in its notes. <DocsLink to={RESTORING}>How to restore a file</DocsLink>
+          </p>
+        </ConfirmDialog>
+      )}
+      {asking === 'mine' && (
+        <ConfirmDialog
+          title="Was the change yours?"
+          confirm="Take the file as it is"
+          onConfirm={() => send(`/api/doctor/changes/${id}/accept`)}
+          onClose={close}
+        >
+          <p>
+            Open <Link to={`/documents/${id}`}>{name}</Link> first and look at every page. chiro then takes the file as it is now,
+            and can’t tell any more that it was damaged.
+          </p>
+        </ConfirmDialog>
+      )}
+      {asking === 'compare' && (
+        <Compare
+          copies={finding.copies!}
+          onKeep={() => send('/api/doctor/keep', { documents: finding.copies!.map((c) => c.id) })}
+          onTrash={(doc) => propose(`/api/documents/${doc.id}/trash`)}
+          onClose={close}
+        />
+      )}
+    </>
+  )
+  return {
+    action: action && (
+      <>
+        {action}
+        {dialogs}
+      </>
+    ),
+    notice: error || plan ? notice : null,
+  }
+}
+
+/** Equal documents side by side: trash one of them, or keep them all. */
+function Compare({
+  copies,
+  onKeep,
+  onTrash,
+  onClose,
+}: {
+  copies: DoctorDocument[]
+  onKeep: () => Promise<string | null>
+  onTrash: (doc: DoctorDocument) => Promise<string | null>
+  onClose: () => void
+}) {
+  const [error, setError] = useState<string | null>(null)
+  const [busy, run] = useFlight()
+  const details = useLoad(
+    () => Promise.all(copies.map((c) => api.get<DocDetail>(`/api/documents/${c.id}`))),
+    [copies.map((c) => c.id).join()],
+  )
+  return (
+    <ConfirmDialog
+      wide
+      title={copies.length > 2 ? `The same document ${copies.length} times` : 'The same document twice'}
+      confirm={copies.length > 2 ? 'Keep all' : 'Keep both'}
+      onConfirm={onKeep}
+      onClose={onClose}
+    >
+      <p>The files are identical. Only the folder and the notes can differ.</p>
+      {details.error && <ErrorBox error={details.error} onRetry={details.reload} />}
+      {!details.data && !details.error && <Loading />}
+      {details.data && (
+        <div className="doctor-compare">
+          <Thumb doc={details.data[0].doc} width={120} />
+          <ul>
+            {details.data.map(({ doc }) => (
+              <li key={doc.id} className="row">
+                <div>
+                  <FolderName path={doc.folder} />
+                  <div>
+                    <Link to={`/documents/${doc.id}`}>{doc.title}</Link>
+                  </div>
+                  <div className="muted">
+                    {[doc.date && formatDate(doc.date), doc.correspondent, doc.filed && `filed ${formatDate(doc.filed.slice(0, 10))}`]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      const problem = await onTrash({ id: doc.id, path: doc.path, title: doc.title })
+                      if (problem) setError(problem)
+                      else onClose()
+                    })
+                  }
+                >
+                  Trash this one…
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {error && <ErrorBox error={error} />}
+    </ConfirmDialog>
+  )
+}
+
+/** Documents the owner keeps more than once, and the way back. */
+function Kept({ finding, send }: { finding: DoctorFinding; send: Send }) {
+  const [error, setError] = useState<string | null>(null)
+  const [busy, run] = useFlight()
+  const copies = finding.copies ?? []
+  return (
+    <li>
+      {nameOf(finding)}
+      <div className="muted">{copies.map((c) => folderName(c.path)).join(', ')}</div>
+      <button
+        type="button"
+        className="link handle"
+        disabled={busy}
+        onClick={() =>
+          void run(async () => setError(await send('/api/doctor/keep', { documents: copies.map((c) => c.id), keep: false })))
+        }
+      >
+        Ask again
+      </button>
+      {error && <ErrorBox error={error} />}
+    </li>
+  )
+}
+
+function Places({ findings }: { findings: DoctorFinding[] }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? findings : findings.slice(0, SHOWN)
+  return (
+    <>
+      <ul className="doctor-places">
+        {shown.map((f) => (
+          <li key={f.path}>
+            <Place finding={f} />
+          </li>
+        ))}
+      </ul>
+      {findings.length > shown.length && (
+        <button type="button" className="link handle" onClick={() => setAll(true)}>
+          Show all {findings.length}
+        </button>
+      )}
+    </>
+  )
+}
+
+/** Where a finding is, each copy of a duplicate for itself, and what the check said exactly. */
+function Place({ finding }: { finding: DoctorFinding }) {
+  if (finding.copies?.length) {
+    return (
+      <>
+        {finding.copies.map((c) => (
+          <div key={c.path}>
+            <Where path={c.path} document={c.id} />
+          </div>
+        ))}
+      </>
+    )
+  }
+  return (
+    <>
+      <Where path={finding.path} document={finding.document} />
+      <div className="muted break">{finding.message}</div>
+    </>
+  )
 }
 
 const STEPS: Record<string, string> = {
@@ -130,95 +556,49 @@ const STEPS: Record<string, string> = {
 function Progress({ running, onCancel }: { running: DoctorRunning; onCancel: () => void }) {
   const pct = running.total > 0 ? Math.round((100 * running.done) / running.total) : 0
   return (
-    <Notice kind="info">
-      <strong>
-        {running.trigger === 'schedule' ? 'The daily check runs' : 'Checking'}: {STEPS[running.step] ?? running.step}
-        {running.total > 0 && ` (${running.done} of ${running.total})`}
-      </strong>
-      {running.total > 0 && (
-        <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <span style={{ width: `${pct}%` }} />
-        </div>
-      )}
-      <span className="muted">
-        Started <span title={running.started}>{relative(running.started)}</span>.
-      </span>
-      <span>
-        <button disabled={running.cancelling} onClick={onCancel}>
-          {running.cancelling ? 'Cancelling…' : 'Cancel'}
-        </button>
-      </span>
-    </Notice>
-  )
-}
-
-/** One kind of finding: what it means, what to do, and where. */
-function Kind({ kind }: { kind: DoctorKind }) {
-  const [all, setAll] = useState(false)
-  const shown = all ? kind.findings : kind.findings.slice(0, SHOWN)
-  return (
-    <details className="row doctor-kind" open={kind.findings.length <= 5}>
-      <summary>
-        <strong>{kind.label}</strong> <span className="muted">({kind.findings.length})</span>
-      </summary>
-      <p>
-        <Prose text={kind.meaning} />
-      </p>
-      <p>
-        <span className="muted">What to do: </span>
-        <Prose text={kind.action} />
-      </p>
-      {kind.code === 'flags_missing' && <ProposeFlags />}
-      <ul className="doctor-findings">
-        {shown.map((f) => (
-          <li key={f.path}>
-            <Where finding={f} />
-            <div className="muted break">{f.message}</div>
-          </li>
-        ))}
-      </ul>
-      {kind.findings.length > shown.length && (
-        <button type="button" className="link handle" onClick={() => setAll(true)}>
-          Show all {kind.findings.length}
-        </button>
-      )}
-    </details>
+    <StateHead
+      icon="doctor"
+      kind="off"
+      title={running.trigger === 'schedule' ? 'The daily check runs' : 'Checking…'}
+      line={
+        <>
+          {STEPS[running.step] ?? running.step}
+          {running.total > 0 && ` (${running.done} of ${running.total})`}
+          {running.total > 0 && (
+            <div className="progress" role="progressbar" aria-label="Check" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              <span style={{ width: `${pct}%` }} />
+            </div>
+          )}
+        </>
+      }
+    >
+      <button type="button" disabled={running.cancelling} onClick={onCancel}>
+        {running.cancelling ? 'Cancelling…' : 'Cancel'}
+      </button>
+    </StateHead>
   )
 }
 
 /** Text with `names` in backticks, as code. */
 function Prose({ text }: { text: string }) {
-  return (
-    <>
-      {text.split('`').map((part, i) =>
-        i % 2 === 1 ? (
-          <code key={i}>{part}</code>
-        ) : (
-          part
-        ),
-      )}
-    </>
-  )
+  return <>{text.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part))}</>
 }
 
 /** A document's page, a folder in the Vault, or the path as it is. */
-function Where({ finding }: { finding: DoctorFinding }) {
-  if (finding.document) {
-    return (
-      <Link to={`/documents/${finding.document}`} className="break">
-        {finding.path}
-      </Link>
-    )
-  }
-  const folder = folderOf(finding.path)
-  if (folder) {
-    return (
-      <Link to={`/vault?folder=${encodeURIComponent(folder)}`} className="break">
-        {finding.path}
-      </Link>
-    )
-  }
-  return <code className="break">{finding.path}</code>
+function Where({ path, document }: { path: string; document?: string | null }) {
+  const to = linkOf({ path, document })
+  if (!to) return <code className="break">{path}</code>
+  return (
+    <Link to={to} className="break">
+      {path}
+    </Link>
+  )
+}
+
+function linkOf({ path, document }: { path: string; document?: string | null }): string | null {
+  if (document) return `/documents/${document}`
+  const folder = folderOf(path)
+  return folder ? `/vault?folder=${encodeURIComponent(folder)}` : null
 }
 
 /** The folder of the Vault a path names: itself when it is a folder of the filed area, else the one it lies in. */
@@ -226,47 +606,4 @@ function folderOf(path: string): string | null {
   if (path.startsWith('.') || path.startsWith('00-09') || !/^\d0-\d9 /.test(path)) return null
   const last = path.split('/').pop() ?? ''
   return /\.[a-z0-9]{1,5}$/i.test(last) ? path.split('/').slice(0, -1).join('/') : path
-}
-
-/** The missing flags as one plan, shown here for review (what `chiro flags` proposes). */
-function ProposeFlags() {
-  const [plan, setPlan] = useState<PlanView | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [done, setDone] = useState<string | null>(null)
-
-  async function propose() {
-    setBusy(true)
-    setError(null)
-    try {
-      setPlan(await api.post<PlanView>('/api/doctor/flags'))
-      window.dispatchEvent(new Event(CHANGED))
-    } catch (e) {
-      setError(message(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  if (done) return <Notice kind="ok">{done} The next check no longer lists them.</Notice>
-  if (plan) {
-    return (
-      <PlanCard
-        plan={plan}
-        onDone={(outcome) => {
-          setPlan(null)
-          setDone(outcome === 'applied' ? 'Flags added.' : 'Plan rejected; nothing changed.')
-          window.dispatchEvent(new Event(CHANGED))
-        }}
-      />
-    )
-  }
-  return (
-    <p>
-      <button disabled={busy} onClick={() => void propose()}>
-        Propose the flags as a plan
-      </button>
-      {error && <ErrorBox error={error} />}
-    </p>
-  )
 }

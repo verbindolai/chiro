@@ -3,6 +3,7 @@ package chiro.server
 import chiro.core.approval.Notifier
 import chiro.core.knownsecrets.KnownSecretsSource
 import chiro.core.service.VaultService
+import chiro.core.vault.Location
 import chiro.server.web.DoctorRuns
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.ApplicationTestBuilder
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
+import kotlin.io.path.copyTo
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.exists
 import kotlin.io.path.writeText
@@ -90,6 +92,74 @@ class DoctorApiTest {
             // The missing flags become one plan, for review.
             val plan = browser.postJson("/api/doctor/flags")
             assertEquals(service.pendingPlans().single().id, plan.str("id"))
+        }
+
+    @Test
+    fun `the owner keeps both of two equal documents, and is asked again on request`() =
+        testApplication {
+            val folder = "10-19 Finanzen/12 Rechnungen & Belege/12.02 Bohnenglück"
+            val original =
+                service.snapshot!!.documents.first {
+                    it.location.zone == Location.Zone.VAULT &&
+                        it.fileName.endsWith(".pdf") &&
+                        it.location.folder != folder
+                }
+            vault.resolve(original.path).copyTo(vault.resolve("$folder/Kopie.pdf"))
+            service.sync()
+            start()
+            val browser = signedIn(vault)
+            browser.postJson("/api/doctor/run")
+
+            fun copies(state: JsonElement) =
+                kinds(state)["duplicate_content"]
+                    ?.jsonObject
+                    ?.get("findings")
+                    ?.jsonArray
+                    .orEmpty()
+                    .map { f -> f.jsonObject["copies"]!!.jsonArray.map { it.str("id")!! } }
+                    .firstOrNull { original.meta.id in it }
+            val ids = assertNotNull(copies(browser.settled()))
+            assertEquals(2, ids.size)
+            val named = ids.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
+
+            browser.postJson("/api/doctor/keep", """{"documents":$named}""")
+            val kept = browser.settled()
+            assertNull(copies(kept))
+            assertEquals(
+                1,
+                kept.jsonObject["last"]!!
+                    .jsonObject["kept"]!!
+                    .jsonArray.size,
+            )
+
+            browser.postJson("/api/doctor/keep", """{"documents":$named,"keep":false}""")
+            assertNotNull(copies(browser.settled()))
+
+            // Two documents that differ are no duplicate to keep.
+            val other =
+                service.snapshot!!
+                    .documents
+                    .first { it.meta.id != null && it.meta.id !in ids }
+                    .meta.id
+            val refused = browser.post("/api/doctor/keep", """{"documents":["${ids[0]}","$other"]}""")
+            assertEquals(HttpStatusCode.Conflict, refused.status)
+        }
+
+    @Test
+    fun `a tier with no effect says which one counts`() =
+        testApplication {
+            start()
+            val browser = signedIn(vault)
+            browser.postJson("/api/doctor/run")
+            val finding =
+                kinds(browser.settled())
+                    .getValue("tier_loosening")
+                    .jsonObject["findings"]!!
+                    .jsonArray
+                    .single()
+            assertNotNull(finding.str("title"))
+            assertNotNull(finding.str("tier"))
+            assertNotNull(finding.str("above"))
         }
 
     @Test

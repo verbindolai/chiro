@@ -11,6 +11,7 @@ import chiro.core.search.Embedder
 import chiro.core.search.SearchIndex
 import chiro.core.service.Doctor
 import chiro.core.service.IdentityRepair
+import chiro.core.service.KeptDuplicates
 import chiro.core.vault.FingerprintCache
 import chiro.core.vault.Location
 import chiro.core.vault.Problem
@@ -227,7 +228,15 @@ class DoctorCommand : CliktCommand(name = "doctor") {
         val rot = FingerprintCache(vault.resolve(".chiro/fingerprints.json")).rot()
         val snapshot = VaultScanner(vault, verifyHashes = !noHashes).scan().let { it.copy(rot = rot) }
         val policies = loadPolicies(snapshot)
-        val result = Doctor(vault, snapshot, policies, pdfs = !noPdfs, keyPin = KeyPin.of(vault)).check()
+        val result =
+            Doctor(
+                vault,
+                snapshot,
+                policies,
+                pdfs = !noPdfs,
+                keyPin = KeyPin.of(vault),
+                kept = KeptDuplicates.of(vault),
+            ).check()
         val problems = result.problems
         val notices = result.notices
         VaultFolder.refusal(vault)?.let {
@@ -247,6 +256,10 @@ class DoctorCommand : CliktCommand(name = "doctor") {
             echo("")
             echo("${plural(notices.size, "notice")}, valid but worth a look:")
             list(notices)
+        }
+        if (result.kept.isNotEmpty()) {
+            echo("")
+            echo("${plural(result.kept.size, "duplicate")} you keep on purpose, not listed.")
         }
         if (result.repairs.isNotEmpty()) {
             echo("")
