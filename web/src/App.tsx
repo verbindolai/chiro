@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { api, CHANGED, onSignedOut, setCsrf } from './api.ts'
 import Ai from './pages/Ai.tsx'
 import Backups from './pages/Backups.tsx'
-import Chats, { ChatThread } from './pages/Chat.tsx'
+import Chats, { ChatPanel, ChatThread } from './pages/Chat.tsx'
 import Clients from './pages/Clients.tsx'
 import Connect from './pages/Connect.tsx'
 import Doctor from './pages/Doctor.tsx'
@@ -34,7 +34,8 @@ import { UnlockedBar } from './unlockview.tsx'
 import { currentInstallation } from './deviceMirrors.ts'
 import { lockOtherReaders } from './offlineShell.ts'
 import { PALETTE_KEY } from './format.ts'
-import { useLoad } from './hooks.ts'
+import { useLoad, useMedia } from './hooks.ts'
+import { forgetChat, isChatPath, leftFrom, panelNow, ROOM, watchPanel } from './chatpanel.ts'
 import { SearchPalette, type PageLink } from './palette.tsx'
 import { match, navigate, useLocation } from './router.ts'
 import { ErrorBox, Link, Loading } from './ui.tsx'
@@ -67,10 +68,11 @@ const PAGES: Page[] = [
   { path: '/browse', render: () => <Redirect to={`/vault${window.location.search}`} /> },
   { path: '/documents/:id', render: (p) => <Document key={p.id} id={p.id} /> },
   { path: '/offline-access', label: 'Offline access', icon: 'download', group: 'Archive', render: () => <OfflineAccess /> },
-  { path: '/chat', label: 'Chat', icon: 'chat', group: 'Archive', render: () => <Chats /> },
-  // One conversation; "new" is one that is made with its first question. Both are the same page, so
-  // the first question goes on when the address gets the new conversation's id.
-  { path: '/chat/new', render: () => <ChatThread id={null} /> },
+  { path: '/chat', label: 'Chat', icon: 'chat', group: 'Archive', render: () => <ChatThread id={null} /> },
+  // Chat opens a new conversation, made with its first question. It and one that is there are the
+  // same page, so the first question goes on when the address gets the new conversation's id.
+  { path: '/chat/new', render: () => <Redirect to="/chat" /> },
+  { path: '/chat/all', render: () => <Chats /> },
   { path: '/chat/:id', render: (p) => <ChatThread id={p.id} /> },
   { path: '/plans', label: 'Plans', icon: 'plans', group: 'Archive', count: 'plans', render: () => <Plans /> },
   {
@@ -142,6 +144,7 @@ export default function App() {
   useEffect(
     () =>
       onSignedOut(() => {
+        forgetChat()
         lock()
         lockOtherReaders()
         load()
@@ -177,6 +180,7 @@ export default function App() {
     <Shell
       session={session}
       signOut={() => {
+        forgetChat()
         lock()
         lockOtherReaders()
         setCsrf(null)
@@ -199,7 +203,15 @@ function Unreachable({ error, onRetry }: { error: string; onRetry: () => void })
 }
 
 function Shell({ session, signOut }: { session: Session; signOut: () => void }) {
-  const { path } = useLocation()
+  const { path, query } = useLocation()
+  const search = query.toString()
+  // The chat stands beside every page but its own, where the window has room for both.
+  const panel = useSyncExternalStore(watchPanel, panelNow)
+  const room = useMedia(ROOM)
+  const beside = panel.open && room && !isChatPath(path)
+  useEffect(() => {
+    if (!isChatPath(path)) leftFrom(search ? `${path}?${search}` : path)
+  }, [path, search])
   const [menu, setMenu] = useState<string | null>(null)
   const [palette, setPalette] = useState(false)
   // The menu closes on its own when the page changes.
@@ -242,7 +254,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
   const count = (p: Page) => (p.count && counts && counts[p.count] > 0 ? counts[p.count] : 0)
 
   return (
-    <div className="shell">
+    <div className={beside ? 'shell beside' : 'shell'}>
       <header className="topbar">
         <Link to="/" className="brand" aria-label="chiro, overview">
           <Wordmark />
@@ -275,7 +287,13 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
                 const n = count(p)
                 return (
                   <li key={p.path}>
-                    <Link to={p.path} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}>
+                    <Link
+                      // With the chat beside the page, Chat gives that conversation the whole page.
+                      to={beside && p.path === '/chat' && panel.id ? `/chat/${panel.id}` : p.path}
+                      className={active ? 'active' : ''}
+                      aria-current={active ? 'page' : undefined}
+                      title={beside ? p.label : undefined}
+                    >
                       {p.icon && <Icon name={p.icon} />}
                       <span className="nav-label">{p.label}</span>
                       {n > 0 && (
@@ -312,6 +330,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
           {content}
         </div>
       </main>
+      {beside && <ChatPanel id={panel.id} />}
       {palette && <SearchPalette pages={pageLinks(pages)} onClose={() => setPalette(false)} />}
       <nav className="tabbar" aria-label="Shortcuts">
         {TABS.map((to) => {

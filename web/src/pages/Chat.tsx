@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { api, ApiError, CHANGED, message } from '../api.ts'
 import { fresh as unsent, handed, remember, remembered, take, watch, type Asked } from '../ask.ts'
 import {
@@ -23,6 +23,7 @@ import {
   type PlanState,
   type Turn,
 } from '../chat.ts'
+import { closePanel, draftOf, dropFromPanel, holdInPanel, keepDraft, lastPage, openPanel, ROOM } from '../chatpanel.ts'
 import { GUIDE } from '../docs.ts'
 import { count, relative, tierName } from '../format.ts'
 import { useFlight, useLoad, useMedia } from '../hooks.ts'
@@ -89,11 +90,11 @@ export default function Chats() {
   return (
     <>
       <PageHeader
-        title="Chat"
+        title="Conversations"
         docs={GUIDE.chat}
       >
         {chats.length > 0 && (
-          <button type="button" className="primary" onClick={() => navigate('/chat/new')}>
+          <button type="button" className="primary" onClick={() => navigate('/chat')}>
             <Icon name="plus" size={16} />
             New chat
           </button>
@@ -161,7 +162,12 @@ export default function Chats() {
           title="Remove this conversation?"
           confirm="Remove"
           danger
-          onConfirm={() => change(`/api/chat/conversations/${removing.id}/remove`, {}, changed)}
+          onConfirm={() =>
+            change(`/api/chat/conversations/${removing.id}/remove`, {}, (said) => {
+              dropFromPanel(removing.id)
+              changed(said)
+            })
+          }
           onClose={() => setRemoving(null)}
         >
           <p>
@@ -227,7 +233,12 @@ function Keeping({ view, onChanged }: { view: ChatView; onChanged: (message: str
               label="Remove all conversations"
               title={`Remove ${view.conversations.length === 1 ? 'the conversation' : `all ${view.conversations.length} conversations`}?`}
               confirm="Remove all"
-              onConfirm={() => change('/api/chat/conversations/remove-all', {}, onChanged)}
+              onConfirm={() =>
+                change('/api/chat/conversations/remove-all', {}, (said) => {
+                  dropFromPanel(null)
+                  onChanged(said)
+                })
+              }
             >
               <p>
                 They are deleted from this server. This can’t be undone.
@@ -242,14 +253,30 @@ function Keeping({ view, onChanged }: { view: ChatView; onChanged: (message: str
 
 /**
  * One conversation: what was asked and answered, the answer that comes in, and the field for the
- * next question. Without an [id] it is a new one, made with its first question.
+ * next question. Without an [id] it is a new one, made with its first question. In the [panel]
+ * beside another page it is the same conversation, with the panel's own way to move about.
  */
-export function ChatThread({ id }: { id: string | null }) {
+export function ChatThread({ id, panel = false }: { id: string | null; panel?: boolean }) {
   const [state, dispatch] = useReducer(thread, id, opened)
   // The address names the conversation. One made here is already the one it names; any other starts the page afresh.
   useLayoutEffect(() => {
     dispatch({ type: 'open', id })
   }, [id])
+  const room = useMedia(ROOM)
+  // An open panel holds what the page shows, so it goes on beside the next page.
+  const held = state.id
+  useEffect(() => {
+    if (!panel && held === id) holdInPanel(id)
+  }, [panel, held, id])
+  // What scrolls: the window, or the panel's own box.
+  const scroll = useRef<HTMLDivElement>(null)
+  /** Shows the conversation [to], or a new one, where this one stands. */
+  const show = (to: string | null, replace = false) => {
+    // One made just now does not bring back a panel that was closed meanwhile.
+    if (panel && replace) holdInPanel(to)
+    else if (panel) openPanel(to)
+    else navigate(to ? `/chat/${to}` : '/chat', { replace })
+  }
 
   // The chats of this chiro: a new conversation picks one, and every page says how long it is kept.
   const overview = useLoad(() => api.get<ChatView>('/api/chat'), [])
@@ -258,7 +285,8 @@ export function ChatThread({ id }: { id: string | null }) {
   // What comes with the page, for a new conversation only: a question from the search palette, or
   // a document or a folder from its own page.
   const handedOver = useSyncExternalStore(watch, handed)
-  const asked = id === null ? handedOver : null
+  // Beside a page, the conversation that is open takes a document or a folder too.
+  const asked = id === null || (panel && !handedOver?.text) ? handedOver : null
 
   const load = useCallback((conversation: string) => {
     api.get<ConversationView>(`/api/chat/conversations/${conversation}`).then(
@@ -319,45 +347,66 @@ export function ChatThread({ id }: { id: string | null }) {
   useEffect(() => {
     // Only your own way up leaves the end: when the page grows faster than it scrolls (a card that
     // comes right after the line it replaces), it is behind for a moment and still follows.
-    let last = window.scrollY
+    const own = scroll.current
+    const place = () =>
+      own
+        ? { y: own.scrollTop, view: own.clientHeight, all: own.scrollHeight }
+        : { y: window.scrollY, view: window.innerHeight, all: document.documentElement.scrollHeight }
+    let last = place().y
     const onScroll = () => {
-      const y = window.scrollY
-      if (window.innerHeight + y >= document.documentElement.scrollHeight - 120) atEnd.current = true
+      const { y, view, all } = place()
+      if (view + y >= all - 120) atEnd.current = true
       else if (y < last) atEnd.current = false
       last = y
     }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    const target = own ?? window
+    target.addEventListener('scroll', onScroll, { passive: true })
+    return () => target.removeEventListener('scroll', onScroll)
   }, [])
   const length = items.length
   const text = state.live?.text ?? ''
   const loaded = state.conversation !== null
   useLayoutEffect(() => {
-    if (atEnd.current) window.scrollTo(0, document.documentElement.scrollHeight)
+    if (atEnd.current) toEnd(scroll.current)
   }, [length, text, loaded, flying])
   // What stands at the end can grow after it came: a request's card once chiro said what would be sent.
   const [box, setBox] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     if (!box || typeof ResizeObserver === 'undefined') return
     const grown = new ResizeObserver(() => {
-      if (atEnd.current) window.scrollTo(0, document.documentElement.scrollHeight)
+      if (atEnd.current) toEnd(scroll.current)
     })
     grown.observe(box)
     return () => grown.disconnect()
   }, [box])
 
   const conversation = state.conversation
+  // One that takes no more questions has no field for what was handed over: a new one takes it.
+  const refuses = panel && asked !== null && !!conversation?.closed
+  useEffect(() => {
+    if (refuses) openPanel(null)
+  }, [refuses])
+
+  const title = conversation?.title || firstWords(items) || 'New chat'
+  const framed = (body: ReactNode) =>
+    panel ? (
+      <PanelFrame id={shownId} title={title} scroll={scroll}>
+        {body}
+      </PanelFrame>
+    ) : (
+      body
+    )
   if (!conversation && state.error) {
-    return (
+    return framed(
       <>
-        <Crumbs />
+        {!panel && <Crumbs />}
         <ErrorBox error={state.error} onRetry={shownId ? () => dispatch({ type: 'retry' }) : undefined} />
-      </>
+      </>,
     )
   }
-  if (shownId !== null && !conversation) return <Loading />
+  if (shownId !== null && !conversation) return framed(<Loading />)
   if (shownId === null && !chats) {
-    return overview.error ? <ErrorBox error={overview.error} onRetry={overview.reload} /> : <Loading />
+    return framed(overview.error ? <ErrorBox error={overview.error} onRetry={overview.reload} /> : <Loading />)
   }
 
   // A new conversation is with the chat picked here: the one a handed question names, the one
@@ -373,10 +422,14 @@ export function ChatThread({ id }: { id: string | null }) {
   const chat = conversation ? (conversation.chat ?? null) : fresh
 
   if (!conversation && !fresh) {
-    return (
+    return framed(
       <>
-        <Crumbs />
-        <PageHeader title="New chat" />
+        {!panel && (
+          <>
+            <Crumbs />
+            <PageHeader title="New chat" />
+          </>
+        )}
         <Empty
           icon="chat"
           action={
@@ -387,7 +440,7 @@ export function ChatThread({ id }: { id: string | null }) {
         >
           No chat is set up yet.
         </Empty>
-      </>
+      </>,
     )
   }
 
@@ -403,7 +456,8 @@ export function ChatThread({ id }: { id: string | null }) {
         const made = await api.post<ConversationView>('/api/chat/conversations', { client: fresh.id })
         remember(fresh.id)
         dispatch({ type: 'made', conversation: made })
-        navigate(`/chat/${made.id}`, { replace: true })
+        keepDraft(null, { text: '', attached: [] })
+        show(made.id, true)
         to = made.id
       }
       await api.post(`/api/chat/conversations/${to}/messages`, { text: question, attached: references(attached) })
@@ -417,38 +471,76 @@ export function ChatThread({ id }: { id: string | null }) {
 
   const busy = state.live !== null
   const closed = conversation ? (conversation.closed ?? null) : (fresh?.problem ?? null)
-  return (
+  const pick = !conversation && offered.length > 1 && fresh && (
+    <label className="chat-pick">
+      <span className="visually-hidden">Chat with</span>
+      <select value={fresh.id} onChange={(e) => setPicked(e.target.value)}>
+        {offered.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+  const who = chat ? <ChatLine chat={chat} /> : conversation ? `${conversation.clientName}, which is not set up any more` : undefined
+  return framed(
     <div className="chat-thread" ref={setBox}>
-      <Crumbs />
-      <PageHeader
-        title={conversation?.title || firstWords(items) || 'New chat'}
-        description={chat ? <ChatLine chat={chat} /> : conversation ? `${conversation.clientName}, which is not set up any more` : undefined}
-      >
-        {!conversation && offered.length > 1 && fresh && (
-          <label className="chat-pick">
-            <span className="visually-hidden">Chat with</span>
-            <select value={fresh.id} onChange={(e) => setPicked(e.target.value)}>
-              {offered.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {conversation && (
-          <ConfirmButton
-            label="Remove"
-            className="ghost"
-            title="Remove this conversation?"
-            confirm="Remove"
-            danger
-            onConfirm={() => change(`/api/chat/conversations/${conversation.id}/remove`, {}, () => navigate('/chat'))}
-          >
-            <p>It is deleted from this server. This can’t be undone.</p>
-          </ConfirmButton>
-        )}
-      </PageHeader>
+      {shownId !== null && !panel && <Crumbs />}
+      {panel && (
+        <div className="chat-panel-who muted">
+          {who}
+          {pick}
+        </div>
+      )}
+      {!panel && (
+        <PageHeader
+          title={title}
+          description={who}
+        >
+          {pick}
+          {!conversation && (
+            <button type="button" onClick={() => navigate('/chat/all')}>
+              Conversations
+            </button>
+          )}
+          {conversation && (
+            <ConfirmButton
+              label="Remove"
+              className="ghost"
+              title="Remove this conversation?"
+              confirm="Remove"
+              danger
+              onConfirm={() =>
+                change(`/api/chat/conversations/${conversation.id}/remove`, {}, () => {
+                  dropFromPanel(conversation.id)
+                  navigate('/chat/all')
+                })
+              }
+            >
+              <p>It is deleted from this server. This can’t be undone.</p>
+            </ConfirmButton>
+          )}
+          {conversation && (
+            <button type="button" onClick={() => navigate('/chat')}>
+              New chat
+            </button>
+          )}
+          {room && (
+            <button
+              type="button"
+              title="Keep this chat beside the other pages"
+              onClick={() => {
+                openPanel(shownId)
+                navigate(lastPage())
+              }}
+            >
+              <Icon name="panel" size={16} />
+              Open beside
+            </button>
+          )}
+        </PageHeader>
+      )}
       {!conversation && closed && (
         <Notice kind="warn">
           <span>
@@ -485,7 +577,7 @@ export function ChatThread({ id }: { id: string | null }) {
                 AI providers
               </button>
             ) : (
-              <button type="button" onClick={() => navigate('/chat/new')}>
+              <button type="button" onClick={() => show(null)}>
                 New chat
               </button>
             )}
@@ -497,13 +589,71 @@ export function ChatThread({ id }: { id: string | null }) {
           key={state.page}
           running={flying}
           busy={busy}
+          id={shownId}
+          panel={panel}
           chat={chat}
-          asked={conversation ? null : asked}
+          asked={asked}
           onSend={send}
           onStop={() => (shownId ? change(`/api/chat/conversations/${shownId}/stop`, {}, () => undefined) : Promise.resolve(null))}
         />
       )}
-    </div>
+    </div>,
+  )
+}
+
+/** Scrolls [box], or the window without one, to its end. */
+function toEnd(box: HTMLElement | null) {
+  if (box) box.scrollTop = box.scrollHeight
+  else window.scrollTo(0, document.documentElement.scrollHeight)
+}
+
+/** The chat beside another page. */
+export function ChatPanel({ id }: { id: string | null }) {
+  return (
+    <aside className="chat-panel" aria-label="Chat">
+      <ChatThread id={id} panel />
+    </aside>
+  )
+}
+
+/** The panel's head, which stays, over the conversation, which scrolls in its own box. */
+function PanelFrame({
+  id,
+  title,
+  scroll,
+  children,
+}: {
+  id: string | null
+  title: string
+  scroll: RefObject<HTMLDivElement | null>
+  children: ReactNode
+}) {
+  return (
+    <>
+      <header className="chat-panel-head">
+        <h2 title={title}>{title}</h2>
+        {id !== null && (
+          <button type="button" className="ghost icon-only" aria-label="New chat" title="New chat" onClick={() => openPanel(null)}>
+            <Icon name="plus" />
+          </button>
+        )}
+        <button
+          type="button"
+          className="ghost icon-only"
+          aria-label="Full page"
+          title="Full page"
+          onClick={() => navigate(id ? `/chat/${id}` : '/chat')}
+        >
+          <Icon name="external" />
+        </button>
+        <button type="button" className="ghost icon-only" aria-label="Close the chat" title="Close" onClick={closePanel}>
+          <Icon name="close" />
+        </button>
+      </header>
+      <div className="chat-panel-scroll" ref={scroll}>
+        {children}
+      </div>
+    </>
   )
 }
 
@@ -521,7 +671,7 @@ function firstWords(items: ChatItemView[]): string {
 function Crumbs() {
   return (
     <nav className="crumbs" aria-label="Where this is">
-      <Link to="/chat">Chat</Link>
+      <Link to="/chat/all">Conversations</Link>
       <Icon name="chevronRight" size={14} />
     </nav>
   )
@@ -965,6 +1115,8 @@ function Attached({ one }: { one: AttachedView }) {
  * the chat may have of it: attaching releases nothing, the model reads through the gate.
  */
 function Composer({
+  id,
+  panel,
   running,
   busy,
   chat,
@@ -972,6 +1124,10 @@ function Composer({
   onSend,
   onStop,
 }: {
+  /** The conversation the field belongs to; null for one that is not made yet. */
+  id: string | null
+  /** The field stands beside another page, which keeps the focus. */
+  panel: boolean
   /** An answer is coming in: it can be stopped. */
   running: boolean
   /** No question can be sent now: one is on its way or just ended. */
@@ -983,8 +1139,11 @@ function Composer({
   onSend: (text: string, attached: AttachedView[]) => Promise<string | null>
   onStop: () => Promise<string | null>
 }) {
-  const [text, setText] = useState('')
-  const [attached, setAttached] = useState<AttachedView[]>([])
+  // A question handed over whole is sent alone, without what an earlier visit left in the field.
+  const [left] = useState(() => (asked?.text ? { text: '', attached: [] } : draftOf(id)))
+  const [text, setText] = useState(left.text)
+  const [attached, setAttached] = useState<AttachedView[]>(left.attached)
+  useEffect(() => keepDraft(id, { text, attached }), [id, text, attached])
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sending, run] = useFlight()
@@ -1021,7 +1180,7 @@ function Composer({
   const [came, setCame] = useState<Asked | null>(null)
   if (asked && asked !== came) {
     setCame(asked)
-    if (asked.attached.length > 0) setAttached(asked.attached.slice(0, MOST_ATTACHED))
+    if (asked.attached.length > 0) setAttached(asked.attached.reduce(attach, attached))
   }
 
   // What the chat may have of each, asked before anything is sent.
@@ -1061,7 +1220,8 @@ function Composer({
     take(asked)
     // With what is attached here by now: what came with the question, or what was already in the field.
     if (asked.text && unsent(asked)) send.current(asked.text)
-  }, [asked])
+    else if (panel) field.current?.focus()
+  }, [asked, panel])
 
   return (
     <>
@@ -1125,7 +1285,7 @@ function Composer({
             maxLength={20000}
             placeholder="Ask about your archive"
             aria-label="Your question"
-            autoFocus={!touch}
+            autoFocus={!touch && !panel}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !touch && !e.nativeEvent.isComposing) {

@@ -362,6 +362,11 @@ token: nothing connects with it. It is as local as its provider, and never more.
   you typed into a question and opens a new conversation with it; the row names the chat, its
   model and whether that is cloud or local. With several chats it offers the one you used last
   and two more.
+- **Beside the other pages.** Chat opens a new conversation; earlier ones are under
+  Conversations. "Open beside" keeps the chat in a column at the right while you use the rest of
+  chiro, in a window at least 1240 pixels wide. An answer goes on when you change the page or
+  close the column. While it is open, "Ask in chat" attaches to the conversation in it, and a
+  question from the search opens a new one there.
 - **Attaching a document or a folder.** "Ask in chat" on a document's page or on a folder (under
   More on a phone) opens a new conversation with it attached, and sends nothing until you write
   your question. "+" beside the field attaches more: it finds filed documents and folders, up to

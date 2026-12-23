@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, message, query } from '../api.ts'
+import { beside } from '../chatpanel.ts'
 import { askAbout } from '../ask.ts'
 import { Markdown } from '../markdown.tsx'
 import { NotAnAttackPanel, PlanCard, WhyFlagged } from '../planview.tsx'
@@ -92,7 +93,8 @@ export default function Document({ id }: { id: string }) {
   const ask = () => {
     if (!filed) return
     askAbout({ kind: 'document', target: filed, title: d.doc.title })
-    navigate('/chat/new')
+    // A chat beside the page takes it into its field.
+    if (!beside()) navigate('/chat')
   }
 
   return (

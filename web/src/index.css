@@ -6612,6 +6612,99 @@ button.tile[aria-pressed='true'] .tile-icon {
   }
 }
 
+/* The chat beside a page: a column of its own, with its head and the field always in sight. */
+.shell.beside {
+  grid-template-columns: 15rem minmax(0, 1fr) 25rem;
+}
+
+.chat-panel {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+}
+
+.chat-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.6rem 0.5rem 0.6rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-panel-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-panel-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 1rem 0;
+}
+
+.chat-panel-who {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  font-size: var(--fs-small);
+}
+
+/* Until there is room for all three, the navigation keeps to its icons while the chat stands there. */
+@media (max-width: 1499px) {
+  .shell.beside {
+    grid-template-columns: 3.75rem minmax(0, 1fr) 25rem;
+  }
+
+  .shell.beside .sidebar {
+    padding-inline: 0.5rem;
+  }
+
+  .shell.beside .sidebar-brand,
+  .shell.beside .nav-group-title,
+  .shell.beside .sidebar-search > :not(.icon),
+  .shell.beside .sidebar-device > :not(.icon) {
+    display: none;
+  }
+
+  /* Out of sight, and still the link's name for a screen reader. */
+  .shell.beside .nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .shell.beside .sidebar li a {
+    position: relative;
+    justify-content: center;
+  }
+
+  .shell.beside .sidebar-search,
+  .shell.beside .sidebar-device {
+    justify-content: center;
+  }
+
+  .shell.beside .sidebar .count {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+}
+
 /* A new chat on the Clients page: its name, then where its model runs. */
 .chat-add {
   max-width: 55rem;
