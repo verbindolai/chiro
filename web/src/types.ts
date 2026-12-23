@@ -435,6 +435,8 @@ export type InboxDoc = {
   source?: string | null
   /** Who brought it in, for a client or a mirror; null for the owner's own. */
   addedBy?: string | null
+  /** What chiro still does with it: `text` while OCR reads it, `suggestion` until the classifier's review. */
+  waiting?: 'text' | 'suggestion' | null
 }
 
 export type InboxAnswer = {
@@ -442,7 +444,7 @@ export type InboxAnswer = {
   folders: string[]
   categories: string[]
   tiers: string[]
-  /** OCR is reading documents: their text and a better suggestion are on the way. */
+  /** OCR or the classifier works on documents: a better suggestion is on the way. */
   working?: boolean
 }
 

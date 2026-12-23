@@ -3,6 +3,7 @@ package chiro.core.service
 import chiro.core.classify.CloudClassifier
 import chiro.core.init.NotAVault
 import chiro.core.intake.Inbox
+import chiro.core.intake.ReviewWorker
 import chiro.core.journal.JournalEvent
 import java.io.IOException
 import java.nio.file.ClosedWatchServiceException
@@ -44,8 +45,8 @@ class VaultWatcher(
     private val onSynced: () -> Unit = {},
     /** The cloud classifier for the inbox's new files; asked after every sync. */
     private val classifier: () -> CloudClassifier? = { null },
-    /** Whether the inbox's OCR runs, and reads what comes in without text. */
-    private val ocrFollows: () -> Boolean = { false },
+    /** On the server the classifier reviews new files in the background, so no sync waits for it. */
+    private val later: ReviewWorker? = null,
 ) : AutoCloseable {
     private val vault = service.vault
     private val logger = System.getLogger("chiro.watcher")
@@ -144,7 +145,7 @@ class VaultWatcher(
         try {
             // New files in the inbox get their notes file and suggestion right after the sync that saw them.
             val events =
-                service.sync(full) + Inbox(service, classifier(), ocrFollows()).intake() +
+                service.sync(full) + Inbox(service, classifier(), later).intake() +
                     if (full) service.purgeTrash() else emptyList()
             if (events.isNotEmpty()) {
                 // The server logs what they were (onEvents); this says which scan found them.

@@ -109,6 +109,8 @@ class ClassifierStep(
         cases: List<Case>,
         suggester: Suggester,
         everyName: Boolean = false,
+        /** The keys of cases whose call did not get through ([CloudClassifier.review]). */
+        unreached: (Set<String>) -> Unit = {},
     ): Map<String, FilingSuggestion> {
         val sent = cases.filter { everyName || !staysLocal(it) }
         val items =
@@ -124,7 +126,7 @@ class ClassifierStep(
                     type = c.suggestion.type,
                 )
             }
-        val answers = classifier.review(view, items)
+        val answers = classifier.review(view, items, unreached)
         val byKey = sent.associateBy { it.key }
         val changed = mutableMapOf<String, FilingSuggestion>()
         for ((key, answer) in answers) {

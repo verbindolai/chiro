@@ -25,6 +25,7 @@ import chiro.core.init.NotAVault
 import chiro.core.init.VaultFolder
 import chiro.core.init.VaultInitializer
 import chiro.core.intake.Capture
+import chiro.core.intake.ReviewWorker
 import chiro.core.knownsecrets.KnownSecretsSource
 import chiro.core.knownsecrets.KnownSecretsUnavailable
 import chiro.core.mirror.MirrorRegistry
@@ -380,6 +381,18 @@ fun Application.chiroModule(
     // OCR runs on a thread of its own, one inbox document at a time.
     val ocr = AtomicReference<OcrWorker?>()
 
+    // The cloud classifier's review of new inbox documents, in the background too, after OCR.
+    val reviews =
+        vault?.let { v ->
+            val log = LoggerFactory.getLogger("chiro.vault")
+            ReviewWorker(
+                v,
+                classifier = { cloud.get()?.current() },
+                ocrWaits = { ocr.get()?.unread().orEmpty() },
+                onEvents = { log.info(LogLines.journal(it)) },
+            )
+        }
+
     // The vault's mirrors: folders outside the vault that a sync tool carries away.
     val mirrors =
         vault?.let { v ->
@@ -398,7 +411,7 @@ fun Application.chiroModule(
                         log = { log.info(it) },
                         warn = { log.warn(it) },
                         classifier = { cloud.get()?.current() },
-                        ocrFollows = { ocr.get() != null },
+                        later = reviews,
                     )
             }
         }
@@ -453,11 +466,12 @@ fun Application.chiroModule(
                 onSynced = {
                     mirrors?.wake()
                     ocr.get()?.wake()
+                    reviews?.wake()
                     pii?.wake()
                     injection?.wake()
                 },
                 classifier = classifiers::current,
-                ocrFollows = { ocr.get() != null },
+                later = reviews,
             )
 
         // The first sync builds the full-text index (vectors follow on their own thread); it can take
@@ -467,7 +481,7 @@ fun Application.chiroModule(
                 ocrTools == null -> log.info("OCR: off (CHIRO_OCR)")
                 !ocrTools.available -> log.warn("OCR: unavailable: {}", ocrTools.problem)
                 else -> {
-                    ocr.set(OcrWorker(VaultOcr(vault, ocrTools, classifiers::current), onEvents))
+                    ocr.set(OcrWorker(VaultOcr(vault, ocrTools, later = reviews), onEvents))
                     log.info(
                         "OCR: {}, {} page(s) at a time, for the inbox in the background",
                         ocrTools.version,
@@ -520,6 +534,7 @@ fun Application.chiroModule(
         monitor.subscribe(ApplicationStopped) {
             watcher.close()
             ocr.get()?.close()
+            reviews?.close()
             pii?.close()
             injection?.close()
             classifiers.close()
@@ -548,6 +563,7 @@ fun Application.chiroModule(
                         imports.root,
                         { cloud.get()?.current() },
                         ocr::get,
+                        reviews,
                     ),
                     notifier,
                 ).also { i ->
@@ -622,6 +638,7 @@ fun Application.chiroModule(
                     pushes = notifier != null,
                     classifier = { cloud.get()?.current() },
                     ocr = ocr::get,
+                    reviews = reviews,
                     ocrTools = ocrTools,
                     jobs = jobs,
                     imports = imports,

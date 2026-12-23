@@ -24,6 +24,8 @@ class Capture(
     private val classifier: () -> CloudClassifier? = { null },
     /** The inbox's OCR, started for each file taken instead of after the next sync; null without OCR. */
     private val ocr: () -> OcrWorker? = { null },
+    /** On the server the classifier reviews the file in the background, and nobody waits for it. */
+    private val later: ReviewWorker? = null,
 ) {
     /** Why a file was not taken. */
     enum class Reason {
@@ -47,6 +49,8 @@ class Capture(
         val folder: String?,
         val notes: List<String>,
         val message: String,
+        /** The classifier has yet to say where it belongs. */
+        val pending: Boolean = false,
     )
 
     /**
@@ -102,17 +106,17 @@ class Capture(
             throw Refused(Reason.DUPLICATE, "chiro has this file already: ${known.substringAfterLast('/')}.")
         }
         // The import engine's way into the inbox: a suggestion from the text, flags from the check, a plan.
-        val worker = ocr()
+        val reviews = later?.takeIf { it.active }
         val importer =
             Importer(
                 service,
                 staging,
                 ImportMapping(),
-                classifier = classifier(),
+                classifier = if (later == null) classifier() else null,
                 by = by,
                 origin = origin,
                 given = given?.let { mapOf(FileNames.nfc(name) to it) }.orEmpty(),
-                ocrFollows = worker != null,
+                named = reviews != null,
             )
         val preview = importer.preview()
         val item =
@@ -125,19 +129,23 @@ class Capture(
                 )
         importer.propose(preview).forEach { service.apply(it.id) }
         service.sync()
-        worker?.wake()
+        reviews?.add(listOfNotNull(item.id))
+        ocr()?.wake()
         val doc =
             service.snapshot
                 ?.documents
                 ?.firstOrNull { it.location.zone == Location.Zone.INBOX && it.fileName == item.name }
+        // A folder that may change in a moment is not named: the inbox shows it when it is found.
+        val folder = item.suggestion?.folder?.takeIf { reviews == null }
         return Captured(
             id = doc?.meta?.id,
             name = item.name,
-            folder = item.suggestion?.folder,
+            folder = folder,
+            pending = reviews != null,
             notes = item.warnings,
             message =
                 "In the inbox: ${item.name}" +
-                    (item.suggestion?.folder?.let { ", suggested for ${it.substringAfterLast('/')}." } ?: "."),
+                    (folder?.let { ", suggested for ${it.substringAfterLast('/')}." } ?: "."),
         )
     }
 

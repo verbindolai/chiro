@@ -3,7 +3,6 @@ package chiro.core.intake
 import chiro.core.classify.ClassifierStep
 import chiro.core.classify.CloudClassifier
 import chiro.core.journal.JournalEvent
-import chiro.core.ocr.OcrCheck
 import chiro.core.plan.Adopt
 import chiro.core.plan.CreateFolder
 import chiro.core.plan.Move
@@ -60,8 +59,8 @@ class Inbox(
     private val service: VaultService,
     /** The opt-in cloud classifier; null keeps every suggestion local. */
     private val classifier: CloudClassifier? = null,
-    /** The inbox's OCR runs after [intake]: a scan without text gets the classifier's review then, once. */
-    private val ocrFollows: Boolean = false,
+    /** On the server the classifier reviews new files in the background, after [intake], not during it. */
+    private val later: ReviewWorker? = null,
 ) {
     /**
      * Adopts the inbox's new files. Runs as `chiro` and applies at once: it only adds notes files
@@ -95,21 +94,16 @@ class Inbox(
         // Ids now, not when the plan is made: the cloud classifier's audit record names the documents.
         val ids = fresh.associate { it.path to Ulid.next() }
         val cases =
-            fresh
-                .filterNot {
-                    ocrFollows &&
-                        texts.getValue(it.path).isBlank() &&
-                        OcrCheck.need(service.vault.resolve(it.path)) != null
-                }.map {
-                    ClassifierStep.Case(
-                        it.path,
-                        it.fileName,
-                        texts.getValue(it.path),
-                        suggestions.getValue(it.path),
-                        doc = ids.getValue(it.path),
-                    )
-                }
-        suggestions.putAll(review(snapshot, suggester, cases))
+            fresh.map {
+                ClassifierStep.Case(
+                    it.path,
+                    it.fileName,
+                    texts.getValue(it.path),
+                    suggestions.getValue(it.path),
+                    doc = ids.getValue(it.path),
+                )
+            }
+        if (later == null) suggestions.putAll(review(snapshot, suggester, cases))
         val ops =
             fresh.map { document ->
                 Adopt(
@@ -122,23 +116,25 @@ class Inbox(
                 )
             }
         val plan = service.propose(ops, by = "chiro")
-        return service.apply(plan.id)
+        return service.apply(plan.id).also { later?.add(ids.values) }
     }
 
     /**
      * The suggestions the cloud classifier changes among [cases], by key; none without one. For
-     * [intake], and for OCR, which suggests again from the text it found in a scan.
+     * [intake], for OCR, which suggests again from the text it found in a scan, and for [ReviewWorker].
+     * [unreached] hears of cases whose call did not get through.
      */
     internal fun review(
         snapshot: VaultSnapshot,
         suggester: Suggester,
         cases: List<ClassifierStep.Case>,
+        unreached: (Set<String>) -> Unit = {},
     ): Map<String, FilingSuggestion> {
         val classifier = classifier ?: return emptyMap()
         if (cases.isEmpty()) return emptyMap()
         val step = ClassifierStep(classifier, Policies.of(snapshot), snapshot.folderNotes)
         val view = step.view(Suggester.folders(snapshot), examples(snapshot), documents = snapshot.documents)
-        return step.review(view, cases, suggester)
+        return step.review(view, cases, suggester, unreached = unreached)
     }
 
     /** The filed documents' names per ID folder, except those whose tier denies cloud clients. */
@@ -199,14 +195,18 @@ class Inbox(
 
     /**
      * One plan that files every inbox document with a suggested folder as chiro suggests, for
-     * review; null when none has one. Documents without a suggested folder stay in the inbox.
+     * review; null when none has one. Documents without a suggested folder stay in the inbox, and
+     * so do those in [waiting], whose suggestion is still being made.
      */
-    fun acceptAll(by: String = "user"): Plan? {
+    fun acceptAll(
+        by: String = "user",
+        waiting: Set<String> = emptySet(),
+    ): Plan? {
         val snapshot = service.snapshot ?: run { service.sync() }.let { service.snapshot!! }
         val documents =
             snapshot.documents
                 .filter { it.location.zone == Location.Zone.INBOX && it.notesPath != null }
-                .filter { it.meta.suggestion["path"] != null }
+                .filter { it.meta.suggestion["path"] != null && it.meta.id !in waiting }
                 .sortedBy { it.path }
         if (documents.isEmpty()) return null
         val created = mutableSetOf<String>()
@@ -339,6 +339,32 @@ class Inbox(
                 // A suggestion is made of the document's own words (a letterhead, a classifier's
                 // answer to its text): in the head of a notes file none starts a template command.
                 .associate { (key, value) -> NotesMeta.SUGGESTED + key to NoteText.inert(value) }
+
+        /** The suggestion a notes file's `suggested_*` keys hold, as [toMetadata] wrote it. */
+        fun suggestion(meta: NotesMeta): FilingSuggestion {
+            val s = meta.suggestion
+
+            fun fields(side: String) =
+                SuggestedFields(
+                    type = s["${side}_type"]?.toString(),
+                    title = s["${side}_title"]?.toString(),
+                    correspondent = s["${side}_correspondent"]?.toString(),
+                    tags = (s["${side}_tags"] as? List<*>)?.map { it.toString() }.orEmpty(),
+                ).takeUnless { it.isEmpty }
+            return FilingSuggestion(
+                folder = s["path"]?.toString(),
+                newFolder = s["new_folder"] == true,
+                title = s["title"]?.toString(),
+                date = s["date"]?.let { runCatching { LocalDate.parse(it.toString()) }.getOrNull() },
+                correspondent = s["correspondent"]?.toString(),
+                type = s["type"]?.toString(),
+                tags = (s["tags"] as? List<*>)?.map { it.toString() }.orEmpty(),
+                confidence = 0.0,
+                by = s["by"]?.toString(),
+                classifier = fields(CLASSIFIER),
+                rules = fields(RULES),
+            )
+        }
 
         /** The prefixes of a suggestion's keys for what the classifier said and the rules' values it replaced. */
         const val CLASSIFIER = "classifier"

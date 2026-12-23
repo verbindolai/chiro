@@ -10,7 +10,7 @@ import { ActionBar, ConfirmButton, Empty, ErrorBox, FolderName, Link, Loading, N
 import { passkeyError } from '../webauthn.ts'
 
 /** `POST /api/inbox/upload`'s answer: the file in the inbox and chiro's suggestion for it. */
-type Captured = { id?: string | null; name: string; folder?: string | null; notes?: string[]; message: string }
+type Captured = { id?: string | null; name: string; folder?: string | null; notes?: string[]; message: string; pending?: boolean }
 
 /** One waiting file: as it was shared, or encrypted, then listed only while the offline copy is unlocked. */
 type Waiting = { id: string; added: number; name: string; type: string; size?: number; content: SharedFile | SealedFile }
@@ -207,6 +207,8 @@ function Outcomes({ outcomes }: { outcomes: Outcome[] }) {
                     <>
                       chiro suggests <FolderName path={o.captured.folder} tab />
                     </>
+                  ) : o.captured.pending ? (
+                    'chiro is looking for its folder.'
                   ) : (
                     'No suggested folder. Choose one in the inbox.'
                   )}

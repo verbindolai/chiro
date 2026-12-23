@@ -16,6 +16,9 @@ import { findNode } from '../vault.ts'
 import { SHARE_PATH, countShared } from '../shared.ts'
 import { mergeSuggested, suggestedValues } from '../suggested.ts'
 
+/** What a document waits for, while OCR or the classifier works on it. */
+const WAITING = { text: 'reading its text…', suggestion: 'looking for its folder…' }
+
 /** The inbox: chiro's suggestion for each new document; file one, or accept them all. */
 export default function Inbox() {
   const inbox = useLoad(() => api.get<InboxAnswer>('/api/inbox'), [])
@@ -56,7 +59,7 @@ export default function Inbox() {
   const shown = narrow ? (opened ? (docs.find((d) => d.doc.id === opened) ?? null) : null) : current
   const single = narrow && shown !== null
 
-  // Files and better suggestions come in while the page is open, soon while OCR reads. The document
+  // Files and better suggestions come in while the page is open, soon while chiro works on them. The document
   // in the form stays the one in it, wherever a new file goes in the list.
   useRefresh(
     () => {
@@ -80,7 +83,7 @@ export default function Inbox() {
     const after = [...docs.slice(i + 1), ...docs.slice(0, Math.max(i, 0))].find((d) => d.adopted && d.doc.id)
     pick(after?.doc.id ?? null, true)
   }
-  const withFolder = all.filter((d) => d.suggestion?.folder).length
+  const withFolder = all.filter((d) => d.suggestion?.folder && !d.waiting).length
   // Flagged so that "Not an attack" clears it, to answer for several at once.
   const suspects = all.filter((d) => d.doc.id && clearable(d.doc.flags).length > 0)
   const [clearing, setClearing] = useState(false)
@@ -356,6 +359,8 @@ export default function Inbox() {
                         <span className="doc-meta inbox-folder">
                           {!d.adopted ? (
                             'new, will be read in a moment'
+                          ) : d.waiting ? (
+                            WAITING[d.waiting]
                           ) : d.suggestion?.folder ? (
                             <FolderName path={d.suggestion.folder} tab />
                           ) : (
@@ -568,7 +573,7 @@ function FileForm({
         <p className="muted">
           {item.doc.fileName} {item.size ? `· ${bytes(item.size)}` : ''} {item.pages ? `· ${item.pages} page${item.pages === 1 ? '' : 's'}` : ''}
           {item.ocr === true && ' · OCR text added'}
-          {s?.by && ` · suggested by ${s.by}`} · <Link to={`/documents/${id}`}>details</Link>
+          {item.waiting ? ` · ${WAITING[item.waiting]}` : s?.by && ` · suggested by ${s.by}`} · <Link to={`/documents/${id}`}>details</Link>
         </p>
       </div>
       <form

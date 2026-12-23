@@ -1,6 +1,7 @@
 package chiro.core.ocr
 
 import chiro.core.journal.JournalEvent
+import chiro.core.vault.Location
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
@@ -26,6 +27,12 @@ class OcrWorker(
             }
         }
     private val waiting = AtomicBoolean(false)
+
+    /** The inbox documents that OCR has yet to read, by id: without those it failed on. */
+    fun unread(): Set<String> = ocr.candidates(setOf(Location.Zone.INBOX)).mapNotNull { it.document.meta.id }.toSet()
+
+    /** Those the running pass has yet to read, by id, without asking for each file's need. */
+    val left: Set<String> get() = ocr.left
 
     /** Whether a pass runs or is about to. */
     val busy: Boolean get() = waiting.get() || status == "working"

@@ -76,6 +76,8 @@ data class InboxDoc(
     val source: String? = null,
     /** Who brought it in, by name, for a client or a mirror; null for the owner's own. */
     val addedBy: String? = null,
+    /** What chiro still does with it: `text` while OCR reads it, `suggestion` until the classifier's review. */
+    val waiting: String? = null,
 )
 
 @Serializable
@@ -86,7 +88,7 @@ data class InboxAnswer(
     /** Every category, where a new ID may go. */
     val categories: List<String>,
     val tiers: List<String>,
-    /** OCR is reading documents in the background: their text and a better suggestion are on the way. */
+    /** OCR or the classifier works on documents in the background: a better suggestion is on the way. */
     val working: Boolean = false,
 )
 
@@ -151,6 +153,9 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
         val policies = context.policies(snapshot)
         val resolver = context.resolver(snapshot)
         val clients = runCatching { ClientRegistry.of(snapshot).clients.associateBy { it.by } }.getOrDefault(emptyMap())
+        val ocr = context.ocr()
+        val reading = ocr?.left.orEmpty()
+        val reviewing = context.reviews?.pending.orEmpty()
         val documents =
             snapshot.documents
                 .filter { it.location.zone == Location.Zone.INBOX }
@@ -195,6 +200,12 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
                                     else -> null
                                 }
                             },
+                        waiting =
+                            when (d.meta.id) {
+                                in reading -> "text"
+                                in reviewing -> "suggestion"
+                                else -> null
+                            },
                     )
                 }
         val folders = folderPaths(snapshot)
@@ -204,7 +215,7 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
                 folders.filter { Location.of(it).id != null },
                 folders.filter { Location.of(it).let { l -> l.category != null && l.id == null } },
                 policies.tiers.dropLast(0).map { it.id },
-                working = context.ocr()?.busy == true,
+                working = ocr?.busy == true || documents.any { it.waiting != null },
             ),
         )
     }
@@ -217,12 +228,12 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
     }
     post("/inbox/intake") {
         val adopted =
-            withContext(Dispatchers.IO) { Inbox(context.vault, context.classifier(), context.ocr() != null).intake() }
+            withContext(Dispatchers.IO) { Inbox(context.vault, context.classifier(), context.reviews).intake() }
         context.ocr()?.wake()
         call.respond(Done(message = if (adopted.isEmpty()) "No new files." else "Read ${adopted.size} new file(s)."))
     }
     post("/inbox/accept-all") {
-        val plan = proposing { Inbox(context.vault).acceptAll() }
+        val plan = proposing { Inbox(context.vault).acceptAll(waiting = context.stillRead()) }
         call.respond(PlanHolder(plan?.let { planView(context, context.snapshot(), it) }))
     }
     post("/inbox/{id}/file") {
@@ -348,6 +359,8 @@ data class CaptureAnswer(
     /** What the import's check found (flags), shown with it. */
     val notes: List<String> = emptyList(),
     val message: String,
+    /** The classifier has yet to say where it belongs; [folder] is null until then. */
+    val pending: Boolean = false,
 )
 
 /** What `POST /inbox/upload` does: the file received into a staging folder, imported into the inbox. */
@@ -356,7 +369,7 @@ private suspend fun capture(
     call: io.ktor.server.application.ApplicationCall,
     name: String,
 ): CaptureAnswer {
-    val capture = Capture(context.vault, context.imports.root, context.classifier, context.ocr)
+    val capture = Capture(context.vault, context.imports.root, context.classifier, context.ocr, context.reviews)
     val captured =
         capturing {
             capture.staged { staging ->
@@ -370,6 +383,7 @@ private suspend fun capture(
         folder = captured.folder,
         notes = captured.notes,
         message = captured.message,
+        pending = captured.pending,
     )
 }
 
@@ -427,3 +441,6 @@ internal fun folderPaths(snapshot: chiro.core.vault.VaultSnapshot): List<String>
         .forEach { folders += it.location.chain }
     return folders.filter { Files.isDirectory(snapshot.root.resolve(it)) }
 }
+
+/** The inbox documents OCR or the classifier still works on, by id: "Accept all" leaves them out. */
+private fun OwnerContext.stillRead(): Set<String> = ocr()?.left.orEmpty() + reviews?.pending.orEmpty()

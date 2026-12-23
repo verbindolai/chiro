@@ -261,6 +261,8 @@ class CloudClassifier(
     fun review(
         view: ClassifierView,
         items: List<Item>,
+        /** The keys of files whose call did not get through, and may on another try (the network, a busy API). */
+        unreached: (Set<String>) -> Unit = {},
     ): Map<String, Answer> {
         if (items.isEmpty()) return emptyMap()
         val redactor =
@@ -316,6 +318,7 @@ class CloudClassifier(
                     model.answer(system, user, schema)
                 } catch (e: Exception) {
                     failed(request, chunk.size, reason(e), null)
+                    if (passes(e)) unreached(chunk.map { it.key }.toSet())
                     continue
                 }
             val list =
@@ -756,6 +759,18 @@ class CloudClassifier(
                 is AnthropicIoException -> "network error (${(e.cause ?: e)::class.simpleName})"
                 else -> e::class.simpleName ?: "error"
             }
+
+        /** Whether what failed the call may be over soon: a network error, or an API that is busy or down. */
+        internal fun passes(e: Exception): Boolean {
+            val status =
+                when (e) {
+                    is AnthropicIoException -> return true
+                    is AnthropicServiceException -> e.statusCode()
+                    is ModelCallFailed -> e.status ?: return e.reason.startsWith("network error")
+                    else -> return false
+                }
+            return status == 408 || status == 429 || status >= 500
+        }
 
         private fun sha256(text: String): String =
             MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
