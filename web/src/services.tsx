@@ -37,7 +37,7 @@ const SERVICES: Record<SetupService['id'], { name: string; does: string; how: Re
     how: (
       <>
         Add <code>pii</code> to <code>COMPOSE_PROFILES</code> in <code>.env</code> and run <code>docker compose up -d</code>. It
-        needs up to 3.5 GB of memory. <DocsLink to={GUIDE.redaction} />
+        needs about 1.5 GB of memory while it works. <DocsLink to={GUIDE.redaction} />
       </>
     ),
   },

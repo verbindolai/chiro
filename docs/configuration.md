@@ -31,6 +31,7 @@ ignores them.
 | `CHIRO_MEMORY` | `2g` | chiro's memory cap. Its JVM takes half. |
 | `CHIRO_ENV_FILE` | `.env` | The file chiro reads its settings from. Several instances beside one `compose.yaml` each name their own. |
 | `CHIRO_OLLAMA_MEMORY` | `2g` | The `ollama` companion's memory cap. |
+| `CHIRO_PII_IDLE_MINUTES` | `5` | Minutes without a text after which the `pii` companion unloads its models. `0` keeps them loaded. A PII service you run yourself reads it as `PII_IDLE_MINUTES`. |
 | `COMPOSE_PROFILES` | – | The companions to run: `ollama`, `pii`, `ntfy`. |
 | `NTFY_BASE_URL`, `NTFY_PORT` | –, `8095` | The `ntfy` companion's address for phones, and its port. |
 | `NTFY_PHONE_HASH` | – | The bcrypt hash of the phone's ntfy password, in single quotes. |

@@ -17,7 +17,8 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
-from api import BUSY, ModelQueue, create_app, server  # noqa: E402
+from api import BUSY, DOWN, ModelQueue, create_app, server  # noqa: E402
+from models import ModelsUnavailable, NoClassifier  # noqa: E402
 
 
 class Model:
@@ -29,9 +30,13 @@ class Model:
         self.ran: list[str] = []
         self.running = 0
         self.most = 0
+        self.loaded = True
+        self.fails: Exception | None = None
         self._lock = threading.Lock()
 
     def _call(self, name: str, text: str):
+        if self.fails:
+            raise self.fails
         with self._lock:
             self.running += 1
             self.most = max(self.most, self.running)
@@ -45,7 +50,7 @@ class Model:
         self._call("analyze", text)
         return [SimpleNamespace(entity_type="PERSON", start=0, end=len(text), score=0.9)]
 
-    def score(self, text: str) -> float:
+    def injection_score(self, text: str) -> float:
         self._call("injection", text)
         return 0.01
 
@@ -54,8 +59,8 @@ class ApiTest(unittest.TestCase):
     def setUp(self):
         self.model = Model()
         self.queue = ModelQueue(limit=3)
-        injection = SimpleNamespace(score=self.model.score, version="inj-test", threshold=0.5)
-        app = create_app({"ready": True, "version": "l-test"}, self.model.analyze, injection, self.queue, 100)
+        self.info = {"ready": True, "version": "l-test", "injection": {"version": "inj-test", "threshold": 0.5}}
+        app = create_app(self.info, self.model, self.queue, 100)
         self.server = server(app, "127.0.0.1", 0)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.server.socket.getsockname()[1]}"
@@ -97,7 +102,7 @@ class ApiTest(unittest.TestCase):
         status, health = self.request("/health", timeout=2)
         self.assertLess(time.monotonic() - start, 1)
         self.assertEqual(200, status)
-        self.assertEqual({"ready": True, "version": "l-test", "queued": 1}, health)
+        self.assertEqual({**self.info, "loaded": True, "queued": 1}, health)
         self.model.go.set()
         call.join(5)
         status, body = self.answers["Erika"]
@@ -146,6 +151,22 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(413, self.request("/analyze", "x" * 101)[0])
         self.assertEqual(413, self.request("/injection", "x" * 101)[0])
         self.assertEqual([], self.model.ran)
+
+    def test_health_is_ready_while_the_models_are_not_loaded(self):
+        self.model.loaded = False
+        self.assertEqual({**self.info, "loaded": False, "queued": 0}, self.request("/health")[1])
+
+    def test_no_answer_without_the_models(self):
+        self.model.fails = ModelsUnavailable("the models' process ended (exit -9)")
+        for path in ("/analyze", "/injection"):
+            with self.assertLogs("chiro-pii", "WARNING"):
+                self.assertEqual((503, {"error": DOWN}), self.request(path, "a"))
+
+    def test_no_verdict_without_the_classifier(self):
+        self.model.fails = NoClassifier("OSError")
+        self.assertEqual((503, {"error": "no injection classifier"}), self.request("/injection", "a"))
+        self.info["injection"] = {"error": "OSError"}
+        self.assertEqual((503, {"error": "no injection classifier"}), self.request("/injection", "a"))
 
 
 if __name__ == "__main__":

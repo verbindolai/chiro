@@ -433,8 +433,11 @@ background, a few seconds a page; `/api/status` shows `piiDetection`. Until a do
 no cloud client gets its redacted text. The models answer one call at a time; `/health` answers at
 once, also while they work.
 
-The same service runs the injection scanner's classifier (`NeuralTrust/prompt-guard-oss-small`,
-about 0.5 GB more); chiro asks it about every file's text
+The models are loaded only while there are texts to read. Five minutes after the last one
+(`CHIRO_PII_IDLE_MINUTES`) the service unloads them, and the next text waits while they load, some
+seconds up to a minute on a small machine. Documents analysed before stay readable meanwhile.
+
+The same service runs the injection scanner's classifier (`NeuralTrust/prompt-guard-oss-small`); chiro asks it about every file's text
 after each sync and logs what it flags.
 
 `chiro eval-redaction` measures redaction recall on labelled text, per type, for the known-secrets

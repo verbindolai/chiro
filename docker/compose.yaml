@@ -61,7 +61,11 @@ services:
     image: ghcr.io/verbindolai/chiro-pii:${CHIRO_TAG:-release}
     profiles: [pii]
     restart: unless-stopped
+    # About 1.1 GB with its models loaded, and next to nothing once they are unloaded, some minutes
+    # after the last text. The cap is what images up to 1.7 need to start; later ones run in 1.5 GB.
     mem_limit: 3500m
+    environment:
+      PII_IDLE_MINUTES: ${CHIRO_PII_IDLE_MINUTES:-5}
     volumes:
       - pii-models:/models
 
