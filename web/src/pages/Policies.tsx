@@ -36,7 +36,7 @@ export default function Policies() {
   const encryption = useLoad(() => api.get<EncryptionView>('/api/encryption'), [])
   const [notice, setNotice] = useState<string | null>(null)
   const [textOpen, setTextOpen] = useState(false)
-  const textRef = useRef<HTMLElement>(null)
+  const textRef = useRef<HTMLDetailsElement>(null)
 
   function saved(msg: string) {
     setNotice(msg)
@@ -673,7 +673,7 @@ function TextEditor({
   open: boolean
   onToggle: () => void
   onSaved: (message: string) => void
-  ref: Ref<HTMLElement>
+  ref: Ref<HTMLDetailsElement>
 }) {
   const [text, setText] = useState(p.text)
   const [impact, setImpact] = useState<TierImpact | null>(null)
@@ -703,12 +703,15 @@ function TextEditor({
 
   const gives = (impact?.releases ?? []).some((r) => r.looser)
   return (
-    <section className="panel policy-text" ref={ref}>
-      <h2>
-        <button type="button" className="link handle" onClick={onToggle} aria-expanded={open}>
-          {open ? '▾' : '▸'} Advanced: edit policies.yaml as text
-        </button>
-      </h2>
+    <details
+      className="panel policy-text"
+      ref={ref}
+      open={open}
+      onToggle={(e) => {
+        if (e.currentTarget.open !== open) onToggle()
+      }}
+    >
+      <summary>Edit policies.yaml as text</summary>
       {open && (
         <>
           <p className="muted">
@@ -755,7 +758,7 @@ function TextEditor({
           </ActionBar>
         </>
       )}
-    </section>
+    </details>
   )
 }
 

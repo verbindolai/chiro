@@ -1,5 +1,6 @@
 package chiro.server
 
+import chiro.core.BuildInfo
 import chiro.core.knownsecrets.KnownSecretsSource
 import chiro.core.owner.Passkeys
 import chiro.core.service.VaultService
@@ -22,6 +23,7 @@ import io.ktor.server.testing.testApplication
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -118,7 +120,11 @@ class PasskeyTest {
             start()
             val laptop = SoftAuthenticator(origin)
             val browser = browser()
-            val state = browser.session()["passkeys"]!!.jsonObject
+            val before = browser.session()
+            // What runs here is not for everyone who reaches the sign-in page.
+            assertEquals(null, before["version"]?.jsonPrimitive?.contentOrNull)
+            assertEquals(null, before["commit"]?.jsonPrimitive?.contentOrNull)
+            val state = before["passkeys"]!!.jsonObject
             assertEquals("true", state["ready"]!!.jsonPrimitive.content)
             assertEquals("false", state["enrolled"]!!.jsonPrimitive.content)
             // Nothing to sign in with yet.
@@ -145,7 +151,9 @@ class PasskeyTest {
             assertContains(cookie, "SameSite=Strict")
             assertEquals("MacBook", store.all().single().name)
             // Signed in at once, and the link is spent.
-            assertEquals("true", browser.session()["signedIn"]!!.jsonPrimitive.content)
+            val session = browser.session()
+            assertEquals("true", session["signedIn"]!!.jsonPrimitive.content)
+            assertEquals(BuildInfo.version, session["version"]!!.jsonPrimitive.content)
             assertEquals(HttpStatusCode.OK, browser.get("/api/overview").status)
             assertEquals(
                 HttpStatusCode.Gone,

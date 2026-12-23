@@ -157,7 +157,7 @@ function Kind({ kind }: { kind: DoctorKind }) {
   const [all, setAll] = useState(false)
   const shown = all ? kind.findings : kind.findings.slice(0, SHOWN)
   return (
-    <details className="doctor-kind" open={kind.findings.length <= 5}>
+    <details className="row doctor-kind" open={kind.findings.length <= 5}>
       <summary>
         <strong>{kind.label}</strong> <span className="muted">({kind.findings.length})</span>
       </summary>

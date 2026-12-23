@@ -166,7 +166,7 @@ function ProviderCard({
   }
 
   return (
-    <article className="panel client">
+    <article className="row client">
       <header className="plan-head">
         <div>
           <strong>{p.name}</strong> {p.builtIn && <span className="flag">built in</span>}

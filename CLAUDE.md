@@ -43,6 +43,8 @@ A contributor may keep personal, git-ignored instructions in `CLAUDE.local.md` b
 - One branch per piece of work, PR into `main`. Do not stack a PR on another PR's branch: if
   that branch outlives its merge, the stacked PR merges into it instead of `main`.
 - Commit subjects: `area: what changed`, for example `search: rank titles above body text`.
+- The web app follows `docs/ui-style-guide.md`: when to use a line, a surface, a row or a button. A
+  new pattern is added there in the same pull request.
 - A change that departs from how chiro works today is discussed in an issue first.
 - Code, docs and commit messages are in English. The starter scheme and the sample vault are
   German, as chiro's first users are.

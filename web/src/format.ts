@@ -3,6 +3,13 @@ import type { DocSummary } from './types.ts'
 
 // Formatting for dates, sizes and folder names.
 
+/** What runs here: a release by its number, any other build with the commit it was made from. */
+export function buildName(version?: string | null, commit?: string | null): string {
+  if (!version) return ''
+  if (/^\d/.test(version) || !commit || commit === 'unknown') return version
+  return `${version} (${commit.slice(0, 7)})`
+}
+
 export function formatDate(value?: string | null): string {
   if (!value) return ''
   const d = new Date(value)

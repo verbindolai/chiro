@@ -163,7 +163,7 @@ function ClientCard({
   const chat = c.kind === 'chat'
   const live = c.connects || (chat && !c.revoked)
   return (
-    <article className={`panel client ${live ? '' : 'inactive'}`}>
+    <article className={`row client ${live ? '' : 'inactive'}`}>
       <header className="plan-head">
         <div>
           <strong>{c.name}</strong> {c.kind && <span className="flag">{c.kind}</span>}

@@ -118,7 +118,10 @@ internal fun Route.overviewRoutes(context: OwnerContext) {
                 !context.secrets.configured -> "not configured"
                 else ->
                     try {
-                        "${context.secrets.current().entries.size} entries"
+                        context.secrets
+                            .current()
+                            .entries.size
+                            .let { "$it ${if (it == 1) "entry" else "entries"}" }
                     } catch (e: KnownSecretsUnavailable) {
                         "unusable: ${e.message}"
                     }

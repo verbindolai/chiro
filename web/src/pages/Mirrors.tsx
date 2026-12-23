@@ -68,37 +68,40 @@ export default function Mirrors() {
           </ul>
         </Notice>
       )}
-      {data && data.mirrors.length === 0 && !adding && <Empty icon="mirrors">No folder mirrors yet.</Empty>}
-      {data && adding && (
-        <section className="mirror-new" aria-labelledby="mirror-new-title">
-          <h2 id="mirror-new-title">A new mirror</h2>
-          <MirrorEditor
-            view={data}
-            onDone={() => {
-              setAdding(false)
-              mirrors.reload()
-            }}
-            onCancel={() => setAdding(false)}
-          />
+      {data && (
+        <section className="panel" aria-labelledby="folder-mirrors">
+          <h2 id="folder-mirrors">Folder mirrors</h2>
+          {data.mirrors.length === 0 && !adding && <Empty icon="mirrors">No folder mirrors yet.</Empty>}
+          {adding && (
+            <section className="mirror-new" aria-labelledby="mirror-new-title">
+              <h3 id="mirror-new-title">A new mirror</h3>
+              <MirrorEditor
+                view={data}
+                onDone={() => {
+                  setAdding(false)
+                  mirrors.reload()
+                }}
+                onCancel={() => setAdding(false)}
+              />
+            </section>
+          )}
+          <div className="mirrors">
+            {data.mirrors.map((m) => (
+              <MirrorSection
+                key={m.name}
+                m={m}
+                view={data}
+                available={data.available}
+                working={working === m.name}
+                onResume={() => send(m.name, 'resume', {})}
+                onAnswer={(plans) => send(m.name, 'device', { plans })}
+                onChanged={mirrors.reload}
+              />
+            ))}
+          </div>
         </section>
       )}
-      {data && (
-        <div className="mirrors">
-          {data.mirrors.map((m) => (
-            <MirrorSection
-              key={m.name}
-              m={m}
-              view={data}
-              available={data.available}
-              working={working === m.name}
-              onResume={() => send(m.name, 'resume', {})}
-              onAnswer={(plans) => send(m.name, 'device', { plans })}
-              onChanged={mirrors.reload}
-            />
-          ))}
-          <TextEditor view={data} onSaved={mirrors.reload} />
-        </div>
-      )}
+      {data && <TextEditor view={data} onSaved={mirrors.reload} />}
     </>
   )
 }
@@ -134,7 +137,7 @@ function MirrorSection({
   return (
     <section aria-labelledby={`mirror-${m.name}`}>
       <div className="section-head mirror-head">
-        <h2 id={`mirror-${m.name}`}>{m.name}</h2>
+        <h3 id={`mirror-${m.name}`}>{m.name}</h3>
         <span className="muted">{stateOf(m, available)}</span>
         {!m.revoked && !editing && (
           <button type="button" className="ghost" onClick={() => setEditing(true)}>
@@ -590,12 +593,8 @@ function TextEditor({ view, onSaved }: { view: MirrorsView; onSaved: () => void 
   }
 
   return (
-    <section>
-      <h2>
-        <button type="button" className="link handle" onClick={() => setOpen(!open)} aria-expanded={open}>
-          {open ? '▾' : '▸'} Edit mirrors.yaml as text
-        </button>
-      </h2>
+    <details className="panel" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Edit mirrors.yaml as text</summary>
       {open && (
         <>
           <p className="muted">
@@ -619,7 +618,7 @@ function TextEditor({ view, onSaved }: { view: MirrorsView; onSaved: () => void 
           </ActionBar>
         </>
       )}
-    </section>
+    </details>
   )
 }
 

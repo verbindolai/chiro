@@ -1,0 +1,132 @@
+# UI style guide
+
+How chiro's web app looks, and which element is used when. It applies to every page in `web/`. The
+shared pieces are in `web/src/ui.tsx` and `web/src/index.css`: use them, do not write a variant for
+one page. A pattern this guide does not have is added here in the same pull request.
+
+## Order on a page
+
+1. Breadcrumb, only on a page inside another one (a folder, a document).
+2. `PageHeader`: the title, the "Learn more" link beside it (`docs`), and one sentence below only if
+   the title does not say what the page is for (`description`). The page's actions stand at the right,
+   the primary one last.
+3. Notices about the whole page.
+4. Tabs, if the page has views.
+5. The content: a list, or sections.
+
+Lists and dashboards use the whole width. Forms and settings use `FormPage`, a column of 880 px under
+the title. A paragraph is never wider than 52rem.
+
+## Lines
+
+Space groups things first. A line is only for a border between two neighbours of the same kind:
+
+| Line | Where | Colour |
+|---|---|---|
+| Section line | between two sections of a page (`.panel`) or of a side surface | `--line-strong` |
+| Row line | between two rows of one list, and under a table's column heads | `--line` |
+| Edge | the sidebar, the tab bar, tabs, a bar that sticks while the page scrolls | `--line` |
+
+So there is no line:
+
+- under a page header, or under a section's heading
+- above the first or below the last row of a list
+- between a notice or a surface and the section after it: their own edge is enough
+- between label and value pairs (`.facts`)
+
+`.panel` and `.row` draw their lines themselves. Do not add a `border-top` for one page.
+
+## Sections, rows, surfaces
+
+| Element | For | Looks |
+|---|---|---|
+| Section, `section.panel` with an `h2` | a part of a page | space and the section line, no box |
+| List, `DocRow`, `.row` or `table.list` | several things of one kind | rows with the row line, 0.5rem in from the edge, no box |
+| Facts, `dl.facts` | properties of one thing | label muted at the left, value at the right, no lines |
+| Surface, `.surface` | what is set apart: an open form, details beside a document, a card with a state and actions of its own | a tinted plane without border or shadow, never inside another surface |
+| Notice, `Notice` | a state the owner should know about | a tinted plane; `warn` and `error` only when something is wrong or missing |
+| Fold, `details` | what few need: technical details, a file as text | a triangle and a muted label |
+| Empty state, `Empty` | a list without entries | an icon, one sentence, and the action that fills it |
+
+A section's own action ("Change", "Check again") is a ghost button at the right of its heading
+(`.section-head`). A row's actions are ghost buttons at the row's right end. More than two go into a
+"⋯" menu.
+
+## Type
+
+Three sizes and two weights. Rank comes from weight, colour and space.
+
+| Token | Size | For |
+|---|---|---|
+| `--fs-title` | 22 px, 600 | the page's title (`h1`), one per page |
+| `--fs-body` | 15 px | text and fields; with 600 for headings (`h2`, `h3`) and names |
+| `--fs-small` | 13 px | field labels, column heads, times and other notes beside something |
+
+- Headings follow the outline: `h1` page, `h2` section, `h3` part of a section. No level is skipped.
+- Muted (`--muted`) is for what can be skipped when reading. Text is never smaller than 13 px.
+- Monospace is for what is typed or read by a machine: paths, commands, variables, folder numbers.
+- Sentence case everywhere, no upper-case labels. A heading has no full stop and does not repeat the
+  page's title.
+
+## Space
+
+| Between | Space |
+|---|---|
+| page header and content | 1.5rem |
+| two sections | 2rem above the line, 1.5rem below it |
+| a section's heading and its content | 0.6rem |
+| rows | 0.45rem padding for one line, 0.75rem for more |
+
+What belongs together stands closer than what does not.
+
+## Colour
+
+- The accent is for the current place, links, the primary button and counts that wait. A fold is not
+  a link, so it is muted.
+- Green, amber and red belong to tiers and states, always with a shape or a word beside them.
+- An area's colour is only its small square.
+
+## Buttons
+
+| Kind | For |
+|---|---|
+| Primary | the way forward, one per view |
+| Secondary (the default) | every other action |
+| Ghost | an action in a row, a card or a section's heading; icon buttons |
+| Danger | the confirming button of a dialog in which something is lost |
+| Link | going somewhere, never changing something |
+
+- The way forward is the rightmost button, Cancel or Back stands left of it (`ActionBar`).
+- A deletion is confirmed in a dialog (`ConfirmButton`).
+- A label is a verb that says what happens. "…" means that a question or a step follows.
+
+## Texts
+
+A page says what is there, what can be chosen and what cannot be undone. Explanations belong in the
+documentation, behind "Learn more" (`web/src/docs.ts`).
+
+## Navigation
+
+The sidebar's foot shows which chiro runs: its version, for a build that is no release also its commit.
+It leads to the Server page. The passkey of this browser is on the Passkeys page.
+
+## Phones (up to 760 px)
+
+- Controls are at least 44 px high, small buttons and chips 36 px. Field text is 16 px, so that iOS
+  does not zoom in.
+- A table of class `phone-cards` turns into one block per row. Dialogs open from the bottom.
+
+## Before a pull request
+
+Look at the page in light and dark, at 1440 px and at 390 px, empty and with content.
+
+## Where the rules come from
+
+- Space before lines: Nielsen Norman Group on
+  [proximity](https://www.nngroup.com/articles/gestalt-proximity/) and
+  [common region](https://www.nngroup.com/articles/common-region/).
+- Different lines for sections and for related rows: [Material](https://m1.material.io/components/dividers.html)
+  and [eBay Playbook](https://playbook.ebay.com/design-system/components/divider).
+- One header with title, description and actions:
+  [Primer](https://primer.style/product/components/page-header/guidelines).
+- Few type styles, rank by weight: [Carbon](https://carbondesignsystem.com/elements/typography/style-strategies/).

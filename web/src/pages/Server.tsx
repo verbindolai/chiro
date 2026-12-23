@@ -7,7 +7,7 @@ import { Pushes } from '../pushes.tsx'
 import { isPushToken } from '../pushtoken.ts'
 import { ServiceList } from '../services.tsx'
 import type { ServerView } from '../types.ts'
-import { ErrorBox, Loading, Notice, PageHeader } from '../ui.tsx'
+import { ErrorBox, FormPage, Loading, Notice, PageHeader } from '../ui.tsx'
 
 /**
  * How this instance is configured, in one place: the services and where each setting comes
@@ -27,16 +27,19 @@ export default function Server() {
   const k = s.keys
   const secrets = k.secrets.filter((x) => !isPushToken(x.name, s))
   return (
-    <>
-      <PageHeader
-        title="Server"
-        description={
-          <>
-            You change these settings in <code>.env</code> on the server. Run <code>docker compose up -d</code> afterwards.
-          </>
-        }
-        docs={CONFIGURATION}
-      />
+    <FormPage
+      header={
+        <PageHeader
+          title="Server"
+          description={
+            <>
+              You change these settings in <code>.env</code> on the server. Run <code>docker compose up -d</code> afterwards.
+            </>
+          }
+          docs={CONFIGURATION}
+        />
+      }
+    >
       {s.problems.length > 0 && (
         <Notice kind="error">
           {s.problems.length === 1 ? 'A setting chiro cannot use:' : 'Settings chiro cannot use:'}
@@ -78,11 +81,13 @@ export default function Server() {
         </dl>
       </section>
       <section className="panel" aria-labelledby="server-services">
-        <h2 id="server-services">Services</h2>
+        <div className="section-head">
+          <h2 id="server-services">Services</h2>
+          <button type="button" className="ghost" onClick={server.reload}>
+            Check again
+          </button>
+        </div>
         <ServiceList services={s.services} />
-        <p>
-          <button onClick={server.reload}>Check again</button>
-        </p>
       </section>
       <section className="panel" id="pushes" aria-labelledby="server-pushes">
         <h2 id="server-pushes">Pushes</h2>
@@ -120,6 +125,6 @@ export default function Server() {
           </ul>
         )}
       </section>
-    </>
+    </FormPage>
   )
 }
