@@ -133,8 +133,8 @@ export default function Trash() {
       )}
       {folders.error && <ErrorBox error={folders.error} onRetry={folders.reload} />}
       {folders.data && folders.data.length > 0 && (
-        <>
-          <h2 className="section-title">Deleted folders</h2>
+        <section className="panel" aria-labelledby="trash-folders">
+          <h2 id="trash-folders">Deleted folders</h2>
           <table className="list phone-cards">
             <thead>
               <tr>
@@ -183,7 +183,7 @@ export default function Trash() {
               ))}
             </tbody>
           </table>
-        </>
+        </section>
       )}
     </>
   )

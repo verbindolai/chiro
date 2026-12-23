@@ -33,7 +33,7 @@ import { lock } from './unlock.ts'
 import { UnlockedBar } from './unlockview.tsx'
 import { currentInstallation } from './deviceMirrors.ts'
 import { lockOtherReaders } from './offlineShell.ts'
-import { PALETTE_KEY } from './format.ts'
+import { PALETTE_KEY, buildName } from './format.ts'
 import { useLoad, useMedia } from './hooks.ts'
 import { forgetChat, isChatPath, leftFrom, panelNow, ROOM, watchPanel } from './chatpanel.ts'
 import { SearchPalette, type PageLink } from './palette.tsx'
@@ -308,9 +308,9 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
             </ul>
           </div>
         ))}
-        <Link to="/passkeys" className="sidebar-device" title="This browser's passkey">
-          <Icon name="passkeys" size={16} />
-          <span>{session.device?.name || 'this browser'}</span>
+        <Link to="/server" className="sidebar-foot" title="This chiro">
+          <Icon name="settings" size={16} />
+          <span>chiro {buildName(session.version, session.commit)}</span>
         </Link>
       </nav>
       {open && <div className="scrim" aria-hidden="true" onClick={() => setMenu(null)} />}

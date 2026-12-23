@@ -115,7 +115,7 @@ export function ServiceList({ services }: { services: SetupService[] }) {
         const about = SERVICES[s.id]
         if (!about) return null
         return (
-          <li key={s.id} className={`setup-service service-${s.state}`}>
+          <li key={s.id} className={`row setup-service service-${s.state}`}>
             <div className="setup-service-head">
               <span className={`dot dot-${DOTS[s.state]}`} aria-hidden="true" />
               <strong>{about.name}</strong>

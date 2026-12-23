@@ -131,8 +131,7 @@ export default function Overview() {
       )}
       {data && (
         <p className="muted small-print">
-          chiro {data.version}
-          {data.commit && data.commit !== 'unknown' ? ` (${data.commit.slice(0, 7)})` : ''} · vault folder “{data.vault}” ·{' '}
+          Vault folder “{data.vault}” ·{' '}
           <Link to="/setup">Setup steps</Link>
         </p>
       )}

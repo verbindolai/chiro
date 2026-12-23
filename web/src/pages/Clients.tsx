@@ -163,7 +163,7 @@ function ClientCard({
   const chat = c.kind === 'chat'
   const live = c.connects || (chat && !c.revoked)
   return (
-    <article className={`panel client ${live ? '' : 'inactive'}`}>
+    <article className={`row client ${live ? '' : 'inactive'}`}>
       <header className="plan-head">
         <div>
           <strong>{c.name}</strong> {c.kind && <span className="flag">{c.kind}</span>}
@@ -447,19 +447,18 @@ function AddClient({ onAdded, onCancel }: { onAdded: (name: string, token: strin
           })
         }}
       >
-        <div className="client-add-fields">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Claude Desktop"
-            required
-            aria-label="Name"
-            autoFocus
-          />
-          <select value={trust} onChange={(e) => setTrust(e.target.value)} aria-label="Where its model runs">
-            <option value="cloud">Cloud client</option>
-            <option value="local">Local client</option>
-          </select>
+        <div className="form-grid hinted">
+          <label>
+            Name
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Claude Desktop" required autoFocus />
+          </label>
+          <label>
+            Where its model runs
+            <select value={trust} onChange={(e) => setTrust(e.target.value)}>
+              <option value="cloud">Cloud client</option>
+              <option value="local">Local client</option>
+            </select>
+          </label>
         </div>
         <ActionBar>
           <button type="button" onClick={onCancel}>

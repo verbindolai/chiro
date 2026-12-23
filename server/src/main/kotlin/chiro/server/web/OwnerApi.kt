@@ -1,5 +1,6 @@
 package chiro.server.web
 
+import chiro.core.BuildInfo
 import chiro.core.approval.Approvals
 import chiro.core.classify.CloudClassifier
 import chiro.core.knownsecrets.KnownSecretsSource
@@ -239,6 +240,8 @@ fun Route.ownerApi(context: OwnerContext) {
                 offlinePreview = session != null && context.offlinePreview,
                 device = session?.let { DeviceRef(it.device, it.name) },
                 csrf = session?.csrf,
+                version = session?.let { BuildInfo.version },
+                commit = session?.let { BuildInfo.commit },
                 passkeys =
                     PasskeyState(
                         ready = rp is RelyingParty.Ready,
@@ -397,6 +400,9 @@ data class SessionInfo(
     val offlinePreview: Boolean = false,
     val device: DeviceRef? = null,
     val csrf: String? = null,
+    /** What runs here, for the navigation; only once signed in. */
+    val version: String? = null,
+    val commit: String? = null,
     /** Whether passkeys work here and one is enrolled: what the sign-in page offers. */
     val passkeys: PasskeyState? = null,
     /** First setup: whether its code is open, and whether there is a vault yet. */

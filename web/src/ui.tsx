@@ -409,8 +409,9 @@ export function Copy({ text }: { text: string }) {
 }
 
 /**
- * A page's title, one sentence on what the page is for, and the page's actions on the right.
- * No icon beside the title: the navigation has those.
+ * A page's title, one sentence on what the page is for, and the page's actions on the right. The
+ * link to the docs stands beside the title, in the same place on every page. No icon beside the
+ * title: the navigation has those.
  */
 export function PageHeader({
   title,
@@ -429,13 +430,14 @@ export function PageHeader({
 }) {
   return (
     <header className="page-header" hidden={hidden}>
-      <div className={description ? 'page-title' : 'page-title brief'}>
+      <div className="page-title">
         <h1>{title}</h1>
-        {(description || docs) && (
-          <p className="page-description">
-            {description} {docs && <DocsLink to={docs} />}
-          </p>
+        {docs && (
+          <span className="page-docs">
+            <DocsLink to={docs} />
+          </span>
         )}
+        {description && <p className="page-description">{description}</p>}
       </div>
       {children && <div className="page-actions">{children}</div>}
     </header>

@@ -54,7 +54,7 @@ export function Pushes({ server, onChanged }: { server: ServerView; onChanged: (
           </li>
           <li>
             Set <code>CHIRO_NTFY_URL=https://ntfy.sh/{topic}</code> in <code>.env</code> and run{' '}
-            <code>docker compose up -d</code>.
+            <code className="nowrap">docker compose up -d</code>.
           </li>
           <li>Subscribe to the topic in the app, then come back here to send a test push.</li>
         </ol>

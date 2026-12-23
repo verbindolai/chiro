@@ -97,7 +97,7 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
       {notice && <Notice kind="ok">{notice}</Notice>}
       {error && <ErrorBox error={error} />}
       <section className="panel">
-        <h2>Passkeys</h2>
+        <h2>Your passkeys</h2>
         {passkeys.error && <ErrorBox error={passkeys.error} onRetry={passkeys.reload} />}
         {!passkeys.data && !passkeys.error && <Loading />}
         {passkeys.data && (
@@ -141,7 +141,9 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
             Add a passkey on this device
           </button>
         </form>
-        <h3>Another device</h3>
+      </section>
+      <section className="panel">
+        <h2>Another device</h2>
         <p className="muted">
           If your passkey isn’t synced to the device, create a link here and open it there.
         </p>

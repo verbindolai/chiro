@@ -406,6 +406,11 @@ label > textarea {
   color: var(--text);
 }
 
+/* A command that must not break at a hyphen. */
+.nowrap {
+  white-space: nowrap;
+}
+
 kbd {
   font: var(--fs-small) var(--mono);
   line-height: 1.35;
@@ -477,7 +482,8 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-.sidebar-device {
+/* Which chiro this is; the way to the Server page. */
+.sidebar-foot {
   margin-top: auto;
   display: flex;
   align-items: center;
@@ -617,23 +623,36 @@ kbd {
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  margin-bottom: 1rem;
+  margin-bottom: 1.5rem;
 }
 
+/* The title with the link to its docs on one line, the description under both. */
 .page-title {
   flex: 1;
   min-width: min(100%, 16rem);
   display: grid;
-  gap: 0.25rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
+.page-title > h1:last-child,
+.page-title > h1:has(+ .page-description) {
+  grid-column: 1 / -1;
+}
+
+.page-docs {
+  font-size: var(--fs-small);
 }
 
 .page-description {
+  grid-column: 1 / -1;
   margin: 0;
   color: var(--muted);
   max-width: 52rem;
 }
 
-/* What the description leaves out, folded. */
+/* A long name breaks rather than widen the page. */
 .page-header h1 {
   display: flex;
   align-items: center;
@@ -646,16 +665,6 @@ kbd {
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
-}
-
-@media (max-width: 640px) {
-  /* A title with only the link to the docs: one line. */
-  .page-title.brief {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 0.75rem;
-  }
 }
 
 /* Shorter labels on a phone: the long one wide, the short one narrow. */
@@ -696,7 +705,7 @@ kbd {
 
 .empty {
   color: var(--muted);
-  padding: 1.5rem 0;
+  padding: 0.5rem 0;
   display: flex;
   align-items: center;
   gap: 0.8rem;
@@ -721,14 +730,30 @@ kbd {
 }
 
 .loading {
-  padding: 1rem 0;
+  margin: 0;
 }
 
-/* A section of a page: space and a hairline above, no box. */
+/* Lines (docs/ui-style-guide.md): a strong one between two sections of a page, a light one between
+   two rows of a list. None under a header or a heading, none after the last row. */
+
+/* A section of a page: no box, and the strong line only where another section stands before it. */
 .panel {
+  margin: 0 0 2rem;
+}
+
+:not(.page-header, .notice, .warning-bar, .tabs, .loading, .surface, .backup-cards) + .panel:not(.surface),
+.overview-main > section + section {
+  border-top: 1px solid var(--line-strong);
+  padding-top: 1.5rem;
+}
+
+/* A row of a list that opens in place or carries a button: the light line between two of them. */
+.row {
+  padding: 0.75rem 0.5rem;
+}
+
+.row + .row {
   border-top: 1px solid var(--line);
-  padding: 1.1rem 0 0;
-  margin: 0 0 1.75rem;
 }
 
 .panel > h2:first-child,
@@ -941,21 +966,16 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-.needs h2 {
-  margin-bottom: 0.4rem;
-}
-
 .need {
   display: grid;
   grid-template-columns: 1.4rem 2.75rem minmax(0, 1fr) auto;
   column-gap: 0.75rem;
   align-items: center;
-  padding: 0.65rem 0.4rem;
-  border-bottom: 1px solid var(--line);
+  padding: 0.65rem 0.5rem;
   color: var(--text);
 }
 
-.needs h2 + .need {
+.need + .need {
   border-top: 1px solid var(--line);
 }
 
@@ -1005,11 +1025,23 @@ kbd {
   justify-content: space-between;
   align-items: baseline;
   gap: 1rem;
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.6rem;
 }
 
-.section-head h2 {
+.section-head h2,
+.section-head h3 {
   margin: 0;
+}
+
+/* A section whose items have headings of their own: room between the two. */
+h2 + .mirrors,
+h2 + .mirror-new {
+  margin-top: 1rem;
+}
+
+/* A section's action does not push its heading away from what is under it. */
+.section-head > button {
+  margin-block: -0.45rem;
 }
 
 .small-link {
@@ -1059,6 +1091,7 @@ kbd {
   align-items: center;
   gap: 0.3rem;
   white-space: nowrap;
+  overflow-wrap: normal;
   vertical-align: -0.2rem;
   color: var(--text);
 }
@@ -1142,12 +1175,15 @@ kbd {
   font-size: var(--fs-small);
   color: var(--muted);
   padding: 0 0.5rem 0.35rem;
-  border-bottom: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line);
+}
+
+.doc-row + .doc-row {
+  border-top: 1px solid var(--line);
 }
 
 .doc-row {
   padding: 0.45rem 0.5rem;
-  border-bottom: 1px solid var(--line);
   color: var(--text);
   min-height: 2.4rem;
 }
@@ -1805,7 +1841,7 @@ label.switch {
   gap: 0.45rem;
   margin: 0;
   padding: 1rem 0.5rem 0.35rem;
-  border-bottom: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line);
   font-size: var(--fs-small);
   font-weight: 600;
   min-width: 0;
@@ -2030,8 +2066,8 @@ dialog.sheet::backdrop {
   margin-bottom: 1.5rem;
 }
 
-.folder-rows {
-  border-top: 1px solid var(--line-strong);
+.folder-row + .folder-row {
+  border-top: 1px solid var(--line);
 }
 
 .folder-row {
@@ -2040,7 +2076,6 @@ dialog.sheet::backdrop {
   column-gap: 0.75rem;
   align-items: center;
   padding: 0.45rem 0.5rem;
-  border-bottom: 1px solid var(--line);
   color: var(--text);
 }
 
@@ -2578,7 +2613,7 @@ dialog.sheet::backdrop {
   gap: 0.5rem;
   align-items: center;
   flex-wrap: wrap;
-  margin: -0.4rem 0 1rem;
+  margin: -0.9rem 0 1rem;
 }
 
 .document {
@@ -2705,7 +2740,10 @@ mark.placeholder {
 
 .history li {
   padding: 0.4rem 0;
-  border-bottom: 1px solid var(--line);
+}
+
+.history li + li {
+  border-top: 1px solid var(--line);
 }
 
 .history-type {
@@ -2750,9 +2788,13 @@ table {
 th,
 td {
   text-align: left;
-  padding: 0.45rem 0.6rem;
+  padding: 0.45rem 0.5rem;
   border-bottom: 1px solid var(--line);
   vertical-align: top;
+}
+
+tbody > tr:last-child > td {
+  border-bottom: none;
 }
 
 th {
@@ -2761,11 +2803,18 @@ th {
   font-weight: 600;
 }
 
+/* A list, as every other: rows with a line between them, no box. */
 table.list {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
   margin-bottom: 1rem;
+}
+
+table.list td {
+  padding-block: 0.6rem;
+}
+
+/* A row's button stands beside its first line without making the row higher. */
+table.list td.actions > button {
+  margin-block: -0.35rem;
 }
 
 /* A name without spaces breaks rather than push the buttons off the screen. */
@@ -2790,7 +2839,7 @@ table.phone-cards td {
   table.phone-cards tr {
     display: grid;
     gap: 0.3rem;
-    padding: 0.7rem 0.8rem;
+    padding: 0.7rem 0.5rem;
     border-bottom: 1px solid var(--line);
   }
 
@@ -2820,6 +2869,10 @@ table.phone-cards td {
     flex-wrap: wrap;
     gap: 0.4rem;
     padding-top: 0.2rem;
+  }
+
+  table.phone-cards td.actions > button {
+    margin-block: 0;
   }
 
   table.phone-cards td.actions:empty {
@@ -3123,6 +3176,8 @@ a.button.primary:hover {
 }
 
 .setup-tier {
+  white-space: nowrap;
+  overflow-wrap: normal;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -3147,15 +3202,6 @@ a.button.primary:hover {
   margin: 0 0 1rem;
 }
 
-.setup-service {
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.setup-service:first-child {
-  border-top: 1px solid var(--line);
-}
-
 .setup-service-head {
   display: flex;
   align-items: baseline;
@@ -3169,6 +3215,10 @@ a.button.primary:hover {
   overflow-wrap: anywhere;
 }
 
+.setup-service-head .dot {
+  margin-right: 0;
+}
+
 .setup-service p {
   margin: 0.25rem 0 0;
 }
@@ -3178,7 +3228,6 @@ a.button.primary:hover {
 }
 
 .setup-how summary {
-  color: var(--accent);
   font-size: var(--fs-small);
 }
 
@@ -3340,8 +3389,6 @@ a.button.primary:hover {
 }
 
 .plan-details > summary {
-  cursor: pointer;
-  color: var(--muted);
   font-size: var(--fs-small);
 }
 
@@ -3742,11 +3789,6 @@ table.compact th {
 
 /* A client's audit log: days as small headings, a request per row, its time in a
    narrow column, the sentence beside it. Lines wrap; nothing scrolls sideways on a phone. */
-.activity > summary {
-  cursor: pointer;
-  color: var(--accent);
-}
-
 .activity-day h3 {
   font-size: var(--fs-small);
   color: var(--muted);
@@ -3829,7 +3871,6 @@ table.compact th {
 }
 
 .activity-sent > summary {
-  color: var(--accent);
   font-size: var(--fs-small);
 }
 
@@ -3875,9 +3916,11 @@ table.compact th {
 
 /* The Doctor page: one kind of finding, what it means, and where. */
 .doctor-kind {
-  border-bottom: 1px solid var(--line);
-  padding: 0.4rem 0 0.6rem;
   margin: 0;
+}
+
+.doctor-kind > summary {
+  color: var(--text);
 }
 
 .doctor-kind > p {
@@ -4092,18 +4135,11 @@ table.compact th {
 
 /* A "How to turn it on" fold inside a notice. */
 details.setup {
-  display: inline;
+  margin: 0;
 }
 
-details.setup summary {
-  display: inline;
-  color: var(--accent);
-  cursor: pointer;
-}
-
-details.setup[open] {
-  display: block;
-  margin-top: 0.3rem;
+details.setup[open] > summary {
+  margin-bottom: 0.3rem;
 }
 
 /* Overview: what a worker that is off means for you. */
@@ -4214,6 +4250,10 @@ details.setup[open] {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+}
+
+.policy-rule-head > button {
+  margin-left: auto;
 }
 
 .policy-rule-name {
@@ -4410,8 +4450,14 @@ details {
   margin: 0.5rem 0;
 }
 
+/* A fold: a triangle and its label, muted. Accent is for what leads somewhere else. */
 details summary {
   cursor: pointer;
+  color: var(--muted);
+}
+
+details summary:hover {
+  color: var(--text);
 }
 
 /* --- Filing fields: suggestions, tags, the folder picker ------------------------- */
@@ -4967,36 +5013,15 @@ details summary {
   margin-bottom: 0.2rem;
 }
 
-/* A document's details: label and value on a surface, a hairline between the rows. */
-.facts-panel {
-  padding-top: 0.35rem;
-  padding-bottom: 0.35rem;
-}
-
+/* A document's or a mirror's details on a surface: label and value, set apart by space alone, as
+   facts are on every page. */
 .facts-panel > .facts {
-  grid-template-columns: 4.75rem minmax(0, 1fr);
-  gap: 0 0.9rem;
-}
-
-.facts-panel > .facts > dt,
-.facts-panel > .facts > dd {
-  padding: 0.55rem 0;
-  border-top: 1px solid var(--line-strong);
-}
-
-.facts-panel > .facts > dt:first-of-type,
-.facts-panel > .facts > dt:first-of-type + dd {
-  border-top: none;
-}
-
-.facts-panel > .facts > dt {
-  font-size: var(--fs-small);
-  padding-top: 0.7rem;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 0.6rem 1rem;
 }
 
 .facts-panel .technical {
-  border-top: 1px solid var(--line-strong);
-  padding: 0.55rem 0 0.3rem;
+  margin: 0.9rem 0 0;
 }
 
 /* The inbox list: the file's kind, then title, file name and the suggested folder. */
@@ -5225,7 +5250,6 @@ details summary {
 .backup-details summary,
 .backup-raw summary,
 .backup-left-out summary {
-  color: var(--muted);
   font-size: var(--fs-small);
 }
 
@@ -5457,9 +5481,14 @@ dialog.confirm-dialog::backdrop {
 }
 
 
-/* Mirrors: one section per mirror; what a pause would remove, as a plain list. */
-.mirrors > section {
-  margin-top: 1.75rem;
+/* Mirrors: a surface per mirror under its name; what a pause would remove, as a plain list. */
+.mirrors > section + section {
+  margin-top: 1.5rem;
+}
+
+/* How it stands follows the name; the button keeps the right edge. */
+.mirror-head > .muted {
+  margin-right: auto;
 }
 
 .mirrors code {
@@ -5620,7 +5649,7 @@ span.new-category-number {
 
 .form-page-head {
   grid-column: 1 / -1;
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.5rem;
 }
 
 .form-page-head .page-header {
@@ -5729,6 +5758,11 @@ span.new-category-number {
   padding: 0.75rem 0;
   border-top: 1px solid var(--line);
   background: var(--bg);
+}
+
+/* In a surface the bar has the surface's colour, not the page's. */
+.surface .action-bar.sticky {
+  background: var(--surface-2);
 }
 
 /* Tiles: equal height in their grid, an icon, a name and one line. */
@@ -6091,16 +6125,6 @@ button.tile[aria-pressed='true'] .tile-icon {
   margin: 0;
 }
 
-.client-add-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.client-add-fields input {
-  flex: 1 1 16rem;
-}
-
 /* Where passkeys cannot work: the sign-in and the setup share it; long commands wrap on a phone. */
 .https-help code {
   overflow-wrap: anywhere;
@@ -6118,9 +6142,6 @@ button.tile[aria-pressed='true'] .tile-icon {
   margin: 0 0 1.5rem;
   padding: 0;
   max-width: 56rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
 }
 
 .chat-row {
@@ -6140,7 +6161,7 @@ button.tile[aria-pressed='true'] .tile-icon {
   min-width: 0;
   display: grid;
   gap: 0.1rem;
-  padding: 0.6rem 0.8rem;
+  padding: 0.6rem 0.5rem;
   color: var(--text);
 }
 
@@ -6675,7 +6696,7 @@ button.tile[aria-pressed='true'] .tile-icon {
   .shell.beside .sidebar-brand,
   .shell.beside .nav-group-title,
   .shell.beside .sidebar-search > :not(.icon),
-  .shell.beside .sidebar-device > :not(.icon) {
+  .shell.beside .sidebar-foot > :not(.icon) {
     display: none;
   }
 
@@ -6694,7 +6715,7 @@ button.tile[aria-pressed='true'] .tile-icon {
   }
 
   .shell.beside .sidebar-search,
-  .shell.beside .sidebar-device {
+  .shell.beside .sidebar-foot {
     justify-content: center;
   }
 
@@ -6786,9 +6807,7 @@ button.tile[aria-pressed='true'] .tile-icon {
 .backup-password {
   display: grid;
   gap: 0.5rem;
-  margin-top: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--line);
+  margin-top: 1.5rem;
 }
 
 .server-keys {
