@@ -371,7 +371,7 @@ function PreviewBody({ p }: { p: PreviewAnswer }) {
     <>
       <p className="muted">
         Tier <TierBadge tier={p.tier} />: a {p.trust} client gets{' '}
-        {RELEASE[p.release] ? RELEASE[p.release].words.toLowerCase() : <code>{p.release}</code>}
+        {RELEASE[p.release] ? RELEASE[p.release].toLowerCase() : <code>{p.release}</code>}
         {p.flags.length > 0 && (
           <>
             ; flags <Flags flags={p.flags} />

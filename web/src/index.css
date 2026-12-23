@@ -4220,47 +4220,41 @@ details.setup[open] > summary {
 
 /* Overview: what a worker that is off means for you. */
 
-/* What a tier gives a client (Policies): a mark and the words. */
-.release {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  white-space: nowrap;
-}
-
-.release-mark {
-  width: 1rem;
-  text-align: center;
-  font-size: var(--fs-small);
-}
-
-.release-full .release-mark {
-  color: var(--ok);
-}
-
-.release-redacted .release-mark {
-  color: var(--redacted);
-}
-
-.release-ask .release-mark {
-  color: var(--ask);
-}
-
-.release-never .release-mark {
-  color: var(--sealed);
-}
-
 /* --- Policies as one form -------------------------------------------------------- */
 
-.section-note {
-  margin: 0.6rem 0;
-  max-width: 52rem;
-  font-size: var(--fs-small);
-  color: var(--muted);
+/* A tier, a rule or a group of settings: what it says, and the button that opens its fields. */
+.policy-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
 }
 
-.policy-tiers td {
-  vertical-align: middle;
+.policy-row-main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.policy-tier,
+.policy-rule {
+  display: grid;
+  align-items: center;
+  gap: 0.2rem 1rem;
+}
+
+/* As wide open as closed, so that the columns beside it stay where they are. */
+.policy-row > button {
+  flex: none;
+  min-width: 4.5rem;
+  justify-content: center;
+}
+
+.policy-tier {
+  grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr);
+}
+
+.policy-rule {
+  grid-template-columns: minmax(0, 1fr) 9rem 9rem;
 }
 
 .policy-tier-name {
@@ -4270,100 +4264,58 @@ details.setup[open] > summary {
   min-width: 0;
 }
 
-.policy-tier-name input {
-  width: 100%;
-  max-width: 14rem;
+.policy-tier-never {
+  grid-column: span 2;
 }
 
-.policy-tiers select {
-  max-width: 100%;
+.policy-tier-more {
+  font-size: var(--fs-small);
 }
 
-/* Six columns: smaller words, so that names and choices show whole. */
-@media (min-width: 641px) {
-  .policy-tiers select,
-  .policy-tier-name input {
-    padding-inline: 0.5rem;
-    font-size: var(--fs-small);
-  }
-}
-
-.policy-tier-name input {
-  min-width: 5.5rem;
-}
-
-.policy-check input[type='checkbox'] {
-  width: 1.1rem;
-  height: 1.1rem;
-  margin: 0;
-}
-
-.policy-off {
-  display: block;
-  font-weight: 400;
-}
-
-.policy-rules {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 0.75rem;
-}
-
-.policy-rule {
+.policy-fact {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.6rem;
-  padding: 0.9rem 0;
-  border-top: 1px solid var(--line);
 }
 
-.policy-rule:first-child {
-  border-top: none;
-  padding-top: 0.3rem;
+.policy-fact > .muted {
+  font-size: var(--fs-small);
 }
 
-.policy-rule-head {
-  display: flex;
-  align-items: center;
+.policy-fields {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem 0 0.5rem;
+}
+
+.policy-fields .settings-group {
+  padding: 0;
+}
+
+.policy-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.75rem;
 }
 
-.policy-rule-head > button {
-  margin-left: auto;
-}
-
-.policy-rule-name {
-  flex: 1 1 0;
-  max-width: 30rem;
-  font-weight: 600;
-}
-
-.policy-rule-match {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
-}
-
-.policy-rule-match legend {
-  padding: 0;
-  margin: 0 0 0.3rem;
-  font-size: var(--fs-small);
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.policy-rule-fields {
-  display: grid;
+.policy-grid.four {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.5rem 0.75rem;
 }
 
-.policy-rule-effect {
+.policy-grid :is(input, select) {
+  width: 100%;
+}
+
+.policy-checks {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.5rem 1.5rem;
+  gap: 0.6rem 1.5rem;
+}
+
+.policy-fields-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: var(--fs-small);
 }
 
 .policy-years {
@@ -4375,7 +4327,7 @@ details.setup[open] > summary {
 }
 
 .policy-years input {
-  width: 5rem;
+  max-width: 5rem;
 }
 
 .policy-rules-read {
@@ -4396,103 +4348,55 @@ details.setup[open] > summary {
   padding-left: 1.1rem;
 }
 
-/* The form's actions: once something changed, they stay in view at the bottom. */
+/* The form's actions, there once something changed: they stay in view at the bottom. */
 .policy-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-  padding: 0.75rem 0;
-  margin-bottom: 1.75rem;
-}
-
-/* The bar inside it takes the whole width: its way forward stands at the right. */
-.policy-actions > .action-bar {
-  flex: 1;
-  margin-top: 0;
-}
-
-.policy-actions.changed {
   position: sticky;
   bottom: var(--tabbar);
   z-index: 10;
+  padding: 0.75rem 0;
+  margin-bottom: 1.75rem;
   background: var(--bg);
   border-top: 1px solid var(--line);
 }
 
-@media (max-width: 900px) {
-  .policy-rule-fields {
+.policy-actions > .action-bar {
+  margin-top: 0;
+}
+
+/* Without room for the columns, what a row says stands under its name. */
+@media (max-width: 1040px) {
+  .policy-tier {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .policy-tier-name,
+  .policy-tier-never,
+  .policy-tier-more {
+    grid-column: 1 / -1;
+  }
+
+  .policy-grid.four {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-/* Without room for its columns the tiers' table becomes one block per tier, each field under its
-   name. The table needs about 770 px, and the sidebar takes its part. */
-@media (max-width: 1040px) {
-  .policy-tiers,
-  .policy-tiers tbody,
-  .policy-tiers tr,
-  .policy-tiers td {
-    display: block;
-    width: 100%;
-  }
-
-  .policy-tiers thead {
-    display: none;
-  }
-
-  .policy-tiers tr {
-    display: grid;
-    gap: 0.55rem;
-    padding: 0.8rem 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .policy-tiers td {
-    padding: 0;
-    border: none;
-  }
-
-  .policy-tiers td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    margin-bottom: 0.15rem;
-    font-size: var(--fs-small);
-    color: var(--muted);
-  }
-
-  .policy-tiers td.policy-check {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  /* Nothing is redacted at this tier: nothing to set. */
-  .policy-tiers td.policy-reveal.none {
-    display: none;
-  }
-
-  .policy-tiers td.policy-check::before {
-    order: 2;
-    margin: 0;
-    font-size: var(--fs-body);
-    color: var(--text);
-  }
-
-  .policy-tiers select,
-  .policy-tier-name input {
-    width: 100%;
-    max-width: none;
-  }
-}
-
 @media (max-width: 640px) {
-  .policy-rule-fields {
-    grid-template-columns: minmax(0, 1fr);
+  .policy-rule {
+    grid-template-columns: auto minmax(0, 1fr);
   }
 
-  .policy-rule-name {
-    max-width: none;
+  .policy-rule > div {
+    grid-column: 1 / -1;
+  }
+
+  .policy-rule > span:empty {
+    display: none;
+  }
+
+  .policy-grid,
+  .policy-grid.four {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .policy-actions .muted {

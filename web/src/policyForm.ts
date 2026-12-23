@@ -1,4 +1,5 @@
 // The Policies page as a form: what the owner types, and the request it becomes.
+import { count } from './format.ts'
 import type { PoliciesAnswer, PolicySettings, RuleView, TierView } from './types.ts'
 
 /** One rule as the form holds it: the text in each field. */
@@ -146,5 +147,52 @@ export function requestOf(d: PolicyDraft, p: PoliciesAnswer): PolicyFormRequest 
           tier: r.tier === '' ? null : r.tier,
           holdYears: years(r.holdYears),
         })),
+  }
+}
+
+/** "a, b or c". */
+function either(values: string[]): string {
+  return values.length < 2 ? values.join('') : `${values.slice(0, -1).join(', ')} or ${values[values.length - 1]}`
+}
+
+/** Which documents a rule applies to, in words: every condition that is set has to hold, by any of its values. */
+export function ruleApplies(r: RuleDraft): string {
+  const parts = [
+    [r.tags, 'Tag'],
+    [r.types, 'Type'],
+    [r.correspondents, 'Correspondent'],
+    [r.paths, 'Path'],
+  ]
+    .map(([text, label]) => ({ label, values: splitList(text) }))
+    .filter((c) => c.values.length > 0)
+    .map((c, i) => `${i === 0 ? c.label : c.label.toLowerCase()} ${either(c.values)}`)
+  return parts.length > 0 ? parts.join(', and ') : 'Applies to no document yet'
+}
+
+/** What else holds at a tier, beside what clients get. */
+export function tierExtras(t: TierView, offline: boolean, encryptionOff: boolean): string {
+  const says = [
+    t.reveal && 'single values on request',
+    t.encryption && (encryptionOff ? 'encrypted once encryption is on' : 'encrypted'),
+    offline && t.offline && 'offline access',
+  ].filter((w): w is string => !!w)
+  const text = says.join(', ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+const ASK_METADATA: Record<string, string> = {
+  minimal: 'their id, type, date and folder',
+  title: 'their id, type, date, folder and title',
+  full: 'all their metadata',
+}
+
+/** Each group of settings as one line. */
+export function settingLines(s: PolicySettings, tiers: TierView[]): Record<'defaults' | 'waiting' | 'limits' | 'search', string> {
+  const tier = tiers.find((t) => t.id === s.defaultTier)?.name ?? s.defaultTier
+  return {
+    defaults: `${tier} where no folder sets a tier. Trash is deleted after ${count(s.trashRetentionDays, 'day')}.`,
+    waiting: `A client’s search ${s.askSearch === 'none' ? 'doesn’t find them' : 'finds them by their text'}. It sees ${ASK_METADATA[s.askSearchMetadata] ?? s.askSearchMetadata}.`,
+    limits: `${count(s.bulkBrakeDocuments, 'document')}, ${s.bulkBrakeKilobytes} KB of text, ${count(s.bulkBrakeReveals, 'request')} for single values.`,
+    search: s.searchModel === 'keep' ? 'The search model is always loaded.' : 'The search model is unloaded when idle.',
   }
 }
