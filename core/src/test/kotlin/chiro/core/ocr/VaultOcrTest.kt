@@ -7,6 +7,7 @@ import chiro.core.classify.ModelReply
 import chiro.core.intake.Capture
 import chiro.core.intake.Importer
 import chiro.core.intake.Inbox
+import chiro.core.intake.ReviewWorker
 import chiro.core.plan.Ocr
 import chiro.core.plan.PlanRejected
 import chiro.core.service.VaultService
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import java.time.Duration
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.deleteExisting
@@ -172,7 +174,7 @@ class VaultOcrTest {
             }
         val client = ClassifierClient("01M9GHX1E0VWM8DPPA46AAT04D", "Cloud classifier", active = true)
         val classifier = CloudClassifier(client, model, service.audit())
-        val ocr = VaultOcr(service, fakeTools()) { classifier }
+        val ocr = VaultOcr(service, fakeTools(), classifier = { classifier })
         val scan = key("inbox-bike-repair-scan").meta.id!!
 
         ocr.inbox()
@@ -210,43 +212,59 @@ class VaultOcrTest {
 
     private fun at(path: String): Document = service.snapshot!!.documents.single { it.path == path }
 
-    @Test
-    fun `a scan that OCR will read goes to the classifier once, with its text`() {
-        val path = arrivingScan()
-        val sent = mutableListOf<String>()
-        val classifier = recording(sent)
-
-        Inbox(service, classifier, ocrFollows = true).intake()
-        assertEquals("inbox", at(path).meta.status)
-        assertEquals(emptyList(), sent)
-
-        VaultOcr(service, fakeTools()) { classifier }.inbox()
-        assertContains(sent.single(), "text: Fahrradwerkstatt Speiche")
-        assertEquals("client:01M9GHX1E0VWM8DPPA46AAT04D", at(path).meta.suggestion["by"])
-    }
+    /** The server's review worker, without its clock: a test runs each pass itself. */
+    private fun reviews(
+        classifier: CloudClassifier,
+        ocr: () -> OcrWorker? = { null },
+    ) = ReviewWorker(
+        service,
+        { classifier },
+        ocrWaits = { ocr()?.unread().orEmpty() },
+        gather = Duration.ofHours(1),
+    )
 
     @Test
-    fun `without OCR after it, intake asks the classifier about a scan by its name`() {
+    fun `a scan goes to the classifier once, after OCR, with its text`() {
         val path = arrivingScan()
         val sent = mutableListOf<String>()
-        Inbox(service, recording(sent)).intake()
-        assertEquals(1, sent.size)
-        assertEquals("client:01M9GHX1E0VWM8DPPA46AAT04D", at(path).meta.suggestion["by"])
+        var worker: OcrWorker? = null
+        reviews(recording(sent), { worker }).use { reviews ->
+            // The stand-in's PDF has no text layer; a scan kept as it is has its text in the notes file.
+            val ocr = VaultOcr(service, fakeTools(failAfterText = 15), later = reviews)
+            worker = OcrWorker(ocr)
+            Inbox(service, later = reviews).intake()
+            assertEquals(setOf(at(path).meta.id), reviews.pending)
+            reviews.pass()
+            assertEquals(emptyList(), sent) // OCR has yet to read it
+
+            ocr.inbox()
+            reviews.pass()
+            assertContains(sent.single(), "text: Fahrradwerkstatt Speiche")
+            assertEquals("client:01M9GHX1E0VWM8DPPA46AAT04D", at(path).meta.suggestion["by"])
+            assertEquals("Fahrradwerkstatt Speiche", at(path).meta.suggestion["correspondent"])
+            assertEquals(emptySet(), reviews.pending)
+        }
     }
 
     private fun reviewedByName(tools: OcrTools) {
         val path = arrivingScan()
         val sent = mutableListOf<String>()
-        val classifier = recording(sent)
-        Inbox(service, classifier, ocrFollows = true).intake()
+        var worker: OcrWorker? = null
+        reviews(recording(sent), { worker }).use { reviews ->
+            val ocr = VaultOcr(service, tools, later = reviews)
+            worker = OcrWorker(ocr)
+            Inbox(service, later = reviews).intake()
+            ocr.inbox()
+            reviews.pass()
+            assertFalse("text:" in sent.single(), sent.single())
+            assertEquals("client:01M9GHX1E0VWM8DPPA46AAT04D", at(path).meta.suggestion["by"])
 
-        VaultOcr(service, tools) { classifier }.inbox()
-        assertEquals(1, sent.size)
-        assertEquals("client:01M9GHX1E0VWM8DPPA46AAT04D", at(path).meta.suggestion["by"])
-        // After a restart a failed scan is tried again; the classifier has had its say.
-        VaultOcr(service, tools) { classifier }.inbox()
-        assertEquals(1, sent.size)
-        assertEquals(emptyList(), service.pendingPlans())
+            // After a restart a failed scan is tried again; the classifier has had its say.
+            VaultOcr(service, tools, later = reviews).inbox()
+            reviews.pass()
+            assertEquals(1, sent.size)
+            assertEquals(emptyList(), service.pendingPlans())
+        }
     }
 
     @Test
@@ -256,25 +274,33 @@ class VaultOcrTest {
     fun `a scan OCR fails on goes to the classifier by its name, once`() = reviewedByName(fakeTools(ocrmypdfExit = 2))
 
     @Test
-    fun `a captured scan wakes OCR and waits for no classifier`() {
+    fun `a captured scan is in the inbox before anyone reads it, and wakes OCR`() {
         val original = arrivingScan()
         val bytes = Files.readAllBytes(vault.resolve(original))
         vault.resolve(original).deleteExisting()
         service.sync()
         val sent = mutableListOf<String>()
-        val classifier = recording(sent)
-        OcrWorker(VaultOcr(service, fakeTools()) { classifier }).use { worker ->
-            val capture = Capture(service, temp.resolve("staging"), { classifier }, { worker })
-            val taken =
-                capture.staged { staging ->
-                    Files.write(staging.resolve("scan-0815.pdf"), bytes)
-                    capture.take(staging, "scan-0815.pdf")
-                }
-            val deadline = System.nanoTime() + 20_000_000_000
-            while (worker.busy && System.nanoTime() < deadline) Thread.sleep(20)
-            assertFalse(worker.busy)
-            assertEquals(true, byId(taken.id!!).meta.ocr)
-            assertContains(sent.single(), "text: Fahrradwerkstatt Speiche")
+        var worker: OcrWorker? = null
+        reviews(recording(sent), { worker }).use { reviews ->
+            OcrWorker(VaultOcr(service, fakeTools(failAfterText = 15), later = reviews)).use { w ->
+                worker = w
+                val capture = Capture(service, temp.resolve("staging"), ocr = { w }, later = reviews)
+                val taken =
+                    capture.staged { staging ->
+                        Files.write(staging.resolve("scan-0815.pdf"), bytes)
+                        capture.take(staging, "scan-0815.pdf")
+                    }
+                assertTrue(taken.pending)
+                assertNull(taken.folder)
+                assertEquals(setOf(taken.id), reviews.pending)
+                assertEquals(emptyList(), sent)
+                val deadline = System.nanoTime() + 20_000_000_000
+                while (w.busy && System.nanoTime() < deadline) Thread.sleep(20)
+                assertFalse(w.busy)
+                assertEquals(true, byId(taken.id!!).meta.ocr)
+                reviews.pass()
+                assertContains(sent.single(), "text: Fahrradwerkstatt Speiche")
+            }
         }
     }
 

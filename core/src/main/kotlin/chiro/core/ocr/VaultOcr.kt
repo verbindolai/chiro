@@ -3,6 +3,7 @@ package chiro.core.ocr
 import chiro.core.classify.ClassifierStep
 import chiro.core.classify.CloudClassifier
 import chiro.core.intake.Inbox
+import chiro.core.intake.ReviewWorker
 import chiro.core.intake.Suggester
 import chiro.core.journal.JournalEvent
 import chiro.core.plan.Ocr
@@ -108,6 +109,8 @@ class VaultOcr(
     val tools: OcrTools,
     /** The cloud classifier, as for intake: it reviews an inbox scan's new suggestion. */
     private val classifier: () -> CloudClassifier? = { null },
+    /** On the server the classifier reviews an inbox scan in the background, once OCR is done with it. */
+    private val later: ReviewWorker? = null,
 ) {
     private val vault = service.vault
     private val staging = vault.resolve(PlanEngine.OCR_STAGING)
@@ -375,6 +378,11 @@ class VaultOcr(
 
     private var suggester: Suggester? = null
 
+    /** The inbox documents the running [inbox] pass has yet to read, by id; empty between passes. */
+    @Volatile
+    var left: Set<String> = emptySet()
+        private set
+
     /** The operation that puts [result] in place, and for an inbox document a suggestion from its text. */
     private fun ops(
         document: Document,
@@ -382,10 +390,7 @@ class VaultOcr(
     ): List<Op> {
         val id = document.meta.id!!
         val ops = mutableListOf<Op>(result.op(id))
-        if (document.meta.status != "inbox") return ops
-        if (!result.found) {
-            byName(document)?.let { ops += it }
-        } else {
+        if (result.found && document.meta.status == "inbox") {
             val snapshot = service.snapshot!!
             val chain = suggester(snapshot)
             val rules = chain.suggest(result.text, document.fileName)
@@ -400,34 +405,6 @@ class VaultOcr(
         return ops
     }
 
-    /**
-     * The cloud classifier's review of an inbox document OCR found no text in, from its name;
-     * intake left it to OCR. Null when the classifier changes nothing or had its say before.
-     */
-    private fun byName(document: Document): SetMetadata? {
-        if (document.meta.status != "inbox") return null
-        if (document.meta.suggestion.keys
-                .any { it == "by" || it.startsWith("${Inbox.CLASSIFIER}_") }
-        ) {
-            return null
-        }
-        val classifier = classifier() ?: return null
-        val id = document.meta.id!!
-        val snapshot = service.snapshot!!
-        val chain = suggester(snapshot)
-        val case =
-            ClassifierStep.Case(
-                document.path,
-                document.fileName,
-                "",
-                chain.suggest("", document.fileName),
-                doc = id,
-            )
-        val s = Inbox(service, classifier).review(snapshot, chain, listOf(case))[document.path] ?: return null
-        val set = Inbox.toMetadata(s)
-        return SetMetadata(id, set = set, unset = NotesMeta.SUGGESTION_KEYS.filter { it !in set })
-    }
-
     private fun suggester(snapshot: VaultSnapshot): Suggester =
         suggester ?: Suggester(Suggester.folders(snapshot), service.examples.of(snapshot)).also { suggester = it }
 
@@ -440,36 +417,46 @@ class VaultOcr(
     fun inbox(log: (String) -> Unit = {}): List<JournalEvent> {
         val events = mutableListOf<JournalEvent>()
         suggester = null
-        for ((document, need) in candidates(setOf(Location.Zone.INBOX))) {
-            if (Thread.currentThread().isInterrupted) break
-            try {
-                val result = run(vault.resolve(document.path), need) ?: continue
-                // As it is now: it may have been filed, or gone to the trash, while OCR read it.
-                val now = service.snapshot?.document(document.meta.id!!) ?: continue
-                if (now.location.zone == Location.Zone.TRASH) continue
-                events += applied(ops(now, result))
-                log(
-                    "OCR ${document.fileName}: ${result.summary}" +
-                        if (result.millis > 0) " in ${result.millis / 1000} s" else "",
-                )
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                break
-            } catch (e: Exception) {
-                document.meta.sha256?.let { failed[it] = e.message ?: e.toString() }
-                log("OCR ${document.fileName} failed: ${e.message}")
-                // Its text will not come, so the classifier's review from the name does now.
+        val candidates = candidates(setOf(Location.Zone.INBOX))
+        left = candidates.mapNotNull { it.document.meta.id }.toSet()
+        try {
+            for ((document, need) in candidates) {
+                if (Thread.currentThread().isInterrupted) break
                 try {
-                    val now = service.snapshot?.document(document.meta.id!!) ?: continue
-                    byName(now)?.let { events += applied(listOf(it)) }
+                    events += read(document, need, log)
                 } catch (e: InterruptedException) {
                     Thread.currentThread().interrupt()
                     break
                 } catch (e: Exception) {
-                    log("${document.fileName} keeps its first suggestion: ${e.message}")
+                    document.meta.sha256?.let { failed[it] = e.message ?: e.toString() }
+                    log("OCR ${document.fileName} failed: ${e.message}")
                 }
+                left = left - document.meta.id!!
+                // Without text there is no more to wait for: the review goes by the name.
+                later?.wake()
             }
+        } finally {
+            left = emptySet()
         }
+        return events
+    }
+
+    /** One inbox document read, its text put in place, and the classifier's review asked for with it. */
+    private fun read(
+        document: Document,
+        need: OcrCheck.Need,
+        log: (String) -> Unit,
+    ): List<JournalEvent> {
+        val id = document.meta.id!!
+        val result = run(vault.resolve(document.path), need) ?: return emptyList()
+        // As it is now: it may have been filed, or gone to the trash, while OCR read it.
+        val now = service.snapshot?.document(id)?.takeIf { it.location.zone != Location.Zone.TRASH }
+        val events = now?.let { applied(ops(it, result)) } ?: return emptyList()
+        if (result.found && now.meta.status == "inbox") later?.add(listOf(id))
+        log(
+            "OCR ${document.fileName}: ${result.summary}" +
+                if (result.millis > 0) " in ${result.millis / 1000} s" else "",
+        )
         return events
     }
 

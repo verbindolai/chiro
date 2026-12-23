@@ -285,6 +285,11 @@ keep one run local. Every call is in `01 Chiro/audit/`. What a call sent and wha
 for word, stay in `.chiro/sent/` for 30 days (`keep_sent` in its entry in `clients.yaml`; 0 keeps
 nothing), and unfold under its activity in Clients, checked against the SHA-256 in the log.
 
+New inbox documents are reviewed in the background, up to 20 in one call; a scan goes out once,
+after OCR has read it. Until then the inbox shows what a document waits for. When the provider
+cannot be reached or is busy, chiro tries again after 1, 5, 15 and 60 minutes, and then keeps the
+rules' suggestion.
+
 Beside the folder, the classifier suggests a document's type and up to three tags, each only from
 a list chiro sends: the types chiro's rules know and those your documents use, and your 200 most
 used tags. Both lists come from documents a cloud client may see; a tag found only in Sealed is
@@ -456,7 +461,7 @@ the PII service.
 The image carries OCRmyPDF and Tesseract with German and English.
 chiro OCRs new inbox files in the background, one page at a time at
 low priority, right after an upload; filed documents only get OCR through `chiro ocr`, as plans
-for review. The cloud classifier, when it is on, reviews a scan once, after OCR has read it:
+for review:
 
 ```bash
 docker compose exec chiro chiro ocr /vault --dry-run   # what needs OCR

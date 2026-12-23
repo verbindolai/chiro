@@ -3,6 +3,7 @@ package chiro.core.mirror
 import chiro.core.classify.CloudClassifier
 import chiro.core.intake.ImportMapping
 import chiro.core.intake.Importer
+import chiro.core.intake.ReviewWorker
 import chiro.core.service.VaultService
 import chiro.core.util.Ulid
 import kotlinx.serialization.Serializable
@@ -52,8 +53,8 @@ class MirrorInbox(
     private val root: Path,
     private val clock: Clock = Clock.systemUTC(),
     private val classifier: () -> CloudClassifier? = { null },
-    /** Whether the inbox's OCR runs, and reads what comes in without text. */
-    private val ocrFollows: () -> Boolean = { false },
+    /** On the server the classifier reviews what comes in in the background. */
+    private val later: ReviewWorker? = null,
     private val settle: Duration = Duration.ofSeconds(30),
 ) {
     private data class Seen(
@@ -165,11 +166,11 @@ class MirrorInbox(
                         vault,
                         staging,
                         ImportMapping(),
-                        classifier = classifier(),
+                        classifier = if (later == null) classifier() else null,
                         // chiro's own job, as the inbox's intake: a mirror is not let into the plans of clients.
                         by = "chiro",
                         origin = "mirror:$name",
-                        ocrFollows = ocrFollows(),
+                        named = later?.active == true,
                     )
                 val preview = importer.preview()
                 for ((relative, reason) in preview.skipped) {
@@ -179,6 +180,7 @@ class MirrorInbox(
                 }
                 val plans = importer.propose(preview)
                 plans.forEach { vault.apply(it.id) }
+                later?.add(preview.items.mapNotNull { it.id })
                 for (item in preview.items) {
                     val original = staged[item.relative] ?: continue
                     Files.deleteIfExists(original)

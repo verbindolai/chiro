@@ -49,6 +49,8 @@ class OwnerContext(
     val classifier: () -> CloudClassifier? = { null },
     /** The inbox's OCR in the background; null while there is none. */
     val ocr: () -> chiro.core.ocr.OcrWorker? = { null },
+    /** The classifier's review of new inbox documents in the background; null for one that reviews at once. */
+    val reviews: chiro.core.intake.ReviewWorker? = null,
     /** OCRmyPDF and Tesseract; null when `CHIRO_OCR=off`. */
     val ocrTools: OcrTools? = null,
     /** The owner's long work: OCR runs and imports, one at a time. */
