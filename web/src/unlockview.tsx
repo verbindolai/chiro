@@ -146,8 +146,7 @@ function RecoveryKeyField({ value, onChange }: { value: string; onChange: (value
 }
 
 /** Tells whether the recovery key the owner saved is this vault's. It stays in this browser and unlocks nothing. */
-export function TestRecoveryKey({ view }: { view: EncryptionView }) {
-  const [open, setOpen] = useState(false)
+export function TestRecoveryKey({ view, onClose }: { view: EncryptionView; onClose: () => void }) {
   const [text, setText] = useState('')
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -161,13 +160,6 @@ export function TestRecoveryKey({ view }: { view: EncryptionView }) {
     }
   }
 
-  if (!open) {
-    return (
-      <button type="button" onClick={() => setOpen(true)}>
-        Test recovery key…
-      </button>
-    )
-  }
   return (
     <form
       className="unlock-key"
@@ -185,14 +177,7 @@ export function TestRecoveryKey({ view }: { view: EncryptionView }) {
       />
       <ActionBar
         start={
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false)
-              setText('')
-              setResult(null)
-            }}
-          >
+          <button type="button" onClick={onClose}>
             Close
           </button>
         }

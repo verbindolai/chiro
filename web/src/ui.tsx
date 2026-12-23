@@ -388,6 +388,89 @@ export function ConfirmDialog({
   )
 }
 
+/**
+ * How the thing a page is about stands, in one line at its top: a shape in the state's colour, the
+ * state, and a muted line on it. [children] says what is not in order, with the action that fixes it.
+ */
+export function StateHead({
+  icon,
+  kind,
+  title,
+  line,
+  children,
+}: {
+  icon: IconName
+  kind: 'ok' | 'warn' | 'bad' | 'off'
+  title: ReactNode
+  line?: ReactNode
+  children?: ReactNode
+}) {
+  return (
+    <div className={`surface state-head ${kind}`} role="status">
+      <Icon name={icon} size={26} />
+      <div className="state-head-text">
+        <strong>{title}</strong>
+        {line && <div className="muted">{line}</div>}
+      </div>
+      {children && <div className="state-head-actions">{children}</div>}
+    </div>
+  )
+}
+
+/**
+ * One thing in a list that opens in place: an icon, [main] with what matters, maybe an [action], and
+ * the arrow that shows the details. [notice] stands under the row whether it is open or not.
+ */
+export function FoldRow({
+  icon,
+  tone,
+  name,
+  main,
+  action,
+  notice,
+  children,
+}: {
+  icon: IconName
+  tone?: 'warn' | 'bad'
+  /** What the details are of, for a screen reader. */
+  name: string
+  main: ReactNode
+  action?: ReactNode
+  notice?: ReactNode
+  children?: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <li className="row fold-row">
+      <div className="fold-row-line">
+        <Icon name={icon} size={20} className={tone ? `fold-row-icon ${tone}` : 'fold-row-icon'} />
+        <div className="fold-row-main">{main}</div>
+        {action && <div className="fold-row-action">{action}</div>}
+        {children && (
+          <button
+            type="button"
+            className="ghost icon-only"
+            aria-label={`Details of ${name}`}
+            title="Details"
+            aria-expanded={open}
+            aria-controls={open ? id : undefined}
+            onClick={() => setOpen(!open)}
+          >
+            <Icon name="chevronDown" size={18} className={open ? 'turned' : undefined} />
+          </button>
+        )}
+      </div>
+      {notice && <div className="fold-row-body">{notice}</div>}
+      {open && children && (
+        <div id={id} className="fold-row-body">
+          {children}
+        </div>
+      )}
+    </li>
+  )
+}
+
 export function Copy({ text }: { text: string }) {
   const [done, setDone] = useState(false)
   return (

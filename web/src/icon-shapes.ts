@@ -230,6 +230,16 @@ export const ICONS = {
     ['p', 'M6 8h12v3a6 6 0 0 1-12 0z'],
     ['p', 'M12 17v4'],
   ],
+  phone: [
+    ['r', 7, 2.5, 10, 19, 2],
+    ['p', 'M11 18.5h2'],
+  ],
+  // Sends what is written; stop ends the answer.
+  send: [
+    ['p', 'M12 19V5'],
+    ['p', 'm6 11 6-6 6 6'],
+  ],
+  stop: [['r', 7, 7, 10, 10, 1.5]],
   computer: [
     ['r', 3.5, 5, 17, 11, 1.5],
     ['p', 'M9 20h6M12 16v4'],

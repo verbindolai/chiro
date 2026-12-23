@@ -5,7 +5,7 @@ import { GUIDE } from '../docs.ts'
 import { count } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
-import { KeyField, KeySource, StoreNotice } from '../keys.tsx'
+import { KeyField, StoreNotice } from '../keys.tsx'
 import type { AiView, Done, ProviderCheck, ProviderView, StoreView } from '../types.ts'
 import { ActionBar, ConfirmButton, ErrorBox, Loading, Notice, PageHeader } from '../ui.tsx'
 import { budgetField, estimate, parseBudget, parsePrice, priceField, share } from '../usage.ts'
@@ -55,19 +55,34 @@ export default function Ai() {
       {ai.error && <ErrorBox error={ai.error} onRetry={ai.reload} />}
       {!ai.data && !ai.error && <Loading />}
       <StoreNotice store={ai.data?.store} />
-      {ai.data?.providers.map((p) => (
-        <ProviderCard
-          key={p.id}
-          p={p}
-          store={ai.data?.store}
-          open={open === p.id}
-          onToggle={() => setOpen(open === p.id ? null : p.id)}
-          onChanged={(msg) => {
-            setNotice(msg)
-            ai.reload()
-          }}
-        />
-      ))}
+      {ai.data && (
+        <table className="list phone-cards providers">
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th>What it gets</th>
+              <th>Used by</th>
+              <th>This month</th>
+              <th aria-label="Actions" />
+            </tr>
+          </thead>
+          <tbody>
+            {ai.data.providers.map((p) => (
+              <ProviderRows
+                key={p.id}
+                p={p}
+                store={ai.data?.store}
+                open={open === p.id}
+                onToggle={() => setOpen(open === p.id ? null : p.id)}
+                onChanged={(msg) => {
+                  setNotice(msg)
+                  ai.reload()
+                }}
+              />
+            ))}
+          </tbody>
+        </table>
+      )}
     </>
   )
 }
@@ -77,17 +92,20 @@ function keyExpected(p: ProviderView): boolean {
   return p.needsKey || p.trust !== 'local'
 }
 
-/** Whether the key is set, and where; for a provider that needs none, nothing while it has none. */
-function KeyState({ p }: { p: ProviderView }) {
-  if (!p.key.source && !p.key.problem) return <>{keyExpected(p) ? 'no key yet' : 'no key'}</>
-  return (
-    <>
-      key <KeySource secret={p.key} />
-    </>
-  )
+/** Whether chiro can call a provider now: the dot's colour, and the words. */
+function stateOf(p: ProviderView): { dot: string; words: string } {
+  if (keyMissing(p)) return { dot: 'dot-warn', words: 'Key missing' }
+  if (p.unusable) return { dot: 'dot-bad', words: 'Can’t be used' }
+  if (p.exhausted) return { dot: 'dot-warn', words: 'Budget used up' }
+  return { dot: 'dot-ok', words: 'Ready' }
 }
 
-function ProviderCard({
+function keyMissing(p: ProviderView): boolean {
+  return p.key.problem != null || (!p.key.source && keyExpected(p))
+}
+
+/** One provider: a row with what matters, and under it what is wrong and the open form. */
+function ProviderRows({
   p,
   store,
   open,
@@ -119,6 +137,8 @@ function ProviderCard({
     limits.outputPrice !== (p.outputPrice ?? null)
   const savable = (changed || limitsChanged) && limitsValid && name.trim() !== ''
   const used = p.inputTokens + p.outputTokens
+  const state = stateOf(p)
+  const below = open || p.exhausted != null || p.warnings.length > 0
 
   async function post(path: string, body: unknown) {
     setError(null)
@@ -166,48 +186,65 @@ function ProviderCard({
   }
 
   return (
-    <article className="row client">
-      <header className="plan-head">
-        <div>
-          <strong>{p.name}</strong> {p.builtIn && <span className="flag">built in</span>}
-          <div className="muted">
-            <Icon name={p.trust === 'local' ? 'computer' : 'cloud'} size={15} /> {p.trust === 'local' ? 'Local' : 'Cloud'} ·{' '}
-            {p.type === 'anthropic' ? 'Anthropic API' : 'OpenAI-compatible API'}
-            {p.baseUrl && (
-              <>
-                {' '}
-                at <code>{p.baseUrl}</code>
-              </>
-            )}{' '}
-            · <KeyState p={p} />
-            {p.usedBy.length > 0 && <> · used by {p.usedBy.join(', ')}</>}
+    <>
+      <tr className={below ? 'with-more' : undefined}>
+        <td>
+          <strong>{p.name}</strong>
+          <div className="muted provider-state">
+            <i className={`dot ${state.dot}`} aria-hidden="true" />
+            {state.words}
           </div>
-          {(p.calls > 0 || p.budgetTokens != null) && (
-            <div className="muted provider-month">
-              This month: {tokenCount(used)} {p.budgetTokens ? `of ${tokenCount(p.budgetTokens)} tokens` : 'tokens'}
-              {p.calls > 0 && <> in {count(p.calls, 'call')}</>}
-              {typeof p.cost === 'number' && p.calls > 0 && (
-                <span title="From the prices you entered. What the provider bills may differ."> · {estimate(p.cost)}</span>
-              )}
-            </div>
-          )}
-        </div>
-        <button type="button" className="ghost" onClick={onToggle} aria-expanded={open}>
-          {open ? 'Close' : 'Manage'}
-        </button>
-      </header>
-      {p.budgetTokens != null && (
-        <div
-          className={`progress provider-budget${p.exhausted ? ' spent' : ''}`}
-          role="progressbar"
-          aria-label={`This month’s tokens of ${p.name} against its budget`}
-          aria-valuenow={share(used, p.budgetTokens)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <span style={{ width: `${share(used, p.budgetTokens)}%` }} />
-        </div>
-      )}
+        </td>
+        <td data-label="Gets">
+          <div>
+            <span className="provider-trust">
+              <Icon name={p.trust === 'local' ? 'computer' : 'cloud'} size={16} /> {p.trust === 'local' ? 'Local' : 'Cloud'}
+            </span>
+            <div className="muted">{p.trust === 'local' ? 'Full text' : 'Personal data is replaced'}</div>
+          </div>
+        </td>
+        <td data-label="Used by">
+          <div>{p.usedBy.length > 0 ? p.usedBy.map((u) => <div key={u}>{u}</div>) : <span className="muted">Nothing yet</span>}</div>
+        </td>
+        <td data-label="This month">
+          <div>
+            {p.calls === 0 && p.budgetTokens == null ? (
+              <span className="muted">Nothing</span>
+            ) : (
+              <>
+                {tokenCount(used)} {p.budgetTokens ? `of ${tokenCount(p.budgetTokens)} tokens` : 'tokens'}
+                <div className="muted">
+                  {count(p.calls, 'call')}
+                  {p.budgetTokens == null && ', no budget'}
+                  {typeof p.cost === 'number' && p.calls > 0 && (
+                    <span title="From the prices you entered. What the provider bills may differ."> · {estimate(p.cost)}</span>
+                  )}
+                </div>
+              </>
+            )}
+            {p.budgetTokens != null && (
+              <div
+                className={`progress provider-budget${p.exhausted ? ' spent' : ''}`}
+                role="progressbar"
+                aria-label={`This month’s tokens of ${p.name} against its budget`}
+                aria-valuenow={share(used, p.budgetTokens)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <span style={{ width: `${share(used, p.budgetTokens)}%` }} />
+              </div>
+            )}
+          </div>
+        </td>
+        <td className="actions">
+          <button type="button" className={keyMissing(p) && !open ? undefined : 'ghost'} onClick={onToggle} aria-expanded={open}>
+            {open ? 'Close' : keyMissing(p) ? 'Add key…' : 'Manage'}
+          </button>
+        </td>
+      </tr>
+      {below && (
+        <tr className="more">
+          <td colSpan={5}>
       {p.exhausted && <Notice kind="warn">{p.exhausted}</Notice>}
       {p.warnings.map((w) => (
         <Notice key={w} kind="warn">
@@ -215,7 +252,16 @@ function ProviderCard({
         </Notice>
       ))}
       {open && (
-        <div className="client-body">
+        <div className="surface client-body">
+          <p className="muted provider-api">
+            {p.type === 'anthropic' ? 'Anthropic API' : 'OpenAI-compatible API'}
+            {p.baseUrl && (
+              <>
+                {' '}
+                at <code>{p.baseUrl}</code>
+              </>
+            )}
+          </p>
           {p.unusable && <Notice kind="warn">{p.unusable}</Notice>}
           <KeyField
             secret={p.key}
@@ -351,7 +397,10 @@ function ProviderCard({
           </ActionBar>
         </div>
       )}
-    </article>
+          </td>
+        </tr>
+      )}
+    </>
   )
 }
 

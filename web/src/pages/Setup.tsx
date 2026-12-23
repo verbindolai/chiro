@@ -8,7 +8,7 @@ import { useLocation } from '../router.ts'
 import type { Session } from '../types.ts'
 import { DocsLink, Loading, Notice, TierBadge } from '../ui.tsx'
 import { createPasskey, passkeyError, passkeysAvailable } from '../webauthn.ts'
-import { BrowserImport, ConnectForm, Picker, ServerFolderImport, type Picked } from './Import.tsx'
+import { BrowserImport, Picker, ServerFolderImport, type Picked } from './Import.tsx'
 import { SETUP_STEPS } from '../setup.ts'
 import { HttpsHelp } from '../https.tsx'
 
@@ -640,7 +640,7 @@ function StarterPreview({ structure }: { structure: Structure }) {
 }
 
 /**
- * A new vault from an import: from this browser, the server's import folder or a laptop.
+ * A new vault from an import: from this browser or the server's import folder.
  * The preview runs on a scratch vault; the start makes the vault, then imports into it.
  */
 function ImportStart({ language, onMade }: { language: string; onMade: (to?: string) => void }) {
@@ -671,38 +671,6 @@ function ImportStart({ language, onMade }: { language: string; onMade: (to?: str
           </button>
         </section>
       )}
-      <LaptopImport onMade={onMade} />
     </>
-  )
-}
-
-/** The client CLI: its command, the code it shows, and on once it has made the vault. */
-function LaptopImport({ onMade }: { onMade: (to?: string) => void }) {
-  const made = useRef(onMade)
-  useEffect(() => {
-    made.current = onMade
-  }, [onMade])
-  // The laptop's import makes the vault when it starts: then the app takes over.
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      api.get<Session>('/api/session').then(
-        (s) => {
-          if (s.setup?.vault === 'ready') made.current('/import')
-        },
-        () => undefined,
-      )
-    }, 3000)
-    return () => window.clearInterval(timer)
-  }, [])
-  return (
-    <section className="panel">
-      <h2>From a laptop</h2>
-      <p>On the laptop, with the chiro command line installed:</p>
-      <pre>chiro import ~/Documents/Archive --server {window.location.origin}</pre>
-      <p className="muted">
-        Then enter the code it shows here.
-      </p>
-      <ConnectForm />
-    </section>
   )
 }

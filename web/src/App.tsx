@@ -156,6 +156,8 @@ export default function App() {
   if (!session) return <Loading what="Connecting" />
   // The link from `chiro passkeys enroll` works before anyone is signed in.
   if (window.location.pathname === '/enroll') return <Enroll onSignedIn={load} />
+  // The code of `chiro import --server` from another computer, which may make the vault itself.
+  if (window.location.pathname === '/connect' && session.signedIn && session.setup?.vault === 'blank') return <Connect />
   // A new chiro: the setup code makes the owner's passkey, then the owner makes the vault.
   const setup = session.setup
   // A folder of someone's files: chiro serves no vault and says why, signed in or not.

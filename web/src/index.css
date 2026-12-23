@@ -864,6 +864,10 @@ kbd {
   background: var(--danger);
 }
 
+.dot-warn {
+  background: var(--warn);
+}
+
 .tier-bar {
   display: flex;
   height: 8px;
@@ -1034,8 +1038,8 @@ kbd {
 }
 
 /* A section whose items have headings of their own: room between the two. */
-h2 + .mirrors,
-h2 + .mirror-new {
+h2 + .mirror-new,
+.section-head + .mirror-new {
   margin-top: 1rem;
 }
 
@@ -3500,11 +3504,6 @@ a.button.primary:hover {
   font-weight: 400;
 }
 
-/* The inbox's "Not an attack" for several: under the filter, as wide as the list. */
-.inbox-naa {
-  justify-content: center;
-}
-
 /* In a quarantine banner's actions it takes a row of its own. */
 .quarantine-actions .not-an-attack {
   flex-basis: 100%;
@@ -3901,17 +3900,49 @@ table.compact th {
   transition: width 0.3s;
 }
 
-/* An AI provider's month: its tokens under its name, and the bar that fills towards its budget. */
-.provider-month {
-  margin-top: 0.15rem;
+/* AI providers: a row each; what is wrong and the open form in a row of their own under it. */
+table.providers td {
+  vertical-align: top;
+}
+
+table.providers tr.with-more td {
+  border-bottom: none;
+}
+
+table.providers tr.more td {
+  padding-top: 0;
+}
+
+.provider-state,
+.provider-trust {
+  white-space: nowrap;
+}
+
+.provider-trust .icon {
+  vertical-align: -0.15rem;
+}
+
+.provider-api {
+  margin: 0;
 }
 
 .provider-budget {
-  margin: 0.55rem 0 0.2rem;
+  margin-top: 0.4rem;
+  max-width: 14rem;
 }
 
 .provider-budget.spent > span {
   background: var(--warn);
+}
+
+@media (max-width: 640px) {
+  table.providers.phone-cards tr.with-more {
+    border-bottom: none;
+  }
+
+  table.providers.phone-cards td[data-label] > div div {
+    font-size: var(--fs-small);
+  }
 }
 
 /* The Doctor page: one kind of finding, what it means, and where. */
@@ -4427,9 +4458,9 @@ details.setup[open] > summary {
 /* --- Import -------------------------------------------------------------------------------- */
 
 .dropzone {
-  border: 2px dashed var(--line);
-  border-radius: var(--radius);
-  padding: 1.5rem;
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  padding: 3rem 1.5rem;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -4444,6 +4475,10 @@ details.setup[open] > summary {
 
 .dropzone p {
   margin: 0;
+}
+
+.dropzone > .icon {
+  color: var(--muted);
 }
 
 details {
@@ -4932,19 +4967,51 @@ details summary:hover {
   min-width: 0;
 }
 
-/* The filters over the list are as wide as the list. */
-.inbox-filter {
+/* One line over the list: the views as tabs, and the filter by who added it. */
+.inbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.inbox-bar .tabs {
+  border-bottom: none;
+  margin: 0 0 -1px;
+}
+
+.tab-count {
+  margin-left: 0.2rem;
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-item .tab-count {
+  margin-left: auto;
+}
+
+.menu-item[aria-pressed='true'] {
+  font-weight: 600;
+}
+
+button.icon-only.on {
+  color: var(--accent);
+}
+
+.inbox-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   margin: 0;
+  padding-left: 0.6rem;
+  font-size: var(--fs-small);
 }
 
-.inbox-filter button {
-  flex: 1;
-  justify-content: center;
-}
-
-.inbox-filter .quarantine-filter.active {
-  background: var(--quarantine-bg);
-  color: var(--quarantine);
+.inbox-line > button {
+  font-size: var(--fs-small);
 }
 
 .chip.quarantine-chip {
@@ -5024,7 +5091,7 @@ details summary:hover {
   margin: 0.9rem 0 0;
 }
 
-/* The inbox list: the file's kind, then title, file name and the suggested folder. */
+/* The inbox list: the file's kind, then the title and the suggested folder, or what a check found. */
 .inbox-kind {
   color: var(--muted);
   margin-top: 0.15rem;
@@ -5042,6 +5109,10 @@ details summary:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.inbox-text .inbox-flags {
+  color: var(--quarantine);
 }
 
 .inbox-item.selected .doc-title {
@@ -5481,32 +5552,138 @@ dialog.confirm-dialog::backdrop {
 }
 
 
-/* Mirrors: a surface per mirror under its name; what a pause would remove, as a plain list. */
-.mirrors > section + section {
-  margin-top: 1.5rem;
+/* A state in one line at the top of the page it is about (StateHead). */
+.state-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
 }
 
-/* How it stands follows the name; the button keeps the right edge. */
-.mirror-head > .muted {
-  margin-right: auto;
+.state-head > .icon {
+  flex: none;
+  color: var(--muted);
 }
 
-.mirrors code {
-  overflow-wrap: anywhere;
+.state-head.ok > .icon {
+  color: var(--ok);
+}
+
+.state-head.warn > .icon {
+  color: var(--warn);
+}
+
+.state-head.bad > .icon {
+  color: var(--danger);
+}
+
+.state-head-text {
+  flex: 1;
+  min-width: 0;
 }
 
 @media (max-width: 640px) {
-  /* Name over state, the button beside both. */
-  .mirror-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0 1rem;
+  .state-head {
+    flex-wrap: wrap;
   }
 
-  .mirror-head > button {
-    grid-area: 1 / 2 / span 2;
-    align-self: center;
-    margin-right: -0.85rem;
+  .state-head-text {
+    flex-basis: calc(100% - 3rem);
+  }
+
+  .state-head-actions,
+  .state-head-actions > button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* A list whose rows open in place (FoldRow). */
+.fold-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fold-row-line {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.fold-row-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.fold-row-icon.warn {
+  color: var(--warn);
+}
+
+.fold-row-icon.bad {
+  color: var(--danger);
+}
+
+.fold-row-main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fold-row-action {
+  flex: none;
+}
+
+/* Under the name, past the icon. */
+.fold-row-body {
+  margin: 0.75rem 0 0.25rem;
+  padding-left: calc(20px + 0.9rem);
+}
+
+.fold-row-body:empty {
+  display: none;
+}
+
+.fold-row-body > :last-child {
+  margin-bottom: 0;
+}
+
+.fold-row-body code {
+  overflow-wrap: anywhere;
+}
+
+.icon.turned {
+  transform: rotate(180deg);
+}
+
+button.quiet {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+/* A mirror's row: name and what it holds, how many, how it stands. */
+.mirror-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem 12rem;
+  align-items: center;
+  gap: 0.1rem 1rem;
+}
+
+@media (max-width: 640px) {
+  .mirror-line {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .mirror-line > div {
+    grid-column: 1 / -1;
+  }
+
+  .mirror-line > span {
+    font-size: var(--fs-small);
+  }
+
+  .fold-row-body {
+    padding-left: 0;
   }
 }
 
@@ -6225,64 +6402,101 @@ button.tile[aria-pressed='true'] .tile-icon {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 48rem;
+  max-width: 47.5rem;
+  margin-inline: auto;
 }
 
-/* The title keeps its action beside it on a phone too: the conversation starts right under them. */
-.chat-thread .page-header {
-  flex-wrap: nowrap;
-  margin-bottom: 0.75rem;
+/* A conversation's head: back to all of them, its title, and its actions as icons. */
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  min-height: 2.35rem;
+  margin-bottom: 1rem;
 }
 
-.chat-thread .page-title {
+.chat-head h1 {
+  flex: 1;
   min-width: 0;
+  margin: 0 0.4rem;
+  font-size: var(--fs-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.chat-thread .page-actions {
-  flex-shrink: 0;
+.chat-head-back {
+  display: inline-flex;
+  padding: 0.4rem;
+  margin-left: -0.4rem;
+  color: var(--muted);
 }
 
-/* On a phone the choice of the chat is a row of its own under the title. */
-@media (max-width: 640px) {
-  .chat-thread .page-header:has(.chat-pick) {
-    flex-wrap: wrap;
-  }
-
-  .chat-thread .page-header:has(.chat-pick) > * {
-    flex: 1 1 100%;
-    min-width: 0;
-  }
-
-  .chat-pick {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .chat-pick select {
-    width: 100%;
-  }
-
-  .chat-composer textarea {
-    min-height: 44px;
-  }
-
-  /* The title is the first question, which stands in full right below. */
-  .chat-thread .page-title h1 {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-  }
+.chat-head-back:hover {
+  color: var(--text);
 }
 
-.chat-line .icon {
+/* A new conversation: the question in the middle of the page, the last conversations under it. */
+.chat-thread.start {
+  justify-content: center;
+  padding-bottom: 12vh;
   position: relative;
-  top: -0.05rem;
 }
 
-.chat-hint {
-  margin: 0 0 1rem;
-  max-width: 40rem;
+.chat-thread.start .chat-head {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.chat-start-title {
+  margin: 0 0 1.25rem;
+  text-align: center;
+}
+
+.chat-recent {
+  margin-top: 2rem;
+}
+
+.chat-recent h2 {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.chat-recent ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chat-recent li a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  color: var(--text);
+}
+
+.chat-recent li .chat-row-title {
+  font-weight: 400;
+}
+
+.chat-recent li a > :last-child {
+  flex: none;
+  font-size: var(--fs-small);
+}
+
+@media (max-width: 760px) {
+  .chat-thread.start {
+    padding-bottom: 2rem;
+  }
+
+  .chat-head-back {
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+  }
 }
 
 .chat-turns {
@@ -6302,14 +6516,14 @@ button.tile[aria-pressed='true'] .tile-icon {
   min-width: 0;
 }
 
-/* What you asked: at the right, on the accent's tint. */
+/* What you asked: at the right, set apart as a bubble. */
 .chat-question {
   align-self: flex-end;
   max-width: min(88%, 36rem);
   margin: 0;
-  padding: 0.5rem 0.8rem;
-  background: var(--accent-soft);
-  border-radius: var(--radius-lg);
+  padding: 0.6rem 1rem;
+  background: var(--surface-2);
+  border-radius: 18px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -6512,28 +6726,114 @@ button.tile[aria-pressed='true'] .tile-icon {
   display: grid;
   gap: 0.4rem;
   margin-top: 1rem;
-  padding: 0.6rem 0 0.75rem;
+  padding: 0.25rem 0 1rem;
   background: var(--bg);
-  border-top: 1px solid var(--line);
+}
+
+.start > .chat-composer {
+  position: static;
+  margin-top: 0;
+  padding: 0;
 }
 
 .chat-composer .notice {
   margin: 0;
 }
 
-.chat-composer-row {
+/* The field: one box with the question, and under it what to attach, who answers, and Send. */
+.chat-field {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  padding: 0.5rem;
+  cursor: text;
+}
+
+.chat-field:focus-within {
+  border-color: var(--accent);
+}
+
+.chat-field textarea {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  max-height: 20rem;
+  padding: 0.45rem 0.6rem;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: none;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.start .chat-field textarea {
+  min-height: 5.5rem;
+}
+
+.chat-field-foot {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 0.5rem;
 }
 
-.chat-composer textarea {
-  flex: 1;
-  font-family: inherit;
-  font-size: var(--fs-body);
-  line-height: 1.4;
-  resize: none;
-  max-height: 200px;
+.chat-answerer {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: var(--fs-small);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.chat-answerer .icon {
+  flex: none;
+}
+
+.chat-answerer-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-answerer select {
+  min-width: 0;
+  max-width: 12rem;
+  padding: 0.25rem 0;
+  border-color: transparent;
+  background-color: transparent;
+  font-size: var(--fs-small);
+  color: var(--text);
+}
+
+.chat-answerer select:hover {
+  background-color: var(--surface-2);
+}
+
+.chat-field-foot > :first-child:last-child,
+.chat-field-foot > .icon-only + .chat-send {
+  margin-left: auto;
+}
+
+button.chat-send {
+  flex: none;
+  width: 2.35rem;
+  height: 2.35rem;
+  min-height: 0;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+@media (max-width: 760px) {
+  button.chat-send {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .chat-composer-note {
@@ -6544,13 +6844,6 @@ button.tile[aria-pressed='true'] .tile-icon {
 
 .chat-composer-note.warn {
   color: var(--warn);
-}
-
-.chat-composer .chat-attach {
-  flex: none;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  padding: 0.5rem;
 }
 
 /* What a question points at: documents and folders as chips, above the field and under a question sent. */
@@ -6674,13 +6967,6 @@ button.tile[aria-pressed='true'] .tile-icon {
   display: flex;
   flex-direction: column;
   padding: 0.75rem 1rem 0;
-}
-
-.chat-panel-who {
-  display: grid;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-  font-size: var(--fs-small);
 }
 
 /* Until there is room for all three, the navigation keeps to its icons while the chat stands there. */
@@ -7025,20 +7311,6 @@ button.tile[aria-pressed='true'] .tile-icon {
     background: none;
     border: 1px solid #999;
   }
-}
-
-.offline-device {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-bottom: 0.75rem;
-  overflow-wrap: anywhere;
-}
-
-.offline-device p {
-  margin: 0.25rem 0 0;
 }
 
 .offline-areas {
