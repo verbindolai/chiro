@@ -82,8 +82,9 @@ checks, and the page then shows chiro's suggestion for each, with a link to it i
 - A browser that is not signed in keeps them through the passkey sign-in, and the page lists them
   after it. The upload is the signed-in owner's own; there is no other way in.
 - At most 50 files of up to 200 MB each wait at once. They are stored unencrypted in this browser,
-  except on a device with [offline access](#offline-access): there they wait encrypted, and the page
-  asks for your passkey before it lists or adds them.
+  except on a device with [offline access](#offline-access): there they wait encrypted. With a
+  connection you add what you just shared without unlocking anything, since the page still has it in
+  memory. For files from an earlier share, or shared without a connection, it asks for your passkey.
 - A share that came before the service worker was there (the first start, or after the browser's
   data for chiro was cleared) is not kept, and the page says so: share the files again.
 - A file chiro already has is refused, as with every upload. A name without an extension chiro
@@ -755,9 +756,12 @@ passkey on **Passkeys**; its copy stays protected by the passkey on that device.
   An agent that controls your unlocked browser sees what you see.
 - The browser may clear its storage when space runs low; **Offline access** then offers the
   download again. Your vault is never changed.
-- Files that other apps share with chiro are encrypted as they arrive, names included, and wait until
-  you unlock and add them. Sharing works without a connection; adding needs one. A device that was set
-  up before chiro could do this takes shares after you unlock its offline documents once.
+- Files that other apps share with chiro are encrypted as they arrive, names included. The page the
+  share opens also has them in memory, so with a connection you add them without unlocking. If you
+  leave that page first, they wait until you unlock and add them.
+- Sharing works without a connection too; adding needs one. A device that was set up before chiro
+  could encrypt shares takes them without a connection only after you unlock its offline documents
+  once. Until then a share is only in memory: if you leave the page before adding it, share it again.
 - The server keeps each device's name, selection, public key and last complete sync in
   `device-mirrors.json` in the data folder, outside the vault. If that file is lost or the vault's folder is replaced, devices stop
   syncing until you set them up again.

@@ -2,7 +2,7 @@
 // extension it files, without folders or a leading dot, and of at most 200 characters. Run with `pnpm test`.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { uploadName } from '../src/shared.ts'
+import { mergeShared, uploadName, type PassingFile, type SealedFile } from '../src/shared.ts'
 
 test('a name with an extension the inbox takes stays as it is', () => {
   assert.equal(uploadName('Scan 2026-03-14 Stadtwerke.pdf', 'application/pdf'), 'Scan 2026-03-14 Stadtwerke.pdf')
@@ -38,4 +38,11 @@ test('a long name is shortened before its extension', () => {
   const bare = uploadName('x'.repeat(300), 'image/jpeg')
   assert.equal(bare.length, 200)
   assert.ok(bare.endsWith('.jpg'))
+})
+
+test('a file still in memory stands for its encrypted copy until that is gone', () => {
+  const sealed = (id: string, added: number) => ({ id, added, sealed: {} }) as SealedFile
+  const passing = (id: string, added: number, stored: boolean) => ({ id, added, stored, name: `${id}.pdf`, type: '', size: 1 }) as PassingFile
+  const all = mergeShared([sealed('new', 3), sealed('earlier', 1)], [passing('new', 3, true), passing('added elsewhere', 2, true), passing('memory only', 4, false)])
+  assert.deepEqual(all.map((f) => [f.id, 'sealed' in f]), [['earlier', true], ['new', false], ['memory only', false]])
 })

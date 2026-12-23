@@ -1,7 +1,8 @@
 // Files another app shared with chiro on this device. The service worker (public/sw.js) keeps them in
 // this browser's IndexedDB when the share arrives and opens SHARE_PATH, where the signed-in owner adds
 // them to the inbox or discards them. They leave this browser only into chiro's inbox, through the
-// owner's own upload. On a device with offline documents they wait encrypted (shareKey.ts). The names
+// owner's own upload. On a device with offline documents they wait encrypted (shareKey.ts), and the
+// page the share opens also gets them from the worker's memory, so it needs no unlocking. The names
 // below are the service worker's too.
 
 const DB_NAME = 'chiro-shared'
@@ -16,6 +17,12 @@ export type SharedFile = { id: string; name: string; type: string; size: number;
 
 /** … and as it waits on a device with offline documents: encrypted, with its name, for the share key [key]. */
 export type SealedFile = { id: string; added: number; sealed: { key: string; publicKey: ArrayBuffer; about: ArrayBuffer; content: Blob } }
+
+/**
+ * A file just shared with a device that holds offline documents, as this page has it in memory: with a
+ * connection it needs no unlocking. [stored]: it also waits encrypted, should this page go first.
+ */
+export type PassingFile = SharedFile & { stored: boolean }
 
 /** The key shared files are encrypted for. The private half is wrapped: only the unlocked offline copy uses it. */
 export type ShareKey = { id: string; publicKey: ArrayBuffer; iv: Uint8Array<ArrayBuffer>; wrapped: ArrayBuffer }
@@ -50,10 +57,31 @@ async function withStore<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore
   }
 }
 
+let passing: Promise<PassingFile[]> = Promise.resolve([])
+
+/** Takes what the service worker holds in memory. At the page's start: a sign-in may outlast the worker. */
+export function takeShared() {
+  const worker = navigator.serviceWorker?.controller
+  if (!worker) return
+  passing = new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = (event: MessageEvent<PassingFile[]>) => resolve(event.data)
+    setTimeout(() => resolve([]), 3000)
+    worker.postMessage('take-shared', [port2])
+  })
+}
+
+/** What waits: a file in memory stands for its encrypted copy, and is gone once that is (another tab added it). */
+export function mergeShared(stored: (SharedFile | SealedFile)[], memory: PassingFile[]): (SharedFile | SealedFile)[] {
+  const ids = new Set(stored.map((f) => f.id))
+  const open = new Map(memory.filter((f) => !f.stored || ids.has(f.id)).map((f) => [f.id, f]))
+  return [...stored.filter((f) => !open.has(f.id)), ...open.values()].sort((a, b) => a.added - b.added)
+}
+
 /** What waits, the oldest first. */
 export async function sharedFiles(): Promise<(SharedFile | SealedFile)[]> {
-  const all = (await withStore('readonly', (store) => store.getAll() as IDBRequest<(SharedFile | SealedFile)[]>)) ?? []
-  return all.sort((a, b) => a.added - b.added)
+  const memory = await passing
+  return mergeShared((await withStore('readonly', (store) => store.getAll() as IDBRequest<(SharedFile | SealedFile)[]>)) ?? [], memory)
 }
 
 /** Setup needs a definite answer. Do not treat a failed read as an empty queue. */
@@ -66,7 +94,8 @@ export async function hasPendingShares(): Promise<boolean> {
 /** How many files wait; 0 where nothing can. */
 export async function countShared(): Promise<number> {
   try {
-    return (await withStore<number>('readonly', (store) => store.count())) ?? 0
+    const memory = (await passing).filter((f) => !f.stored).length
+    return memory + ((await withStore<number>('readonly', (store) => store.count())) ?? 0)
   } catch {
     return 0
   }
@@ -74,6 +103,8 @@ export async function countShared(): Promise<number> {
 
 /** Removes [ids] from this browser. */
 export async function forget(ids: string[]): Promise<void> {
+  const memory = await passing
+  passing = Promise.resolve(memory.filter((f) => !ids.includes(f.id)))
   await withStore('readwrite', (store) => {
     for (const id of ids) store.delete(id)
     return null

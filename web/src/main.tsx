@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import Offline from './pages/Offline.tsx'
-import { registerShareTarget } from './shared.ts'
+import { registerShareTarget, SHARE_PATH, takeShared } from './shared.ts'
+
+if (window.location.pathname === SHARE_PATH) takeShared()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
