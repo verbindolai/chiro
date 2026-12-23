@@ -296,8 +296,6 @@ function FolderFacts({ m }: { m: MirrorInfo }) {
             {count(m.documents, 'document')}, {bytes(m.bytes)}
             {m.files !== m.documents && m.active && !m.revoked && <span className="muted"> · {m.files} in the folder now</span>}
           </dd>
-          <dt>Protection</dt>
-          <dd>None: whoever opens the folder can read the files.</dd>
           {m.active && !m.revoked && (m.inboxTaken > 0 || m.inboxKnown > 0 || m.inboxWaiting > 0 || m.inboxLeft.length > 0) && (
             <>
               <dt>Inbox</dt>

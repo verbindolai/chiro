@@ -494,19 +494,15 @@ export function ChatThread({ id, panel = false }: { id: string | null; panel?: b
   )
   return framed(
     <div className={start ? 'chat-thread start' : 'chat-thread'} ref={setBox}>
-      {!panel && (
+      {!panel && !start && (
         <header className="chat-head">
-          {!start && (
-            <>
-              <Link to="/chat/all" className="chat-head-back" aria-label="All conversations" title="All conversations">
-                <Icon name="chevronLeft" />
-              </Link>
-              <h1 title={title}>{title}</h1>
-              <button type="button" className="ghost icon-only" aria-label="New chat" title="New chat" onClick={() => navigate('/chat')}>
-                <Icon name="plus" />
-              </button>
-            </>
-          )}
+          <Link to="/chat/all" className="chat-head-back" aria-label="All conversations" title="All conversations">
+            <Icon name="chevronLeft" />
+          </Link>
+          <h1 title={title}>{title}</h1>
+          <button type="button" className="ghost icon-only" aria-label="New chat" title="New chat" onClick={() => navigate('/chat')}>
+            <Icon name="plus" />
+          </button>
           {beside}
           {conversation && (
             <Menu title="More for this conversation" className="ghost icon-only" label={<Icon name="more" size={20} />}>
@@ -579,6 +575,8 @@ export function ChatThread({ id, panel = false }: { id: string | null; panel?: b
           busy={busy}
           id={shownId}
           panel={panel}
+          // Without a head, the field is the only place a button belongs to.
+          extra={start && beside}
           chat={chat}
           choices={conversation ? [] : offered}
           onPick={setPicked}
@@ -1140,6 +1138,7 @@ function Composer({
   onPick,
   id,
   panel,
+  extra,
   running,
   busy,
   chat,
@@ -1151,6 +1150,8 @@ function Composer({
   id: string | null
   /** The field stands beside another page, which keeps the focus. */
   panel: boolean
+  /** One more button beside "attach". */
+  extra?: ReactNode
   /** An answer is coming in: it can be stopped. */
   running: boolean
   /** No question can be sent now: one is on its way or just ended. */
@@ -1321,6 +1322,7 @@ function Composer({
             >
               <Icon name="plus" size={20} />
             </button>
+            {extra}
             {chat && <Answerer chat={chat} choices={choices} onPick={onPick} />}
             {running ? (
               <button

@@ -6491,13 +6491,6 @@ button.tile[aria-pressed='true'] .tile-icon {
 .chat-thread.start {
   justify-content: center;
   padding-bottom: 12vh;
-  position: relative;
-}
-
-.chat-thread.start .chat-head {
-  position: absolute;
-  top: 0;
-  right: 0;
 }
 
 .chat-start-title {
