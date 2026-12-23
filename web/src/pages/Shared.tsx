@@ -12,21 +12,17 @@ import { passkeyError } from '../webauthn.ts'
 /** `POST /api/inbox/upload`'s answer: the file in the inbox and chiro's suggestion for it. */
 type Captured = { id?: string | null; name: string; folder?: string | null; notes?: string[]; message: string }
 
-/** One waiting file: as it was shared, or encrypted, then with its name once the offline copy is unlocked. */
+/** One waiting file: as it was shared, or encrypted, then listed only while the offline copy is unlocked. */
 type Waiting = { id: string; added: number; name: string; type: string; size?: number; content: SharedFile | SealedFile }
 
-async function waitingFiles(unlocked: boolean): Promise<{ files: Waiting[]; locked: boolean }> {
+async function waitingFiles(unlocked: boolean): Promise<Waiting[]> {
   const all = await sharedFiles()
   const sealed = all.filter((f) => 'sealed' in f)
-  const locked = sealed.length > 0 && !unlocked
-  const names = locked || !sealed.length ? [] : await nameShared(sealed)
+  const names = !unlocked || !sealed.length ? [] : await nameShared(sealed)
   const about = new Map(sealed.map((f, i) => [f.id, names[i]]))
-  return {
-    locked,
-    files: all.map((f) => ('sealed' in f
-      ? { id: f.id, added: f.added, name: '', type: '', ...about.get(f.id), content: f }
-      : { id: f.id, added: f.added, name: f.name, type: f.type, size: f.size, content: f })),
-  }
+  return all.map((f) => ('sealed' in f
+    ? { id: f.id, added: f.added, name: '', type: '', ...about.get(f.id), content: f }
+    : { id: f.id, added: f.added, name: f.name, type: f.type, size: f.size, content: f }))
 }
 
 /** What became of one shared file: in the inbox, or why not, and whether it still waits here. */
@@ -51,12 +47,15 @@ export default function Shared() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
-  const waiting = files.data?.files ?? []
+  const waiting = files.data ?? []
   // Until the list was read again, names from before a lock are not shown either.
-  const locked = !!files.data?.locked || (!unlocked && waiting.some((f) => 'sealed' in f.content))
+  const listed = waiting.filter((f) => unlocked || !('sealed' in f.content))
+  const locked = waiting.length - listed.length
   const failed = query.get('failed') === '1'
   // The share reached the server before this browser's service worker was there: nothing was kept.
   const missed = query.get('missed') === '1'
+  // They were only in memory, and the page came too late for them or was loaded again.
+  const gone = query.get('passing') === '1' && !!files.data && waiting.length === 0 && outcomes.length === 0
   const refused = Number(query.get('refused') ?? 0) || 0
 
   async function add(list: Waiting[]) {
@@ -90,6 +89,7 @@ export default function Shared() {
 
   async function discard(ids: string[]) {
     setError(null)
+    navigate(SHARE_PATH, { replace: true })
     try {
       await forget(ids)
     } catch (e) {
@@ -106,6 +106,7 @@ export default function Shared() {
       {failed && (
         <ErrorBox error="This browser could not keep the shared files. Share them again, or add them with Add files on the Inbox page." />
       )}
+      {gone && <ErrorBox error="chiro doesn’t have the shared files anymore. Share them again." />}
       {missed && (
         <ErrorBox error="chiro wasn’t ready for the shared files yet. Share them again." />
       )}
@@ -126,8 +127,8 @@ export default function Shared() {
       {waiting.length > 0 && (
         <section className="panel" aria-labelledby="shared-waiting">
           <h2 id="shared-waiting">Waiting in this browser ({waiting.length})</h2>
-          {!locked && <ul className="shared-list">
-            {waiting.map((f) => (
+          {listed.length > 0 && <ul className="shared-list">
+            {listed.map((f) => (
               <li key={f.id} className="shared-item">
                 <Thumb type={f.type} file={'sealed' in f.content ? undefined : f.content.file} />
                 <span className="shared-text">
@@ -162,12 +163,13 @@ export default function Shared() {
               </ConfirmButton>
             }
           >
-            {locked && busy === null ? (
-              <button type="button" className="primary" disabled={unlocking} onClick={unlock}>
-                <Icon name="passkeys" size={16} /> {unlocking ? 'Unlocking…' : 'Unlock'}
+            {locked > 0 && busy === null && (
+              <button type="button" className={listed.length > 0 ? undefined : 'primary'} disabled={unlocking} onClick={unlock}>
+                <Icon name="passkeys" size={16} /> {unlocking ? 'Unlocking…' : listed.length > 0 ? `Unlock ${locked} more` : 'Unlock'}
               </button>
-            ) : (
-              <button type="button" className="primary" aria-busy={busy !== null} disabled={busy !== null} onClick={() => void add(waiting)}>
+            )}
+            {(listed.length > 0 || busy !== null) && (
+              <button type="button" className="primary" aria-busy={busy !== null} disabled={busy !== null || unlocking} onClick={() => void add(listed)}>
                 {busy ? `Adding ${busy}` : 'Add to the inbox'}
               </button>
             )}

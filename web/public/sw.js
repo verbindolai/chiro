@@ -23,6 +23,13 @@ const SHARE_KEY = 3
 /** What a shared file's key is derived for, and how much of the file is encrypted at a time (src/shareKey.ts). */
 const SEAL = 'chiro shared file v1'
 const PIECE = 4 * 1024 * 1024
+/**
+ * Files just shared with a device that holds offline documents, in memory only, until the page that
+ * lists them asks (takeShared in src/shared.ts): with a connection they need no unlocking.
+ */
+let held = []
+/** How long they wait for that page. */
+const HELD = 60_000
 
 /** Whether this browser holds offline data: a device's registration or the sample. */
 async function prepared() {
@@ -79,6 +86,11 @@ self.addEventListener('message', (event) => {
   if (!event.ports[0]) return
   const reply = (value) => event.ports[0].postMessage(value)
   if (event.data === 'offline-size') return reply(build?.size)
+  if (event.data === 'take-shared') {
+    reply(held)
+    held = []
+    return
+  }
   if (event.data !== 'prepare-offline') return
   if (!build) return reply(false)
   event.waitUntil(installShell().then(() => reply(true), async () => {
@@ -123,8 +135,17 @@ async function online(request) {
   return Response.redirect(READER, 302)
 }
 
+/** Whether chiro answers, so that the page that takes the files from memory will open. */
+async function reachable() {
+  try {
+    return (await fetch('/health', { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(PATIENCE) })).ok
+  } catch {
+    return false
+  }
+}
+
 function shareBlocked() {
-  return new Response('Nothing was saved. Open chiro, unlock your offline documents once, and share the files again.', {
+  return new Response('Nothing was saved, because chiro can’t be reached. Share the files again when you have a connection.', {
     status: 409, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
   })
 }
@@ -132,16 +153,19 @@ function shareBlocked() {
 /** The shared files kept, then the page that lists them, which says how many were not kept. */
 async function receive(request) {
   let refused = 0
+  let kept = true
   try {
     const target = await shareTarget()
-    // Offline documents are here, and no key yet that a shared file could be encrypted for.
-    if (target.installed && !target.key) return shareBlocked()
+    // Offline documents are here, and no key yet that a shared file could be encrypted for: it can
+    // only pass through memory, which takes a connection.
+    if (target.installed && !target.key && !(await reachable())) return shareBlocked()
     const form = await request.formData()
     const files = form.getAll('files').filter((f) => typeof f !== 'string')
     const db = await open()
     try {
       let room = MAX_WAITING - (await waiting(db))
       const records = []
+      const passing = []
       for (const file of files) {
         if (file.size === 0 || file.size > MAX_BYTES || room <= 0) {
           refused++
@@ -149,11 +173,18 @@ async function receive(request) {
         }
         room--
         const record = { id: crypto.randomUUID(), added: Date.now() }
-        records.push(target.key
-          ? { ...record, sealed: await seal(target.key, record.id, file) }
-          : { ...record, name: file.name, type: file.type, size: file.size, file })
+        const plain = { ...record, name: file.name, type: file.type, size: file.size, file }
+        if (target.installed) passing.push(plain)
+        if (!target.installed) records.push(plain)
+        else if (target.key) records.push({ ...record, sealed: await seal(target.key, record.id, file) })
       }
-      if (!(await keep(db, records, target))) return shareBlocked()
+      if (target.installed && !target.key) kept = false
+      else if (!(await keep(db, records, target))) {
+        // Offline access was set up or its key replaced meanwhile.
+        if (!target.installed || !(await reachable())) return shareBlocked()
+        kept = false
+      }
+      hold(passing.map((file) => ({ ...file, stored: kept })))
     } finally {
       db.close()
     }
@@ -162,7 +193,17 @@ async function receive(request) {
     // that nothing was kept.
     return Response.redirect(`${SHARE_PATH}?failed=1`, 303)
   }
-  return Response.redirect(refused > 0 ? `${SHARE_PATH}?refused=${refused}` : SHARE_PATH, 303)
+  const query = new URLSearchParams()
+  if (refused > 0) query.set('refused', refused)
+  // Nothing but memory has them: a page that comes too late says so.
+  if (!kept) query.set('passing', 1)
+  return Response.redirect(query.size > 0 ? `${SHARE_PATH}?${query}` : SHARE_PATH, 303)
+}
+
+function hold(files) {
+  if (files.length === 0) return
+  held = [...held, ...files]
+  setTimeout(() => { held = held.filter((file) => !files.includes(file)) }, HELD)
 }
 
 /** How this browser keeps a shared file: as it is, or encrypted once the device holds offline documents. */
