@@ -51,7 +51,7 @@ export default function Server() {
         </Notice>
       )}
       <section className="panel" aria-labelledby="server-this">
-        <h2 id="server-this">This instance</h2>
+        <h2 id="server-this">This chiro</h2>
         <dl className="facts">
           <dt>Version</dt>
           <dd>

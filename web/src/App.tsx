@@ -308,7 +308,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
             </ul>
           </div>
         ))}
-        <Link to="/server" className="sidebar-foot" title="This instance">
+        <Link to="/server" className="sidebar-foot" title="This chiro">
           <Icon name="settings" size={16} />
           <span>chiro {buildName(session.version, session.commit)}</span>
         </Link>
