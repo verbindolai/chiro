@@ -117,7 +117,22 @@ export type VaultFacts = {
 }
 
 /** One finding of the doctor: where, what, and the document it is about. */
-export type DoctorFinding = { path: string; message: string; document?: string | null }
+export type DoctorDocument = { id?: string | null; path: string; title: string }
+
+export type DoctorFinding = {
+  path: string
+  message: string
+  document?: string | null
+  title?: string | null
+  /** Documents with the same bytes: all of them. */
+  copies?: DoctorDocument[]
+  /** A tier with no effect: the one set, the stricter one that counts, and whether a rule sets that. */
+  tier?: string | null
+  above?: string | null
+  byRule?: boolean
+  /** The file changed under the same size and time: the owner can say the change was theirs. */
+  damaged?: boolean
+}
 
 /** The findings of one kind, with what it means and what to do. */
 export type DoctorKind = {
@@ -141,6 +156,8 @@ export type DoctorReport = {
   notices: number
   kinds: DoctorKind[]
   repairs: string[]
+  /** Duplicates the owner keeps on purpose. */
+  kept?: DoctorFinding[]
 }
 
 export type DoctorRunning = {

@@ -2,14 +2,18 @@ package chiro.server.web
 
 import chiro.core.approval.Notifier
 import chiro.core.policy.Policies
+import chiro.core.policy.TierResolver
 import chiro.core.service.Doctor
 import chiro.core.service.IdentityRepair
+import chiro.core.service.KeptDuplicates
 import chiro.core.service.VaultService
 import chiro.core.text.PdfFlags
 import chiro.core.vault.CacheDir
+import chiro.core.vault.Document
 import chiro.core.vault.Problem
 import chiro.core.vault.VaultSnapshot
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -31,6 +35,14 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+/** A document a finding is about, as the page names it. */
+@Serializable
+data class DoctorDocument(
+    val id: String? = null,
+    val path: String,
+    val title: String,
+)
+
 /** One finding: where, what, and the document it is about, for a link. */
 @Serializable
 data class DoctorFinding(
@@ -38,6 +50,17 @@ data class DoctorFinding(
     val message: String,
     /** The document's id when the finding is about a document or its notes file. */
     val document: String? = null,
+    /** That document's title. */
+    val title: String? = null,
+    /** For documents with the same bytes: all of them. */
+    val copies: List<DoctorDocument> = emptyList(),
+    /** For a tier with no effect: the one that is set, and the stricter one that counts. */
+    val tier: String? = null,
+    val above: String? = null,
+    /** … and whether that comes from a rule, not from a folder. */
+    val byRule: Boolean = false,
+    /** A file that changed under the same size and time: the owner can say the change was theirs. */
+    val damaged: Boolean = false,
 )
 
 /** The findings of one kind, with what it means and what to do. */
@@ -70,6 +93,8 @@ data class DoctorReport(
     val kinds: List<DoctorKind>,
     /** What chiro repairs itself at its next sync. */
     val repairs: List<String> = emptyList(),
+    /** Duplicates the owner keeps on purpose. */
+    val kept: List<DoctorFinding> = emptyList(),
 )
 
 /** A check that runs now. */
@@ -108,6 +133,8 @@ class DoctorRuns(
     /** Whether other heavy work runs now (OCR, PII, the injection classifier, jobs): a scheduled check waits. */
     private val busy: () -> Boolean = { false },
     private val clock: Clock = Clock.systemUTC(),
+    /** The duplicates the owner keeps on purpose. */
+    val kept: KeptDuplicates = KeptDuplicates.of(vault.vault),
 ) : AutoCloseable {
     private val dir = vault.vault.resolve(CacheDir.NAME).resolve("doctor")
     private val reportFile = dir.resolve("report.json")
@@ -233,9 +260,10 @@ class DoctorRuns(
                     progress = { run.progress = it },
                     clock = clock,
                     keyPin = vault.keyPin,
+                    kept = kept,
                 ).check()
             val previous = last
-            val report = report(result, snapshot, policies != null, run.trigger)
+            val report = report(result, snapshot, policies, run.trigger)
             save(report)
             last = report
             failure = null
@@ -311,26 +339,68 @@ class DoctorRuns(
         internal fun report(
             result: Doctor.Result,
             snapshot: VaultSnapshot,
-            tiers: Boolean,
+            policies: Policies?,
             trigger: String,
             finished: Instant = Instant.now(),
         ): DoctorReport {
-            val ids =
-                snapshot.documents
-                    .flatMap { d -> listOfNotNull(d.path, d.notesPath).map { it to d.meta.id } }
-                    .filter { it.second != null }
-                    .toMap()
+            val documents =
+                snapshot.documents.flatMap { d -> listOfNotNull(d.path, d.notesPath).map { it to d } }.toMap()
+            val resolver = policies?.let { TierResolver(it, snapshot.folderNotes) }
 
-            fun kinds(found: List<Problem>): List<DoctorKind> =
+            fun title(document: Document) = summary(document, null).title
+
+            fun finding(problem: Problem): DoctorFinding {
+                val document = documents[problem.path]
+                val plain =
+                    DoctorFinding(
+                        problem.path,
+                        problem.message,
+                        document?.meta?.id,
+                        document?.let { title(it) },
+                    )
+                return when (problem.code) {
+                    Problem.Code.HASH_MISMATCH -> {
+                        plain.copy(damaged = problem.path in snapshot.rot && document?.encrypted == false)
+                    }
+
+                    Problem.Code.DUPLICATE_CONTENT -> {
+                        plain.copy(
+                            copies =
+                                Doctor.copies(snapshot, problem.path).map {
+                                    DoctorDocument(it.meta.id, it.path, title(it))
+                                },
+                        )
+                    }
+
+                    Problem.Code.TIER_LOOSENING -> {
+                        if (document == null || policies == null || resolver == null) return plain
+                        val resolution = resolver.resolve(document)
+                        val rule = resolution.ruleTier
+                        val byRule = rule != null && policies.rank(rule) > policies.rank(resolution.folderTier)
+                        plain.copy(
+                            tier = document.meta.tier,
+                            above = if (byRule) rule else resolution.folderTier,
+                            byRule = byRule,
+                        )
+                    }
+
+                    else -> plain
+                }
+            }
+
+            fun kinds(
+                found: List<Problem>,
+                notice: Boolean,
+            ): List<DoctorKind> =
                 found.groupBy { it.code }.toSortedMap().map { (code, list) ->
                     val kind = Doctor.KINDS.getValue(code)
                     DoctorKind(
                         code.name.lowercase(),
                         kind.label,
-                        kind.notice,
+                        notice,
                         kind.meaning,
                         kind.action,
-                        list.sortedBy { it.path }.map { DoctorFinding(it.path, it.message, ids[it.path]) },
+                        list.sortedBy { it.path }.map { finding(it) },
                     )
                 }
             return DoctorReport(
@@ -339,17 +409,25 @@ class DoctorRuns(
                 trigger = trigger,
                 documents = snapshot.documents.size,
                 folderNotes = snapshot.folderNotes.size,
-                tiers = tiers,
+                tiers = policies != null,
                 problems = result.problems.size,
                 notices = result.notices.size,
-                kinds = kinds(result.problems) + kinds(result.notices),
+                kinds = kinds(result.problems, notice = false) + kinds(result.notices, notice = true),
                 repairs = result.repairs.map { IdentityRepair.describe(it) },
+                kept = result.kept.sortedBy { it.path }.map { finding(it) },
             )
         }
     }
 }
 
-/** The Doctor page: the last check, a new one, cancelling it, and the plan for missing flags. */
+/** Documents with the same bytes, by id: whether they stay where they are, or the doctor asks again. */
+@Serializable
+data class KeepRequest(
+    val documents: List<String>,
+    val keep: Boolean = true,
+)
+
+/** The Doctor page: the last check, a new one, cancelling it, and what the owner answers to its findings. */
 internal fun Route.doctorRoutes(context: OwnerContext) {
     fun runs(): DoctorRuns =
         context.doctor ?: throw ApiException(HttpStatusCode.Conflict, "The doctor does not run on this chiro.")
@@ -360,6 +438,32 @@ internal fun Route.doctorRoutes(context: OwnerContext) {
     }
     post("/doctor/cancel") {
         runs().cancel()
+        call.respond(runs().state())
+    }
+    // Duplicates that belong in both places: remembered, and no longer listed.
+    post("/doctor/keep") {
+        val request = call.receive<KeepRequest>()
+        val ids = request.documents.toSet()
+        if (request.keep) {
+            val snapshot = context.snapshot()
+            val hashes = ids.map { snapshot.hashes[context.document(snapshot, it).path] }.toSet()
+            if (ids.size < 2 || hashes.size != 1 || null in hashes) {
+                throw ApiException(HttpStatusCode.Conflict, "These documents are not the same any more. Check again.")
+            }
+            runs().kept.keep(ids)
+        } else {
+            runs().kept.forget(ids)
+        }
+        runs().start(DoctorRuns.OWNER)
+        call.respond(runs().state())
+    }
+    // A change chiro took for damage was the owner's own: its bytes are accepted.
+    post("/doctor/changes/{id}/accept") {
+        val document = context.document(context.snapshot(), call.parameters["id"].orEmpty())
+        if (!context.vault.acceptChange(document.meta.id!!)) {
+            throw ApiException(HttpStatusCode.Conflict, "chiro has no doubt about this file any more. Check again.")
+        }
+        runs().start(DoctorRuns.OWNER)
         call.respond(runs().state())
     }
     // The flags the last check found missing, as one plan to review (what `chiro flags` proposes).

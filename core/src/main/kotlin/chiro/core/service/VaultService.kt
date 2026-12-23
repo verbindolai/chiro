@@ -48,6 +48,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.FileTime
 import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
@@ -206,6 +207,32 @@ class VaultService(
      */
     @Synchronized
     fun sync(full: Boolean = false): List<JournalEvent> = locked { syncLocked(full) }
+
+    /**
+     * The owner says the change to the document [id], which a full scan took for damage
+     * ([VaultSnapshot.rot]), was their own: the file gets a new modification time, and chiro accepts
+     * its bytes as those of any edit. False when nothing is in doubt about it, or chiro cannot
+     * accept it: an encrypted file, or one in the trash.
+     */
+    @Synchronized
+    fun acceptChange(id: String): Boolean =
+        locked {
+            syncLocked(full = false)
+            val document = snapshot!!.document(id)
+            val accepts =
+                document != null &&
+                    document.path in snapshot!!.rot &&
+                    !document.encrypted &&
+                    document.location.zone in setOf(Location.Zone.VAULT, Location.Zone.INBOX)
+            if (accepts) {
+                val file = vault.resolve(document!!.path)
+                // Later than the noted time in any case, also on a disk that keeps whole seconds.
+                val noted = Files.getLastModifiedTime(file).toInstant()
+                Files.setLastModifiedTime(file, FileTime.from(maxOf(clock.instant(), noted.plusSeconds(2))))
+                syncLocked(full = false)
+            }
+            accepts && document!!.path !in snapshot!!.rot
+        }
 
     private fun syncLocked(full: Boolean): List<JournalEvent> {
         val started = System.nanoTime()

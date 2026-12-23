@@ -3945,27 +3945,72 @@ table.providers tr.more td {
   }
 }
 
-/* The Doctor page: one kind of finding, what it means, and where. */
-.doctor-kind {
-  margin: 0;
-}
-
-.doctor-kind > summary {
-  color: var(--text);
-}
-
-.doctor-kind > p {
-  max-width: 52rem;
-  margin: 0.4rem 0;
-}
-
-.doctor-findings {
+/* The Doctor page: what a finding is about, and two equal documents side by side. */
+.doctor-places {
   list-style: none;
   padding: 0;
-  margin: 0.5rem 0;
+  margin: 0 0 0.6rem;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: 0.6rem;
+}
+
+.doctor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* On a phone the buttons go below the sentence, and the arrow stays beside it. */
+@media (max-width: 640px) {
+  .doctor-list .fold-row-line {
+    flex-wrap: wrap;
+  }
+
+  .doctor-list .fold-row-main {
+    flex-basis: calc(100% - 7rem);
+  }
+
+  .doctor-list .fold-row-action {
+    order: 1;
+    width: 100%;
+    padding-left: calc(20px + 0.9rem);
+  }
+}
+
+/* One picture for equal files, and beside it each place they are filed in. */
+.doctor-compare {
+  display: flex;
+  gap: 1.2rem;
+  align-items: flex-start;
+}
+
+.doctor-compare > ul {
+  flex: 1;
+  min-width: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.doctor-compare li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.doctor-compare li > div {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .doctor-compare > .thumb {
+    display: none;
+  }
 }
 
 /* The folder settings panel in the Vault view: two groups, each setting with a line of help. */
@@ -5494,6 +5539,12 @@ dialog.confirm-dialog {
   box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
 }
 
+@media (min-width: 641px) {
+  dialog.confirm-dialog.wide {
+    width: min(42rem, calc(var(--view-width) - 2rem));
+  }
+}
+
 dialog.confirm-dialog::backdrop {
   background: rgb(0 0 0 / 40%);
 }
@@ -5644,7 +5695,7 @@ dialog.confirm-dialog::backdrop {
   display: none;
 }
 
-.fold-row-body > :last-child {
+.fold-row-body > :last-child:not(dialog) {
   margin-bottom: 0;
 }
 

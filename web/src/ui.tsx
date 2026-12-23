@@ -322,6 +322,7 @@ export function ConfirmDialog({
   title,
   confirm,
   danger,
+  wide,
   onConfirm,
   onClose,
   children,
@@ -329,6 +330,8 @@ export function ConfirmDialog({
   title: string
   confirm: string
   danger?: boolean
+  /** Room for two things side by side. */
+  wide?: boolean
   /** Sends the change: null when done, else what went wrong. */
   onConfirm: () => Promise<string | null>
   onClose: () => void
@@ -363,7 +366,7 @@ export function ConfirmDialog({
   return (
     <dialog
       ref={ref}
-      className="confirm-dialog"
+      className={wide ? 'confirm-dialog wide' : 'confirm-dialog'}
       aria-labelledby={id}
       onClose={onClose}
       onClick={(e) => {

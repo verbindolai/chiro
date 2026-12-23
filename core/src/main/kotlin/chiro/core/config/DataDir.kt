@@ -44,6 +44,9 @@ object DataDir {
     const val CLI_KEYS = "cli-keys"
     const val SETUP = "setup.json"
     const val BACKUP = "backup.json"
+
+    /** What the owner told the doctor: the duplicates to keep. */
+    const val DOCTOR = "doctor.json"
     const val SECRETS = "known-secrets.age"
 
     /** The public key noted when encryption was turned on, which `encryption.yaml` is held against. */
@@ -157,7 +160,7 @@ object DataDir {
             if (folder(cache.resolve(name), data.resolve(name))) moved += "$name/"
         }
         passkeys(cache.resolve(PASSKEYS), data.resolve(PASSKEYS), moved, kept)
-        for (name in listOf(SETUP, BACKUP, SETTINGS, OLD_SETTINGS, ENCRYPTION_KEY)) {
+        for (name in listOf(SETUP, BACKUP, DOCTOR, SETTINGS, OLD_SETTINGS, ENCRYPTION_KEY)) {
             val from = cache.resolve(name)
             if (!from.isRegularFile()) continue
             val to = data.resolve(name)

@@ -8,6 +8,8 @@ import chiro.core.policy.Policies
 import chiro.core.policy.TierResolver
 import chiro.core.text.PdfFlags
 import chiro.core.vault.CacheDir
+import chiro.core.vault.Document
+import chiro.core.vault.Location
 import chiro.core.vault.NumberGaps
 import chiro.core.vault.Problem
 import chiro.core.vault.SchemaCheck
@@ -40,6 +42,8 @@ class Doctor(
     private val clock: Clock = Clock.systemUTC(),
     /** The key noted when encryption was turned on, where the caller keeps one: `encryption.yaml` is held against it. */
     private val keyPin: KeyPin? = null,
+    /** The duplicates the owner keeps on purpose: they are counted, not listed. */
+    private val kept: KeptDuplicates? = null,
 ) {
     /** Where a check stands: the step, and for the PDFs how many of how many are done. */
     @Serializable
@@ -58,6 +62,8 @@ class Doctor(
         /** What chiro repairs itself at its next sync. */
         val repairs: List<Op>,
         val took: Duration,
+        /** Duplicates the owner keeps on purpose; no problem and no notice. */
+        val kept: List<Problem> = emptyList(),
     )
 
     fun check(): Result {
@@ -96,8 +102,14 @@ class Doctor(
                         )
                     }
         }
-        val (notices, problems) = found.partition { it.code in NOTICES }
-        return Result(problems, notices, repairs, Duration.between(started, clock.instant()))
+        val (keptOnes, open) = found.partition { it.code == Problem.Code.DUPLICATE_CONTENT && isKept(it) }
+        val (notices, problems) = open.partition { isNotice(it) }
+        return Result(problems, notices, repairs, Duration.between(started, clock.instant()), keptOnes)
+    }
+
+    private fun isKept(problem: Problem): Boolean {
+        val ids = copies(snapshot, problem.path).map { it.meta.id ?: return false }.toSet()
+        return ids.size > 1 && kept?.has(ids) == true
     }
 
     private fun stop() {
@@ -170,6 +182,26 @@ class Doctor(
                 Problem.Code.ENCRYPTED_OUTSIDE,
             )
 
+        /**
+         * Whether [problem] is worth a look and no more. What breaks a schema in the trash is, too:
+         * nothing reads those notes files again unless their document is restored.
+         */
+        fun isNotice(problem: Problem): Boolean =
+            problem.code in NOTICES ||
+                problem.code == Problem.Code.SCHEMA_VIOLATION &&
+                Location.of(problem.path.substringBeforeLast('/', "")).zone == Location.Zone.TRASH
+
+        /** The filed documents with the same bytes as the one at [path], itself included. */
+        fun copies(
+            snapshot: VaultSnapshot,
+            path: String,
+        ): List<Document> {
+            val hash = snapshot.hashes[path] ?: return emptyList()
+            return snapshot.documents.filter {
+                it.location.zone == Location.Zone.VAULT && snapshot.hashes[it.path] == hash
+            }
+        }
+
         fun label(code: Problem.Code): String =
             code.name
                 .lowercase()
@@ -237,8 +269,8 @@ class Doctor(
                     "A document's bytes no longer match the `sha256` in its notes file: it was edited outside " +
                         "chiro, or it is damaged. When the server's full scan saw it change under the same size " +
                         "and time, damage is more likely.",
-                    "Damage: restore the file from a backup. Your own edit: touch the file, and chiro takes the new " +
-                        "bytes at its next sync.",
+                    "Damage: restore the file from a backup. Your own edit: say so on the Doctor page, or touch the " +
+                        "file, and chiro takes the new bytes.",
                 ),
                 Kind(
                     Problem.Code.DUPLICATE_ID,
@@ -248,7 +280,8 @@ class Doctor(
                 Kind(
                     Problem.Code.DUPLICATE_CONTENT,
                     "Two documents have exactly the same bytes: often one document filed twice.",
-                    "Open both and trash the one you do not need, or keep both if they belong in both places.",
+                    "Compare them and trash the one you do not need, or keep both if they belong in both places: the " +
+                        "doctor then no longer lists them.",
                 ),
                 Kind(
                     Problem.Code.BAD_FRONTMATTER,

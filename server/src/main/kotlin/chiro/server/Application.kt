@@ -40,6 +40,7 @@ import chiro.core.pii.PiiDetector
 import chiro.core.pii.PiiStore
 import chiro.core.pii.PiiWorker
 import chiro.core.redaction.GatewayRedaction
+import chiro.core.service.KeptDuplicates
 import chiro.core.service.VaultService
 import chiro.core.service.VaultWatcher
 import chiro.server.mcp.mcpGateway
@@ -433,6 +434,7 @@ fun Application.chiroModule(
                         jobs.busy("ocr") ||
                         jobs.busy("import")
                 },
+                kept = KeptDuplicates.of(v.vault, data),
             )
         }
     monitor.subscribe(ApplicationStopped) { doctor?.close() }

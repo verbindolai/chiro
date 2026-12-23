@@ -15,6 +15,12 @@ export const CONFIGURATION = `${DOCS}/configuration.md`
 /** `chiro import` from another computer, in the server guide. */
 export const OTHER_COMPUTER = `${DOCS}/operations.md#importing-from-another-computer`
 
+/** What the doctor finds, and what to do about it. */
+export const DOCTOR = `${DOCS}/operations.md#the-doctor`
+
+/** Getting files back from a backup. */
+export const RESTORING = `${DOCS}/operations.md#restoring`
+
 /** Sections of the docs site, by what they explain. */
 export const GUIDE = {
   approvals: `${SITE}/security/gateway#other-reasons-for-an-approval-request`,
