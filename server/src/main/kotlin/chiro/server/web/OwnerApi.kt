@@ -93,6 +93,9 @@ class OwnerContext(
     /** The Chat page's conversations and turns; null for a chiro without one. */
     val chat: ChatTurns? = null,
 ) {
+    /** What chiro's PDF check finds, for the Doctor page and a flagged document's page. */
+    val pdfChecks: PdfChecks = PdfChecks()
+
     /** The setup's steps the owner marked done, and its checklist. */
     val progress: SetupProgress =
         SetupProgress(

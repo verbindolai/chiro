@@ -8,7 +8,6 @@ import chiro.core.redaction.NotAnalysed
 import chiro.core.redaction.Placeholders
 import chiro.core.search.SearchIndex
 import chiro.core.text.PdfInspection
-import chiro.core.text.PdfInspector
 import chiro.core.text.PdfPages
 import chiro.core.text.Thumbnails
 import chiro.core.vault.Document
@@ -539,7 +538,7 @@ internal fun Route.documentRoutes(context: OwnerContext) {
     }
 }
 
-private fun detail(
+private suspend fun detail(
     context: OwnerContext,
     snapshot: VaultSnapshot,
     document: Document,
@@ -561,7 +560,7 @@ private fun detail(
     val inspection =
         document
             .takeIf { it.meta.flags.isNotEmpty() && it.path.endsWith(".pdf", ignoreCase = true) }
-            ?.let { runCatching { PdfInspector.inspect(root.resolve(it.path)) }.getOrNull() }
+            ?.let { context.pdfChecks.of(root.resolve(it.path), snapshot.hashes[it.path]) }
     val history =
         if (id == null) {
             emptyList()

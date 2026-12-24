@@ -9,7 +9,6 @@ import chiro.core.service.KeptDuplicates
 import chiro.core.service.NotAnAttack
 import chiro.core.service.VaultService
 import chiro.core.text.PdfFlags
-import chiro.core.text.PdfInspector
 import chiro.core.vault.CacheDir
 import chiro.core.vault.Document
 import chiro.core.vault.Location
@@ -21,6 +20,8 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
@@ -550,11 +551,12 @@ internal fun Route.doctorRoutes(context: OwnerContext) {
     }
     // The hidden content itself, so the owner reads it before ignoring it.
     get("/doctor/hidden/{id}") {
-        val document = context.document(context.snapshot(), call.parameters["id"].orEmpty())
+        val snapshot = context.snapshot()
+        val document = context.document(snapshot, call.parameters["id"].orEmpty())
         val inspection =
             document
                 .takeIf { it.path.endsWith(".pdf", ignoreCase = true) }
-                ?.let { PdfInspector.inspect(context.vault.vault.resolve(it.path)) }
+                ?.let { context.pdfChecks.of(context.vault.vault.resolve(it.path), snapshot.hashes[it.path]) }
                 ?: throw ApiException(HttpStatusCode.Conflict, "chiro can’t read this PDF.")
         call.respond(findings(inspection))
     }
@@ -565,7 +567,8 @@ internal fun Route.doctorRoutes(context: OwnerContext) {
         val document = context.document(snapshot, request.document)
         val verdicts = PdfFlags.Verdicts(context.vault.vault.resolve(".chiro/doctor/pdfs.json"))
         if (!verdicts.exists) throw ApiException(HttpStatusCode.Conflict, "Run a check first.")
-        val found = PdfFlags.check(context.vault.vault, snapshot, verdicts)
+        // A PDF the last check did not see yet is read here, whole.
+        val found = withContext(Dispatchers.IO) { PdfFlags.check(context.vault.vault, snapshot, verdicts) }
         val missing = found.missing.firstOrNull { it.document.path == document.path }
         val ignored = found.ignored.firstOrNull { it.document.path == document.path }
         try {
@@ -587,7 +590,7 @@ internal fun Route.doctorRoutes(context: OwnerContext) {
         val snapshot = context.snapshot()
         val verdicts = PdfFlags.Verdicts(context.vault.vault.resolve(".chiro/doctor/pdfs.json"))
         if (!verdicts.exists) throw ApiException(HttpStatusCode.Conflict, "Run a check first.")
-        val missing = PdfFlags.missing(context.vault.vault, snapshot, verdicts)
+        val missing = withContext(Dispatchers.IO) { PdfFlags.missing(context.vault.vault, snapshot, verdicts) }
         if (missing.isEmpty()) throw ApiException(HttpStatusCode.Conflict, "No PDF needs a flag it does not have.")
         val plan = proposing { context.vault.propose(missing.map { it.op() }, by = "user") }
         call.respond(planView(context, context.snapshot(), plan))
