@@ -105,10 +105,10 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
       <>
         <div className="unlocked-bar">
           <span className="muted">
-            <Icon name="tierOpen" size={16} /> Decrypted in this browser only.
+            <Icon name="tierOpen" size={16} /> Unlocked in this browser only.
           </span>
           <span className="unlocked-actions">
-            <Download bytes={plain} name={plainName(detail.doc.fileName)} ownAge={ownAge} />
+            <Download bytes={plain} name={plainName(detail.doc.fileName)} />
             {/* A kept key has its Lock at the top of the page. */}
             {!unlocked && (
               <button type="button" onClick={() => setPlain(null)}>
@@ -126,7 +126,7 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
           instead={
             ownAge
               ? 'Download it: you get the age file you added, which still needs its own key.'
-              : 'Download it: the file you get is decrypted.'
+              : 'Download it: chiro’s encryption is removed from the file you get.'
           }
         />
       </>
@@ -160,14 +160,14 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
   )
 }
 
-/** The decrypted file as a download, [ownAge] when it was an age file before chiro encrypted it. Its type says nothing, so the browser saves it and opens nothing. */
-function Download({ bytes, name, ownAge }: { bytes: Uint8Array; name: string; ownAge: boolean }) {
+/** The file without chiro's encryption, as a download; it may have one of its own. Its type says nothing, so the browser saves it and opens nothing. */
+function Download({ bytes, name }: { bytes: Uint8Array; name: string }) {
   const ref = useRef<HTMLAnchorElement>(null)
   useBlobLink(ref, bytes as Uint8Array<ArrayBuffer>, 'application/octet-stream')
   return (
-    <a ref={ref} className="button" download={name} title={ownAge ? `Download ${name}` : `Download ${name}, decrypted`}>
+    <a ref={ref} className="button" download={name} title={`Download ${name}`}>
       <Icon name="download" size={16} />
-      {ownAge ? 'Download' : 'Download decrypted'}
+      Download
     </a>
   )
 }
