@@ -8,6 +8,7 @@ import { Icon } from './icons.tsx'
 import { Plain } from './plain.tsx'
 import type { DocDetail, EncryptionView } from './types.ts'
 import { ErrorBox, Link, Loading, Notice } from './ui.tsx'
+import { isAgeFile } from './fileName.ts'
 import { encryptedFile, heldKey, isUnlocked, plainName, UNLOCK_MINUTES, useUnlocked } from './unlock.ts'
 import { Unlock } from './unlockview.tsx'
 import { decrypt } from './vaultkey.ts'
@@ -99,6 +100,7 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
     )
   }
   if (plain) {
+    const ownAge = isAgeFile(plain)
     return (
       <>
         <div className="unlocked-bar">
@@ -106,7 +108,7 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
             <Icon name="tierOpen" size={16} /> Decrypted in this browser only.
           </span>
           <span className="unlocked-actions">
-            <Download bytes={plain} name={plainName(detail.doc.fileName)} />
+            <Download bytes={plain} name={plainName(detail.doc.fileName)} ownAge={ownAge} />
             {/* A kept key has its Lock at the top of the page. */}
             {!unlocked && (
               <button type="button" onClick={() => setPlain(null)}>
@@ -121,7 +123,11 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
           name={plainName(detail.doc.fileName)}
           title={detail.doc.title}
           bytes={plain}
-          instead="Download it: the file you get is decrypted."
+          instead={
+            ownAge
+              ? 'Download it: you get the age file you added, which still needs its own key.'
+              : 'Download it: the file you get is decrypted.'
+          }
         />
       </>
     )
@@ -154,14 +160,14 @@ export function EncryptedViewer({ detail, id }: { detail: DocDetail; id: string 
   )
 }
 
-/** The decrypted file as a download. Its type says nothing, so the browser saves it and opens nothing. */
-function Download({ bytes, name }: { bytes: Uint8Array; name: string }) {
+/** The decrypted file as a download, [ownAge] when it was an age file before chiro encrypted it. Its type says nothing, so the browser saves it and opens nothing. */
+function Download({ bytes, name, ownAge }: { bytes: Uint8Array; name: string; ownAge: boolean }) {
   const ref = useRef<HTMLAnchorElement>(null)
   useBlobLink(ref, bytes as Uint8Array<ArrayBuffer>, 'application/octet-stream')
   return (
-    <a ref={ref} className="button" download={name} title={`Download ${name}, decrypted`}>
+    <a ref={ref} className="button" download={name} title={ownAge ? `Download ${name}` : `Download ${name}, decrypted`}>
       <Icon name="download" size={16} />
-      Download decrypted
+      {ownAge ? 'Download' : 'Download decrypted'}
     </a>
   )
 }

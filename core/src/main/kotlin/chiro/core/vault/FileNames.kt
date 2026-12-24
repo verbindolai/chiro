@@ -15,19 +15,47 @@ object FileNames {
      */
     fun nfc(name: String): String = Normalizer.normalize(name, Normalizer.Form.NFC)
 
-    /** `YYYY-MM-DD Correspondent - Title.ext`, or `YYYY-MM-DD Title.ext` without a correspondent. */
+    /**
+     * `YYYY-MM-DD Correspondent - Title.ext`, or `YYYY-MM-DD Title.ext` without a correspondent. A title
+     * that has the date in front or the extension at its end already does not get them twice.
+     */
     fun canonical(
         date: LocalDate,
         correspondent: String?,
         title: String,
         extension: String,
     ): String {
-        val words = listOfNotNull(correspondent?.takeIf { it.isNotBlank() }?.let { "$it -" }, title).joinToString(" ")
+        val words =
+            listOfNotNull(
+                correspondent
+                    ?.takeIf {
+                        it.isNotBlank()
+                    }?.let { "$it -" },
+                bare(title, date, extension),
+            ).joinToString(" ")
         var base = "$date $words".map { if (it in FORBIDDEN || it.code < 32) '-' else it }.joinToString("")
         base = nfc(base).trim(' ', '.')
         if (base.length > MAX) base = whole(base, MAX - 1).trimEnd(' ', '.', '-') + "…"
         return if (extension.isEmpty()) base else "$base.${extension.lowercase()}"
     }
+
+    /** [title] without what the name says anyway: [date] in front, `.`[extension] at the end. */
+    private fun bare(
+        title: String,
+        date: LocalDate,
+        extension: String,
+    ): String {
+        var text = title.trim()
+        val ending = ".$extension"
+        if (extension.isNotEmpty() && text.endsWith(ending, ignoreCase = true)) {
+            text = text.dropLast(ending.length).trimEnd().ifEmpty { text }
+        }
+        val rest = LEADING_DATE.find(text)?.takeIf { it.groupValues[1] == date.toString() } ?: return text
+        return text.substring(rest.range.last + 1).ifEmpty { text }
+    }
+
+    /** A date and what parts it from the words after it; not the first day of a span (`2026-03-01 - 2026-03-08`). */
+    private val LEADING_DATE = Regex("""^(\d{4}-\d{2}-\d{2})[\s_]+(?:-\s+)?(?!\d{4}-\d{2}-\d{2})(?=[^\s_-])""")
 
     /**
      * The first [length] characters of [text], or one less: never half of a character that is two

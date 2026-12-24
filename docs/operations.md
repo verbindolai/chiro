@@ -110,7 +110,8 @@ file, finds it by its title and notes, and gives it back as a download. It canno
 - Until it is filed it lies in the inbox as you sent it, and a backup made meanwhile holds it so.
   Filed into an encrypted tier it is encrypted, as any document. A file that was encrypted before,
   such as `backup.age`, is encrypted once more, as `backup.age.age`; unlocking it in chiro gives
-  back the `backup.age` you added, which still needs its own key.
+  back the `backup.age` you added, which still needs its own key. The web app shows the name without
+  chiro's own `.age`; **Technical details** has the name on disk.
 
 ### Importing from another computer
 
