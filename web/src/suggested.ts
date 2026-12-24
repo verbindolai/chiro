@@ -80,6 +80,9 @@ let kept: Record<string, Draft> = {}
 
 export const keptDrafts = () => kept
 
+/** Whether a document in the inbox has changes that are not filed. */
+export const hasDrafts = () => Object.keys(kept).length > 0
+
 export function keepDrafts(drafts: Record<string, Draft>) {
   kept = drafts
 }

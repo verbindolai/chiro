@@ -138,7 +138,8 @@ documentation, behind "Learn more" (`web/src/docs.ts`).
 ## Navigation
 
 The sidebar's foot shows which chiro runs: its version, for a build that is no release also its commit.
-It leads to the Server page. The passkey of this browser is on the Passkeys page.
+It leads to the Server page. The icon button beside it reloads chiro, for the installed app, which has
+no browser bar; it asks first if inbox changes or a chat message would be lost. The passkey of this browser is on the Passkeys page.
 
 ## Phones (up to 760 px)
 

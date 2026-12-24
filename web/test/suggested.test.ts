@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { changeDraft, draftValues, mergeSuggested, suggestedValues } from '../src/suggested.ts'
+import { changeDraft, draftValues, forgetDrafts, hasDrafts, keepDrafts, mergeSuggested, suggestedValues } from '../src/suggested.ts'
 import type { InboxDoc } from '../src/types.ts'
 
 const item = (suggestion: InboxDoc['suggestion']) =>
@@ -39,4 +39,16 @@ test('a draft back at the suggestion is none', () => {
   assert.equal(changeDraft(draft, s, { title: s.title }), undefined)
   // The tier of a new folder alone is a change too.
   assert.equal(changeDraft(undefined, s, { tier: 'sealed' })?.tier, 'sealed')
+})
+
+test('changes are waiting until the last draft is gone', () => {
+  const s = suggestedValues(item(null), today)
+  assert.equal(hasDrafts(), false)
+  keepDrafts({ d1: changeDraft(undefined, s, { title: 'Mein Titel' })! })
+  assert.equal(hasDrafts(), true)
+  keepDrafts({})
+  assert.equal(hasDrafts(), false)
+  keepDrafts({ d1: changeDraft(undefined, s, { title: 'Mein Titel' })! })
+  forgetDrafts()
+  assert.equal(hasDrafts(), false)
 })

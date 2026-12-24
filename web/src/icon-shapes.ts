@@ -166,6 +166,10 @@ export const ICONS = {
   panel: [['p', 'M4 5h16v14H4zM14 5v14']],
   external: [['p', 'M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4']],
   undo: [['p', 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11']],
+  reload: [
+    ['p', 'M20 12a8 8 0 1 1-2.4-5.7L20 8.5'],
+    ['p', 'M20 4v4.5h-4.5'],
+  ],
   filter: [['p', 'M3.5 5h17l-6.5 8v5.5l-4 2V13z']],
   // The Vault's views: rows, or tiles.
   list: [
