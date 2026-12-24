@@ -5215,18 +5215,28 @@ button.icon-only.on {
 }
 
 .backup-dot.busy,
-.backup-spinner {
+.backup-spinner,
+.busy-ring {
   background: none;
   border: 2px solid var(--accent);
   border-right-color: transparent;
   animation: backup-turn 0.9s linear infinite;
 }
 
-.backup-spinner {
+.backup-spinner,
+.busy-ring {
+  flex-shrink: 0;
   display: inline-block;
   width: 0.7rem;
   height: 0.7rem;
   border-radius: 50%;
+}
+
+/* What chiro still does with the open document, above its fields. */
+.inbox-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
 }
 
 @keyframes backup-turn {
@@ -5237,7 +5247,8 @@ button.icon-only.on {
 
 @media (prefers-reduced-motion: reduce) {
   .backup-dot.busy,
-  .backup-spinner {
+  .backup-spinner,
+  .busy-ring {
     animation: none;
   }
 }

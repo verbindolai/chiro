@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Combobox, type ComboOption } from './combobox.tsx'
 import { NewCategoryFields } from './folderforms.tsx'
 import { FolderTree, Sheet } from './foldertree.tsx'
@@ -42,6 +42,13 @@ export function FolderPicker({
   const input = useRef<HTMLInputElement>(null)
   const node = tree ? findNode(tree, value.trim().replace(/\/+$/, '')) : null
   const exists = node !== null && node.level === 'id'
+
+  // A folder that comes in from outside (chiro's suggestion, once it is made) shows as chosen, unless
+  // the owner is in the field, where it does once they leave it, or has begun a path there.
+  const typed = text !== ''
+  useEffect(() => {
+    if (value && !typed && document.activeElement !== input.current) setEditing(false)
+  }, [value, typed])
 
   function choose(path: string) {
     onChange(path)
