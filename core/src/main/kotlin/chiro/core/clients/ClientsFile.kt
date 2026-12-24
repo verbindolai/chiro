@@ -90,6 +90,33 @@ object ClientsFile {
         return checked(lines, before.map { if (it.id == id) it.copy(revoked = at) else it })
     }
 
+    /** The list without the revoked client [id], every other line as it was. */
+    fun delete(
+        text: String,
+        id: String,
+    ): String {
+        val before = ClientRegistry.parse(text).clients
+        val (lines, entry) = locate(text, id)
+        require(before.first { it.id == id }.revoked != null) { "client $id is not revoked" }
+        val first =
+            entry.startMark
+                .get()
+                .line
+        require(DASH.find(lines[first]) != null) { "clients.yaml: cannot tell where client $id starts" }
+        lines.subList(first, lastLine(entry) + 1).clear()
+        if (before.size == 1) {
+            // A key without a value is no list: the last one gone leaves an empty one.
+            val key =
+                clientsOf(compose(text))!!
+                    .keyNode.endMark
+                    .get()
+            val line = lines[key.line]
+            val colon = line.indexOf(':', line.offsetByCodePoints(0, key.column))
+            lines[key.line] = line.substring(0, colon + 1) + " []" + line.substring(colon + 1)
+        }
+        return checked(lines, before.filter { it.id != id })
+    }
+
     /** The client [id] with `tier_limit: <tier>`. */
     fun setLimit(
         text: String,

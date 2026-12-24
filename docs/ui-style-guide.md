@@ -58,7 +58,8 @@ A section's own action ("Change", "Check again") is a ghost button at the right 
 
 A list of things whose properties are compared (AI providers) is a table with column heads, not a
 sentence per row. What is retired or done is not in the list: a muted count at the right of the
-section's heading shows it.
+section's heading shows it. A page that is one list without a section heading (clients) has it in a
+fold under the list. What is off but can be turned on again stays in the list, paler.
 
 A list beside a form (the inbox) has one line above it: its views as tabs with their counts, and the
 other filters behind a filter icon. A filter that is on is named under that line. An entry has two

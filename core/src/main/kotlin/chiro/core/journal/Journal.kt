@@ -32,7 +32,8 @@ data class JournalEvent(
     val sha256: String? = null,
     val plan: String? = null,
     /**
-     * For `client.changed`: the client, and what changed (`added`, `revoked`, `tier_limit open -> ask`).
+     * For `client.changed`: the client, and what changed (`added`, `revoked`, `deleted <name>`,
+     * `tier_limit open -> ask`).
      * For a system file changed outside chiro (`policy.changed`, `mirror.changed`, `client.changed`):
      * `edited`, `created` or `removed`, with the file in `path` and no client.
      */

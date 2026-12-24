@@ -163,6 +163,19 @@ class ClientAdmin(
         return client.copy(revoked = at)
     }
 
+    /**
+     * Takes a revoked client off the list for good. The audit log keeps its requests under its id,
+     * and the journal its name; what looks a name up in `clients.yaml` no longer finds one.
+     */
+    fun delete(id: String): ApiClient {
+        val client = ClientRegistry.of(snapshot).find(id) ?: throw IllegalArgumentException("no client $id")
+        require(client.revoked != null) { "${client.name} is not revoked: only a revoked client can be deleted" }
+        service.changeSystemFile(ClientRegistry.FILE) { text, _ ->
+            ClientsFile.delete(text!!, client.id) to listOf(event(client, "deleted ${client.name}"))
+        }
+        return client
+    }
+
     /** What setting [id]'s limit to [tier] would do; refuses a limit chiro cannot serve. */
     fun previewLimit(
         id: String,

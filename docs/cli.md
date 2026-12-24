@@ -24,6 +24,7 @@ chiro clients add my-vault --name "Claude Desktop (Laptop)"   # an AI client; pr
 chiro clients list my-vault                  # clients, their trust and tier limits
 chiro clients limit my-vault <id> <tier>     # change a limit; raising one needs --yes
 chiro clients revoke my-vault <id>           # its token stops working
+chiro clients delete my-vault <id>           # take a revoked client off the list for good
 chiro flags my-vault                         # flags for PDFs with hidden text or JavaScript: one plan
 chiro trash my-vault                         # the trash with purge days; --purge, --empty --yes
 chiro known-secrets list                     # your own names and numbers, redacted first (was: chiro secrets)

@@ -162,7 +162,9 @@ inbox (below): its formatting stays, and code, HTML, pictures, embeds, links int
 and other markup show as the characters they are. The plan shows the text that way, as it will be
 written. An edit sends the note's whole new text, so your own links, tags and code in that note
 show as characters too once you apply it. `chiro clients list /vault`
-shows the clients, `chiro clients revoke /vault <id>` stops a token with its next request, and
+shows the clients, `chiro clients revoke /vault <id>` stops a token with its next request,
+`chiro clients delete /vault <id>` takes a revoked client off the list for good (the audit log keeps
+its requests, but old plans no longer show its name), and
 `chiro clients limit /vault <id> <tier> --yes` raises a limit.
 
 ### Adding to the inbox
