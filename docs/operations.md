@@ -739,7 +739,8 @@ and the folder don't count, and a second scan of the same page is another docume
 - **For you to decide**: nothing is lost, but only you know what is right. For two documents with the
   same content, **Compare…** shows both: trash one, or choose **Keep both** and the doctor stops
   asking until there is a further copy. chiro remembers that in its data folder, and `chiro doctor`
-  leaves these out too. For a PDF with hidden content, **Ignore…** shows what is hidden and stops the
+  leaves these out too. For a PDF with hidden content, **Ignore…** shows what is hidden, scripts
+  included, and stops the
   doctor from asking until the file changes. No flag is set, so nothing changes for AI clients, and
   the hidden text stays out of what they read. **Mark them…** instead puts the PDFs in quarantine: AI
   clients need your approval to read them.

@@ -10,6 +10,7 @@ import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory
 import org.apache.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
 import org.apache.pdfbox.pdmodel.graphics.state.RenderingMode
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionJavaScript
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
 import java.awt.Color
 import java.awt.geom.AffineTransform
 import java.awt.geom.PathIterator
@@ -531,6 +532,43 @@ class PdfInspectorTest {
         assertEquals(listOf("javascript"), opening.flags)
         assertContains(opening.describe(), "JavaScript")
         assertContains(opening.text, visible)
+    }
+
+    @Test
+    fun `each script is read once, with how often it is there and what runs it`() {
+        val inspection =
+            inspect(
+                setup = {
+                    documentCatalog.setOpenAction(PDActionJavaScript("app.alert('chiro');"))
+                    getPage(0).annotations =
+                        listOf("this.pageNum = 3;", "this.pageNum = 3;", "this.pageNum = 4;").map { js ->
+                            PDAnnotationLink().apply { action = PDActionJavaScript(js) }
+                        }
+                },
+            ) { text(72f, 760f, visible) }
+        assertEquals(4, inspection.javascript)
+        assertEquals(
+            listOf(
+                PdfScript("app.alert('chiro');", 1, setOf(ScriptTrigger.OPEN)),
+                PdfScript("this.pageNum = 4;", 1, setOf(ScriptTrigger.LINK)),
+                PdfScript("this.pageNum = 3;", 2, setOf(ScriptTrigger.LINK)),
+            ),
+            inspection.scripts,
+        )
+        assertEquals(0, inspection.scriptsLeft)
+    }
+
+    @Test
+    fun `scripts used equally often keep the order of the file`() {
+        val jumps = (1..40).map { "this.pageNum = $it;" }
+        val inspection =
+            inspect(
+                setup = {
+                    getPage(0).annotations =
+                        jumps.map { js -> PDAnnotationLink().apply { action = PDActionJavaScript(js) } }
+                },
+            ) { text(72f, 760f, visible) }
+        assertEquals(jumps, inspection.scripts.map { it.text })
     }
 
     @Test

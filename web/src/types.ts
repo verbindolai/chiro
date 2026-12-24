@@ -278,6 +278,10 @@ export type PdfFindings = {
   hiddenInstructions?: boolean
   /** JavaScript actions and document scripts. */
   javascript?: number
+  /** The scripts, those that differ only in numbers as one; what runs by itself first. */
+  scripts?: ScriptGroup[]
+  /** How many more distinct scripts there are than `scripts` holds. */
+  scriptsMore?: number
   /** Metadata entries that read like instructions to a model. */
   metadata?: string[]
   /** Why the visible text reads like an attack on a model, by chiro's patterns. */
@@ -286,6 +290,20 @@ export type PdfFindings = {
 
 /** A run of hidden text: its page, why a reader does not see it, and the text. */
 export type HiddenRun = { page: number; why: string; text: string }
+
+/** A script of a PDF and those that differ from it only in numbers: text of the file, never run. */
+export type ScriptGroup = {
+  text: string
+  /** How many characters `text` leaves out. */
+  cut?: number
+  /** How often the PDF has it or one like it. */
+  uses: number
+  /** What runs it, "when you click a link"; none when chiro can't tell. */
+  runs?: string[]
+  /** It runs without a click. */
+  automatic?: boolean
+  alike?: string[]
+}
 
 /** Why the injection classifier flagged a document: the page, its score, the passage. */
 export type InjectionWhy = {

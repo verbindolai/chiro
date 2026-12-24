@@ -21,7 +21,7 @@ import kotlin.io.path.writeText
  * documents filed before the check existed, or changed outside chiro since. `chiro doctor` lists
  * them as notices; `chiro flags` proposes one plan that adds what is missing. Filed documents and
  * the inbox count, the trash does not, and neither does a flag you cleared for the document's
- * present bytes (`injection_cleared`, `hidden_text_cleared`).
+ * present bytes (`injection_cleared`, `hidden_text_cleared`, `javascript_cleared`).
  */
 object PdfFlags {
     /** A document, what its check found, and the flags its notes do not have yet. */

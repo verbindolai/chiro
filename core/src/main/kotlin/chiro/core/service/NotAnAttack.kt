@@ -42,14 +42,22 @@ object NotAnAttack {
         document: Document,
         flags: Collection<String> = clears(document),
     ): SetMetadata {
-        val id = document.meta.id ?: throw IllegalArgumentException("${document.fileName} has no id")
-        val sha = document.meta.sha256 ?: throw IllegalArgumentException("${document.fileName} has no sha256")
         require(
             flags.isNotEmpty() && flags.all { it in Flags.CLEARABLE },
         ) { "only ${Flags.CLEARABLE.keys} can be cleared" }
+        return decision(document, flags)
+    }
+
+    /** The operation that keeps your decision on [flags] of [document], and takes out those it has. */
+    private fun decision(
+        document: Document,
+        flags: Collection<String>,
+    ): SetMetadata {
+        val id = document.meta.id ?: throw IllegalArgumentException("${document.fileName} has no id")
+        val sha = document.meta.sha256 ?: throw IllegalArgumentException("${document.fileName} has no sha256")
         val left = document.meta.flags - flags.toSet()
         val set = mutableMapOf<String, JsonElement>()
-        Flags.CLEARABLE
+        Flags.IGNORABLE
             .filterKeys { it in flags }
             .values
             .forEach { set[it] = JsonPrimitive(sha) }
@@ -95,16 +103,15 @@ object NotAnAttack {
 
     /**
      * Your decision to ignore what the doctor found in a PDF that is not flagged for it: the same as
-     * [decide], for the flags it lacks. No flag comes or goes, so nothing changes for AI clients.
+     * [decide], for the flags it lacks, JavaScript too. No flag comes or goes, so nothing changes
+     * for AI clients.
      */
     fun ignore(
         service: VaultService,
         missing: PdfFlags.Missing,
     ): Decided {
-        val flags = missing.flags.filter { it in Flags.CLEARABLE }
-        require(flags.isNotEmpty()) { "JavaScript in a PDF cannot be ignored" }
         val id = missing.document.meta.id!!
-        return clear(service, mapOf(id to missing.document), mapOf(id to flags))
+        return clear(service, mapOf(id to missing.document), mapOf(id to missing.flags))
     }
 
     /** Takes [ignore] back, as a plan of yours applied at once: the doctor asks about the PDF again. */
@@ -112,7 +119,7 @@ object NotAnAttack {
         service: VaultService,
         ignored: PdfFlags.Ignored,
     ): Plan {
-        val keys = ignored.flags.mapNotNull { Flags.CLEARABLE[it] }
+        val keys = ignored.flags.mapNotNull { Flags.IGNORABLE[it] }
         val plan = service.propose(listOf(SetMetadata(ignored.document.meta.id!!, unset = keys)), "user")
         service.apply(plan.id)
         return plan
@@ -124,7 +131,7 @@ object NotAnAttack {
         docs: Map<String, Document>,
         wanted: Map<String, Collection<String>>,
     ): Decided {
-        val plan = service.propose(docs.map { (id, d) -> op(d, wanted.getValue(id)) }, "user")
+        val plan = service.propose(docs.map { (id, d) -> decision(d, wanted.getValue(id)) }, "user")
         val events = service.apply(plan.id)
         val cleared = wanted.filterValues { Flags.INJECTION_SUSPECT in it }.keys
         val dropped =

@@ -4893,6 +4893,13 @@ details summary:hover {
   padding: 0;
 }
 
+.script-text {
+  font-family: var(--mono);
+  font-size: var(--fs-small);
+  max-height: 14rem;
+  overflow: auto;
+}
+
 .hidden-runs li + li {
   margin-top: 0.6rem;
 }

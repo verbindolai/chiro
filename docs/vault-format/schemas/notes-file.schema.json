@@ -57,6 +57,7 @@
     },
     "injection_cleared": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "hidden_text_cleared": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "javascript_cleared": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "author": { "type": "string", "pattern": "^(user|client:[0-9A-HJKMNP-TV-Z]{26})$" },
     "status": { "const": "inbox" },
     "suggested_path": { "type": "string" },

@@ -1,5 +1,5 @@
 import type { IconName } from './icon-shapes.ts'
-import type { DocSummary } from './types.ts'
+import type { DocSummary, ScriptGroup } from './types.ts'
 
 // Formatting for dates, sizes and folder names.
 
@@ -138,6 +138,21 @@ export const CLEARABLE = ['injection_suspect', 'hidden_text']
 /** The flags of [flags] that "Not an attack" clears. */
 export function clearable(flags: string[]): string[] {
   return flags.filter((f) => CLEARABLE.includes(f))
+}
+
+/** "286 scripts, used 1751 times": how many different ones a PDF has. */
+export function scriptsLine(groups: ScriptGroup[], more = 0): string {
+  const uses = groups.reduce((n, g) => n + g.uses, 0)
+  const different = more + groups.reduce((n, g) => n + 1 + (g.alike?.length ?? 0), 0)
+  // What is not shown has uses of its own, which nobody counted here.
+  if (more > 0 || uses === different) return count(different, 'script')
+  return `${count(different, 'script')}, used ${uses} times`
+}
+
+/** "Used 1750 times, when you click a link". */
+export function scriptLine(g: ScriptGroup): string {
+  const often = g.uses === 1 ? 'Used once' : `Used ${g.uses} times`
+  return `${often}, ${g.runs?.length ? g.runs.join(' and ') : 'chiro can’t tell what runs it'}`
 }
 
 const TIER_NAMES: Record<string, string> = { open: 'Open', redacted: 'Redacted', ask: 'Ask', sealed: 'Sealed' }
