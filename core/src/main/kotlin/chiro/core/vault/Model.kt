@@ -141,6 +141,13 @@ data class NotesMeta(
                 "rules_type",
                 "rules_title",
                 "rules_correspondent",
+                "rules_path",
+                "client_path",
+                "client_title",
+                "client_date",
+                "client_correspondent",
+                "client_type",
+                "client_tags",
             ).map { SUGGESTED + it }
 
         const val TRASHED_AT = "trashed_at"

@@ -6,6 +6,7 @@ import chiro.core.clients.ClientRegistry
 import chiro.core.clients.Tokens
 import chiro.core.intake.Capture
 import chiro.core.intake.Importer
+import chiro.core.intake.SuggestedFields
 import chiro.core.journal.AuditRecord
 import chiro.core.plan.PlanRejected
 import chiro.core.service.VaultService
@@ -39,7 +40,8 @@ import java.util.concurrent.TimeUnit
  * How a client adds documents to the inbox (`add_to_inbox`, for a client whose `add_to_inbox` is
  * on): a text it has, or a file it sends to a one-time upload link. Either goes the way of the web
  * app's capture ([Capture]), so it gets the same checks, flags and suggestion; its notes say
- * `source: client:<id>`. A client never files what it adds: that stays the owner's.
+ * `source: client:<id>`. A client never files what it adds: that stays the owner's. It may say
+ * where the document belongs and what it is ([SuggestedFields]), which the inbox then suggests.
  *
  * At most [perDay] documents per client and day, over both forms. A link is
  * [LINK_TOKEN_BYTES] random bytes, kept only as its SHA-256 and only in memory, bound to its
@@ -76,12 +78,15 @@ class ClientInbox(
     class Claim(
         val client: ApiClient,
         val name: String,
+        /** What the client gave for the file when it asked for the link. */
+        val fields: SuggestedFields? = null,
     )
 
     private class Link(
         val client: String,
         val name: String,
         val expires: Instant,
+        val fields: SuggestedFields?,
     ) {
         var used = false
     }
@@ -108,12 +113,14 @@ class ClientInbox(
 
     /**
      * [text] under [title] into the inbox, as a Markdown document from [client]: its formatting
-     * kept, every other sign that starts markup a character ([NoteText.formatted]).
+     * kept, every other sign that starts markup a character ([NoteText.formatted]). [fields], whose
+     * folder the caller has checked, are suggested to the owner beside [title].
      */
     fun addText(
         client: ApiClient,
         title: String,
         text: String,
+        fields: SuggestedFields = SuggestedFields(),
     ): Capture.Captured {
         mayAdd(client)
         val heading = title.trim().replace(Regex("\\s+"), " ")
@@ -128,6 +135,7 @@ class ClientInbox(
                     "chiro writes none into the archive. Write the text without them.",
             )
         }
+        val given = checked(fields.copy(title = heading))
         // A heading first, so a client's own frontmatter is text, never chiro's keys.
         val markdown = "# $heading\n\n${text.trim()}\n"
         if (markdown.toByteArray(Charsets.UTF_8).size > MAX_TEXT) {
@@ -141,18 +149,23 @@ class ClientInbox(
             capped(client, open(client))
             capture.staged { staging ->
                 Files.writeString(staging.resolve(name), NoteText.formatted(markdown))
-                take(client, staging, name, checked(markdown))
+                take(client, staging, name, checked(markdown), given)
             }
         }
     }
 
-    /** A one-time link for [client] to send the file [name] (of [size] bytes, if it said). */
+    /**
+     * A one-time link for [client] to send the file [name] (of [size] bytes, if it said). [fields],
+     * whose folder the caller has checked, are suggested to the owner once the file is in.
+     */
     fun link(
         client: ApiClient,
         name: String,
         size: Long?,
+        fields: SuggestedFields = SuggestedFields(),
     ): Given {
         mayAdd(client)
+        val suggested = checked(fields)
         val file =
             try {
                 Capture.name(name)
@@ -166,7 +179,7 @@ class ClientInbox(
             capped(client, open(client))
             val token = Base64.getUrlEncoder().withoutPadding().encodeToString(random(LINK_TOKEN_BYTES))
             val expires = clock.instant().plus(linkLife)
-            links[Tokens.sha256(token)] = Link(client.id, file, expires)
+            links[Tokens.sha256(token)] = Link(client.id, file, expires, suggested)
             Given(token, file, expires)
         }
     }
@@ -192,7 +205,7 @@ class ClientInbox(
         if (!clock.instant().isBefore(link.expires)) throw audited(client, "link expired", EXPIRED_MESSAGE, args)
         if (!client.connects) throw audited(client, "client revoked", REVOKED_MESSAGE, args)
         if (!client.addToInbox) throw audited(client, "inbox off", OFF_MESSAGE, args)
-        return Claim(client, link.name)
+        return Claim(client, link.name, link.fields)
     }
 
     /** The file of [claim], received into [staging], into the inbox; the add or its refusal audited. */
@@ -208,7 +221,7 @@ class ClientInbox(
                     // A Markdown file is a client's text as much as one it adds as text.
                     val file = staging.resolve(claim.name)
                     val markdown = claim.name.endsWith(".md", ignoreCase = true)
-                    take(claim.client, staging, claim.name, if (markdown) kept(file) else null)
+                    take(claim.client, staging, claim.name, if (markdown) kept(file) else null, claim.fields)
                 }
             } catch (e: Refused) {
                 throw audited(claim.client, e.reason, e.message!!, args)
@@ -251,11 +264,13 @@ class ClientInbox(
         staging: Path,
         name: String,
         given: Importer.Given?,
+        fields: SuggestedFields?,
     ): Capture.Captured {
+        val known = fields?.let { (given ?: Importer.Given()).copy(fields = it) } ?: given
         val captured =
             try {
                 // chiro's own import, as for a mirror's inbox: a client is not let into import plans.
-                capture.take(staging, name, by = "chiro", origin = client.by, given = given)
+                capture.take(staging, name, by = "chiro", origin = client.by, given = known)
             } catch (e: Capture.Refused) {
                 throw refused(e)
             } catch (e: PlanRejected) {
@@ -367,6 +382,12 @@ class ClientInbox(
         /** The most a text may have, as UTF-8: about 1 MB. */
         const val MAX_TEXT = 1_000_000
         const val MAX_TITLE = 200
+        const val MAX_TAGS = 20
+        private const val MAX_TAG = 100
+
+        /** A type as notes files hold it, and a tag, lower case. */
+        private val TYPE = Regex("^[a-z0-9][a-z0-9-]*$")
+        private val TAG = Regex("^[^\\s/]+(/[^\\s/]+)*$")
         const val LINK_TOKEN_BYTES = 32
 
         /** The audit log's name for a request to an upload link; not an MCP tool. */
@@ -437,6 +458,51 @@ class ClientInbox(
                 flags = listOf(Flags.INJECTION_SUSPECT),
                 why = "the client's text reads like an attack on a model (${found.joinToString(", ")})",
             )
+        }
+
+        /**
+         * [fields] as chiro keeps them: one line each, type and tags in lower case. Null when there
+         * are none; [Refused] for one no notes file may hold.
+         */
+        internal fun checked(fields: SuggestedFields): SuggestedFields? {
+            fun line(
+                name: String,
+                value: String?,
+            ): String? {
+                val text = value?.trim()?.replace(Regex("\\s+"), " ")?.ifEmpty { null } ?: return null
+                if (text.length > MAX_TITLE || text.any { it.isISOControl() }) {
+                    throw Refused("fields", "The $name may have at most $MAX_TITLE characters, on one line.")
+                }
+                if (PlanTools.PLACEHOLDER.containsMatchIn(text)) {
+                    throw Refused(
+                        "placeholder",
+                        "The $name holds a placeholder such as <PERSON_1>: placeholders stand for data you never " +
+                            "saw, and chiro writes none into the archive. Leave the $name out.",
+                    )
+                }
+                return FileNames.nfc(text)
+            }
+            val type = line("type", fields.type)?.lowercase()
+            if (type != null && !TYPE.matches(type)) {
+                throw Refused(
+                    "fields",
+                    "A type is one word of a-z, 0-9 and hyphens, such as invoice or tax-certificate.",
+                )
+            }
+            val tags = fields.tags.mapNotNull { line("tag", it)?.removePrefix("#")?.lowercase() }.distinct()
+            if (tags.size > MAX_TAGS || tags.any { it.length > MAX_TAG || !TAG.matches(it) }) {
+                throw Refused(
+                    "fields",
+                    "At most $MAX_TAGS tags, each without spaces, '/' between levels, such as steuer/2026.",
+                )
+            }
+            return fields
+                .copy(
+                    type = type,
+                    title = line("title", fields.title),
+                    correspondent = line("correspondent", fields.correspondent),
+                    tags = tags,
+                ).takeUnless { it.isEmpty }
         }
 
         /** [refusal] of [Capture], in this class's words. */

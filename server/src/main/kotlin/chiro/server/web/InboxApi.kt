@@ -37,17 +37,20 @@ data class Suggestion(
     val by: String? = null,
     /** What the cloud classifier answered beside the folder, taken or not; its tags are those it added. */
     val classifier: SuggestedValues? = null,
-    /** The rules' values where the classifier's took their place. */
+    /** The rules' values where the classifier's or the client's took their place. */
     val rules: SuggestedValues? = null,
+    /** What the client that added the document gave with it, taken or not. */
+    val client: SuggestedValues? = null,
 )
 
-/** A suggestion's type, title, correspondent and tags as one side gave them. */
+/** A suggestion's fields as one side gave them. */
 @Serializable
 data class SuggestedValues(
     val type: String? = null,
     val title: String? = null,
     val correspondent: String? = null,
     val tags: List<String> = emptyList(),
+    val folder: String? = null,
 ) {
     companion object {
         /** The `suggested_<side>_*` keys of a suggestion, or null when it has none. */
@@ -60,6 +63,7 @@ data class SuggestedValues(
                 title = suggestion["${side}_title"]?.toString(),
                 correspondent = suggestion["${side}_correspondent"]?.toString(),
                 tags = (suggestion["${side}_tags"] as? List<*>)?.map { it.toString() }.orEmpty(),
+                folder = suggestion["${side}_path"]?.toString(),
             ).takeUnless { it == SuggestedValues() }
     }
 }
@@ -190,9 +194,10 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
                                     correspondent = it["correspondent"]?.toString(),
                                     type = it["type"]?.toString(),
                                     tags = (it["tags"] as? List<*>)?.map { t -> t.toString() }.orEmpty(),
-                                    by = it["by"]?.toString(),
+                                    by = it["by"]?.toString()?.let { by -> clients[by]?.name ?: by },
                                     classifier = SuggestedValues.of(it, Inbox.CLASSIFIER),
                                     rules = SuggestedValues.of(it, Inbox.RULES),
+                                    client = SuggestedValues.of(it, Inbox.CLIENT),
                                 )
                             },
                         ocr = d.meta.ocr,

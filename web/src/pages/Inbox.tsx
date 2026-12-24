@@ -550,6 +550,7 @@ function FileForm({
   const usual = vocabulary?.correspondents.find((t) => t.value === correspondent.trim())?.folder
   const hints: FolderHint[] = [
     ...(s?.folder ? [{ path: s.folder, why: s.by ? `suggested by ${s.by}` : 'suggested' }] : []),
+    ...(s?.rules?.folder ? [{ path: s.rules.folder, why: 'by your rules' }] : []),
     ...(usual ? [{ path: usual, why: `usual for ${correspondent.trim()}` }] : []),
   ]
   const category = folder.split('/').slice(0, 2).join('/')
@@ -666,7 +667,7 @@ function FileForm({
           <div className="field wide">
             <label htmlFor="file-title">Title</label>
             <input id="file-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
-            <FieldSource s={s} field="title" value={title} onUse={setTitle} />
+            <FieldSource s={s} by={item.addedBy} field="title" value={title} onUse={setTitle} />
           </div>
           <label>
             Date
@@ -681,20 +682,23 @@ function FileForm({
               terms={vocabulary?.correspondents ?? []}
               hint={(t) => t.folder && <span className="term-hint">{t.folder.split('/').pop()}</span>}
             />
-            <FieldSource s={s} field="correspondent" value={correspondent} onUse={setCorrespondent} />
+            <FieldSource s={s} by={item.addedBy} field="correspondent" value={correspondent} onUse={setCorrespondent} />
           </div>
           <div className="field">
             <label htmlFor="file-type">Type</label>
             <SuggestInput id="file-type" value={type} onChange={setType} terms={vocabulary?.types ?? []} placeholder="invoice" />
-            <FieldSource s={s} field="type" value={type} onUse={setType} />
+            <FieldSource s={s} by={item.addedBy} field="type" value={type} onUse={setType} />
           </div>
           <div className="field wide">
             <label htmlFor="file-tags">Tags</label>
             <TagInput id="file-tags" tags={tags} onChange={setTags} terms={vocabulary?.tags ?? []} placeholder="finance/bank" />
             {s?.classifier && s.classifier.tags.length > 0 && (
               <p className="field-source">
-                {`The classifier added ${s.classifier.tags.join(', ')}${s.tags.length > s.classifier.tags.length ? '; the others are the rules’' : ''}.`}
+                {`The classifier added ${s.classifier.tags.join(', ')}${!s.client && s.tags.length > s.classifier.tags.length ? '; the others are the rules’' : ''}.`}
               </p>
+            )}
+            {s?.client && s.client.tags.length > 0 && (
+              <p className="field-source">{`${item.addedBy ?? 'The client'} added ${s.client.tags.join(', ')}.`}</p>
             )}
           </div>
           {error && (
@@ -781,23 +785,29 @@ function Capture({ onDone, onError }: { onDone: (message: string, id?: string | 
 }
 
 /**
- * Where a suggested field came from, once the cloud classifier answered it: “From the classifier;
- * the rules said contract”, or the rules’ value kept beside the classifier’s, with a button that
- * takes the other one. Nothing for a suggestion the rules made alone.
+ * Where a suggested field came from, once the client that added the document gave it or the cloud
+ * classifier answered it: “From the classifier; the rules said contract”, or the rules’ value kept
+ * beside theirs, with a button that takes the other one. Nothing for a suggestion the rules made alone.
  */
 function FieldSource({
   s,
   field,
   value,
+  by,
   onUse,
 }: {
   s?: Suggestion | null
+  /** Who added the document, by name. */
+  by?: string | null
   field: 'type' | 'title' | 'correspondent'
   value: string
   onUse: (value: string) => void
 }) {
-  const said = s?.classifier?.[field]
+  const given = s?.client?.[field]
+  const said = given ?? s?.classifier?.[field]
   if (!s || !said) return null
+  const who = given ? (by ?? 'the client') : 'the classifier'
+  const Who = given ? (by ?? 'The client') : 'The classifier'
   const use = (other: string) =>
     value.trim() !== other && (
       <>
@@ -811,7 +821,7 @@ function FieldSource({
     const rules = s.rules?.[field]
     return (
       <p className="field-source">
-        From the classifier{rules ? `; the rules said “${rules}”.` : '.'}
+        From {who}{rules ? `; the rules said “${rules}”.` : '.'}
         {rules && use(rules)}
       </p>
     )
@@ -819,8 +829,8 @@ function FieldSource({
   return (
     <p className="field-source">
       {field === 'type'
-        ? `From your rules. The classifier suggested “${said}”, which would be less strict.`
-        : `From your rules. The classifier suggested “${said}”.`}
+        ? `From your rules. ${Who} suggested “${said}”, which would be less strict.`
+        : `From your rules. ${Who} suggested “${said}”.`}
       {use(said)}
     </p>
   )

@@ -334,9 +334,11 @@ class Inbox(
                 s.type?.let { put("type", JsonPrimitive(it)) }
                 if (s.tags.isNotEmpty()) put("tags", JsonArray(s.tags.map { JsonPrimitive(it) }))
                 s.by?.let { put("by", JsonPrimitive(it)) }
-                // Where the fields came from: the classifier's answer, and the rules' values it replaced.
-                for ((side, fields) in listOf(CLASSIFIER to s.classifier, RULES to s.rules)) {
+                // Where the fields came from: the classifier's answer, the client's, and the rules' values they replaced.
+                for ((side, fields) in listOf(CLASSIFIER to s.classifier, RULES to s.rules, CLIENT to s.client)) {
                     fields ?: continue
+                    fields.folder?.let { put("${side}_path", JsonPrimitive(it)) }
+                    fields.date?.let { put("${side}_date", JsonPrimitive(it.toString())) }
                     fields.type?.let { put("${side}_type", JsonPrimitive(it)) }
                     fields.title?.let { put("${side}_title", JsonPrimitive(it)) }
                     fields.correspondent?.let { put("${side}_correspondent", JsonPrimitive(it)) }
@@ -351,18 +353,22 @@ class Inbox(
         fun suggestion(meta: NotesMeta): FilingSuggestion {
             val s = meta.suggestion
 
+            fun date(key: String) = s[key]?.let { runCatching { LocalDate.parse(it.toString()) }.getOrNull() }
+
             fun fields(side: String) =
                 SuggestedFields(
                     type = s["${side}_type"]?.toString(),
                     title = s["${side}_title"]?.toString(),
                     correspondent = s["${side}_correspondent"]?.toString(),
                     tags = (s["${side}_tags"] as? List<*>)?.map { it.toString() }.orEmpty(),
+                    folder = s["${side}_path"]?.toString(),
+                    date = date("${side}_date"),
                 ).takeUnless { it.isEmpty }
             return FilingSuggestion(
                 folder = s["path"]?.toString(),
                 newFolder = s["new_folder"] == true,
                 title = s["title"]?.toString(),
-                date = s["date"]?.let { runCatching { LocalDate.parse(it.toString()) }.getOrNull() },
+                date = date("date"),
                 correspondent = s["correspondent"]?.toString(),
                 type = s["type"]?.toString(),
                 tags = (s["tags"] as? List<*>)?.map { it.toString() }.orEmpty(),
@@ -370,11 +376,13 @@ class Inbox(
                 by = s["by"]?.toString(),
                 classifier = fields(CLASSIFIER),
                 rules = fields(RULES),
+                client = fields(CLIENT),
             )
         }
 
-        /** The prefixes of a suggestion's keys for what the classifier said and the rules' values it replaced. */
+        /** The prefixes of a suggestion's keys: what the classifier said, what the client gave, the rules' values replaced. */
         const val CLASSIFIER = "classifier"
         const val RULES = "rules"
+        const val CLIENT = "client"
     }
 }

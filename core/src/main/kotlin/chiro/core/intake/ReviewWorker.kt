@@ -7,6 +7,7 @@ import chiro.core.ocr.OcrText
 import chiro.core.plan.Op
 import chiro.core.plan.PlanRejected
 import chiro.core.plan.SetMetadata
+import chiro.core.policy.Policies
 import chiro.core.service.VaultService
 import chiro.core.text.TextExtractor
 import chiro.core.util.DurableFile
@@ -157,23 +158,29 @@ class ReviewWorker(
         val classifier = classifier() ?: return
         val snapshot = service.snapshot!!
         val extractor = TextExtractor(service.vault)
+        val suggester = Suggester(Suggester.folders(snapshot), service.examples.of(snapshot))
         val cases =
             documents.map { d ->
+                val text = text(extractor, d)
+                val stored = Inbox.suggestion(d.meta)
                 ClassifierStep.Case(
                     d.meta.id!!,
                     d.fileName,
-                    text(extractor, d),
-                    Inbox.suggestion(d.meta),
+                    text,
+                    // Where a client gave fields, the notes hold them mixed in: the rules' alone say what may go out.
+                    if (stored.client == null) stored else suggester.suggest(text, d.fileName),
                     doc = d.meta.id,
+                    client = stored.client,
                 )
             }
-        val suggester = Suggester(Suggester.folders(snapshot), service.examples.of(snapshot))
+        val policies = Policies.of(snapshot)
         val changed = Inbox(service, classifier).review(snapshot, suggester, cases) { again += it }
         // As they are now: one may have been filed while the classifier read it.
         val ops =
             changed.mapNotNull { (id, s) ->
                 service.snapshot?.document(id)?.takeIf { inInbox(it) }?.let {
-                    val set = Inbox.toMetadata(s)
+                    val client = Inbox.suggestion(it.meta).client
+                    val set = Inbox.toMetadata(s.givenBy(client, it.meta.source, policies))
                     SetMetadata(id, set = set, unset = NotesMeta.SUGGESTION_KEYS.filter { it !in set })
                 }
             }
