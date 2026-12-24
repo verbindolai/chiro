@@ -623,7 +623,7 @@ function FileForm({
           {item.doc.fileName} {item.size ? `· ${bytes(item.size)}` : ''} {item.pages ? `· ${item.pages} page${item.pages === 1 ? '' : 's'}` : ''}
           {item.addedBy && ` · added by ${item.addedBy}`}
           {item.ocr === true && ' · OCR text added'}
-          {item.waiting ? ` · ${WAITING[item.waiting]}` : s?.by && ` · suggested by ${s.by}`} · <Link to={`/documents/${id}`}>details</Link>
+          {!item.waiting && s?.by && ` · suggested by ${s.by}`} · <Link to={`/documents/${id}`}>details</Link>
         </p>
       </div>
       <form
@@ -633,6 +633,17 @@ function FileForm({
           void file()
         }}
       >
+        {/* Always there, so a screen reader hears it come and go. */}
+        <div role="status">
+          {item.waiting && (
+            <Notice>
+              <span className="inbox-waiting">
+                <span className="busy-ring" aria-hidden="true" />
+                <span>chiro is {WAITING[item.waiting]} What you change here stays.</span>
+              </span>
+            </Notice>
+          )}
+        </div>
         <div className="form-grid">
           <div className="field wide">
             <label htmlFor="file-folder">Folder</label>
