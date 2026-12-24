@@ -6,6 +6,7 @@ import chiro.core.intake.Capture
 import chiro.core.intake.Filing
 import chiro.core.intake.Inbox
 import chiro.core.plan.Encrypt
+import chiro.core.text.FileKinds
 import chiro.core.vault.JohnnyDecimal
 import chiro.core.vault.Location
 import chiro.core.vault.VaultSnapshot
@@ -83,6 +84,8 @@ data class InboxDoc(
     val addedBy: String? = null,
     /** What chiro still does with it: `text` while OCR reads it, `suggestion` until the classifier's review. */
     val waiting: String? = null,
+    /** chiro cannot read this kind of file: no check has seen its content, and "Accept all" leaves it. */
+    val opaque: Boolean = false,
 )
 
 @Serializable
@@ -218,6 +221,7 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
                                 in reviewing -> "suggestion"
                                 else -> null
                             },
+                        opaque = FileKinds.opaque(d.fileName),
                     )
                 }
         val folders = folderPaths(snapshot)
@@ -447,8 +451,8 @@ internal fun status(reason: Capture.Reason): HttpStatusCode =
         Capture.Reason.NOT_TAKEN -> HttpStatusCode.UnprocessableEntity
     }
 
-/** The file's own name, as the browser gives it: no folder, no hidden file, a type chiro files. */
-private fun captureName(raw: String): String = capturing { Capture.name(raw) }
+/** The file's own name, as the owner's browser gives it: no folder, no hidden file, a type an import takes. */
+private fun captureName(raw: String): String = capturing { Capture.name(raw, owner = true) }
 
 /** Streams the request's body into [file], at most [max] bytes; how many it wrote. */
 internal suspend fun receiveFile(

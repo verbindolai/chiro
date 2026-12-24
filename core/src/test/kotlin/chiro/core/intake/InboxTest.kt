@@ -346,4 +346,55 @@ class InboxTest {
         assertEquals("< %* tp.user.run() %>.pdf", Capture.name("<%* tp.user.run() %>.pdf"))
         assertEquals("Rechnung 12 < 13 %.pdf", Capture.name("Rechnung 12 < 13 %.pdf"))
     }
+
+    /** The owner adds what an import takes; a client only what chiro reads. */
+    @Test
+    fun `the owner's file may be of any kind but a program, a canvas or a temporary file`() {
+        for (name in listOf("Tresor.dash", "Haushalt.xlsx", "backup.age", "Fotos.zip", "Brief.pdf")) {
+            assertEquals(name, Capture.name(name, owner = true))
+        }
+        for (name in listOf(
+            "setup.exe",
+            "run.sh",
+            "Tafel.canvas",
+            "halb.tmp",
+            "halb.PARTIAL",
+            "ohne Endung",
+            "a.b c",
+            ".env",
+        )) {
+            assertFailsWith<Capture.Refused>(name) { Capture.name(name, owner = true) }
+        }
+        assertFailsWith<Capture.Refused> { Capture.name("Tresor.dash") }
+    }
+
+    @Test
+    fun `a file chiro cannot read gets no type, and accept leaves it until you changed it`() {
+        val service = VaultService(vault).also { it.sync() }
+        val capture = Capture(service, vault.resolveSibling("staging"))
+        val name = Capture.name("Bohnenglück Rechnung.xlsx", owner = true)
+        val id =
+            capture
+                .staged { staging ->
+                    staging.resolve(name).writeText("not a real spreadsheet")
+                    capture.take(staging, name)
+                }.id!!
+        val document = service.snapshot!!.document(id)!!
+        assertEquals(null, document.meta.type)
+        assertEquals(null, document.meta.suggestion["type"])
+        assertTrue(document.meta.suggestion["path"] != null, "its name still suggests a folder")
+
+        val box = Inbox(service)
+        assertFalse(box.acceptAll()!!.ops.any { it is Move && it.doc == id })
+        val filing = box.suggestedFiling(document)!!
+        val plan = box.acceptAll(edited = mapOf(id to filing))!!
+        assertTrue(plan.ops.any { it is Move && it.doc == id })
+        service.apply(box.file(id, filing).id)
+        assertTrue(
+            service.snapshot!!
+                .document(id)!!
+                .path
+                .endsWith(".xlsx"),
+        )
+    }
 }

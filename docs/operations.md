@@ -97,6 +97,21 @@ Safari on iPhone and iPad has no share target for web apps, and chiro does not a
 menu. There, use **Add files** or **Photo** on the Inbox page: the picker offers the photo library,
 the camera and the Files app, where scanner apps can save their PDFs.
 
+### Files chiro cannot read
+
+**Add files** takes any file with an ending, up to 200 MiB: a spreadsheet, an archive, another app's
+export. Only programs, scripts, Obsidian canvases and temporary files stay out. chiro keeps such a
+file, finds it by its title and notes, and gives it back as a download. It cannot look into it, so:
+
+- No check has read it. chiro does not notice passwords or bank details in it: the folder's tier
+  protects it, and you choose that folder.
+- The inbox suggests a folder from its name alone, and no type. **Accept all** leaves it until you
+  have changed something in its form; otherwise file it on its own.
+- Until it is filed it lies in the inbox as you sent it, and a backup made meanwhile holds it so.
+  Filed into an encrypted tier it is encrypted, as any document. A file that was encrypted before,
+  such as `backup.age`, is encrypted once more, as `backup.age.age`; unlocking it in chiro gives
+  back the `backup.age` you added, which still needs its own key.
+
 ### Importing from another computer
 
 The web app's Import page takes a folder dragged into the browser. The chiro CLI does the same from
@@ -180,8 +195,8 @@ forms:
 - **File**: chiro answers with a one-time upload link and the command that sends the file, such as
   `curl --fail-with-body -T invoice.pdf "https://<server>:8443/upload/<key>"`. Only a client that
   can run a command on a machine that holds the file and reaches chiro can use it: Claude Code, or
-  a script. A link takes one file, works for 10 minutes, and accepts what the web app's upload
-  accepts: PDFs, images, `.txt` and `.md`, up to 200 MiB.
+  a script. A link takes one file, works for 10 minutes, and accepts PDFs, images, `.txt` and
+  `.md`, up to 200 MiB.
 
 With either form the client may say what the document is: its title, folder, date, correspondent,
 type and tags. The inbox suggests these before what the rules and the classifier found, and names

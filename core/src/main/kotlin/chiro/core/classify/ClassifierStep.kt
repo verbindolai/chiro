@@ -5,6 +5,7 @@ import chiro.core.intake.SuggestedFields
 import chiro.core.intake.Suggester
 import chiro.core.policy.Policies
 import chiro.core.policy.TierResolver
+import chiro.core.text.FileKinds
 import chiro.core.vault.Document
 import chiro.core.vault.FolderNote
 import chiro.core.vault.Location
@@ -172,7 +173,9 @@ class ClassifierStep(
                 } else {
                     s
                 }
-            val merged = merge(placed, answer.fields, view.vocabulary.correspondents)
+            // It saw only the name of a file chiro cannot read: a type would be a guess.
+            val fields = answer.fields.let { if (FileKinds.opaque(case.fileName)) it.copy(type = null) else it }
+            val merged = merge(placed, fields, view.vocabulary.correspondents)
             if (merged != s) changed[key] = merged
         }
         return changed

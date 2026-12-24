@@ -22,6 +22,7 @@ import chiro.core.plan.SetMetadata
 import chiro.core.policy.Policies
 import chiro.core.service.NotAnAttack
 import chiro.core.service.VaultService
+import chiro.core.text.FileKinds
 import chiro.core.vault.Document
 import chiro.core.vault.Location
 import chiro.core.vault.VaultScanner
@@ -207,10 +208,11 @@ private fun CliktCommand.acceptAll(
             throw CliktError(e.why("\n"), statusCode = 2)
         }
     if (plan == null) {
-        echo("No document in the inbox has a suggested folder; file them with chiro file.")
+        echo("No document in the inbox that chiro can read has a suggested folder; file them with chiro file.")
         return
     }
-    val accepted = waiting.filter { it.meta.suggestion["path"] != null && it.notesPath != null }
+    val (unread, readable) = waiting.partition { FileKinds.opaque(it.fileName) }
+    val accepted = readable.filter { it.meta.suggestion["path"] != null && it.notesPath != null }
     echo("One plan files ${accepted.size} of ${plural(waiting.size, "document")} as suggested:")
     accepted
         .groupBy { it.meta.suggestion["path"].toString() }
@@ -219,8 +221,11 @@ private fun CliktCommand.acceptAll(
             val new = if (!vault.resolve(folder).isDirectory()) "  (new ID folder)" else ""
             echo("  ${documents.size.toString().padStart(4)}  $folder$new")
         }
-    val left = waiting.size - accepted.size
+    val left = readable.size - accepted.size
     if (left > 0) echo("$left without a suggested folder stay in the inbox; file them with chiro file.")
+    if (unread.isNotEmpty()) {
+        echo("${plural(unread.size, "file")} chiro cannot read stay in the inbox; file them with chiro file.")
+    }
     if (apply) {
         service.apply(plan.id)
         echo("Applied: ${plural(accepted.size, "document")} filed. Undo with: chiro undo $vault ${plan.id.takeLast(6)}")
