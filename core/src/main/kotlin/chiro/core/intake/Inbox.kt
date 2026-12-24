@@ -197,26 +197,33 @@ class Inbox(
      * One plan that files every inbox document with a suggested folder as chiro suggests, for
      * review; null when none has one. Documents without a suggested folder stay in the inbox, and
      * so do those in [waiting], whose suggestion is still being made.
+     *
+     * A document in [edited], by id, is filed as you changed it in the inbox instead, whether or
+     * not chiro suggested a folder; one with null there stays in the inbox.
      */
     fun acceptAll(
         by: String = "user",
         waiting: Set<String> = emptySet(),
+        edited: Map<String, Filing?> = emptyMap(),
     ): Plan? {
         val snapshot = service.snapshot ?: run { service.sync() }.let { service.snapshot!! }
         val documents =
             snapshot.documents
                 .filter { it.location.zone == Location.Zone.INBOX && it.notesPath != null }
-                .filter { it.meta.suggestion["path"] != null && it.meta.id !in waiting }
-                .sortedBy { it.path }
+                .filter { it.meta.id !in waiting }
+                .filter { d ->
+                    if (d.meta.id in edited) edited[d.meta.id] != null else d.meta.suggestion["path"] != null
+                }.sortedBy { it.path }
         if (documents.isEmpty()) return null
         val created = mutableSetOf<String>()
         // Which document each operation files, to name it, not "operation 9", when the plan is refused.
         val owners = mutableListOf<Document>()
         val ops =
             documents.flatMap { document ->
+                val filing = edited[document.meta.id] ?: suggestedFiling(document)!!
                 // Two documents for one new ID: the folder is created once. Two new IDs that were
                 // suggested apart may share a number (12.04 for each): the second gets the next free one.
-                filingOps(document, numbered(suggestedFiling(document)!!, created), created)
+                filingOps(document, numbered(filing, created), created)
                     .also { mine -> repeat(mine.size) { owners += document } }
             }
         return try {
