@@ -39,8 +39,9 @@ the starter rules, such as how long business records are held; the answers are k
 area keeps its number whatever else is chosen, so a business is always `30-39`.
 
 Files chiro files are named `YYYY-MM-DD Correspondent - Title.ext`, at most 100 characters
-before the extension, without the characters Windows or Obsidian links cannot take. A name you
-give a file yourself is respected.
+before the extension, without the characters Windows or Obsidian links cannot take. A title
+that starts with the same date or ends in the same extension does not repeat them in the name. A name
+you give a file yourself is respected, and a new title alone does not rename a filed document.
 
 ## Notes files
 

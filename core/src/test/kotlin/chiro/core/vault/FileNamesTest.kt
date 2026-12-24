@@ -34,4 +34,24 @@ class FileNamesTest {
         val numbered = FileNames.numbered("a".repeat(93) + "\uD83D\uDCF7" + "b".repeat(5) + ".pdf", 12)
         assertTrue(numbered.endsWith("… (12).pdf") && whole(numbered), numbered)
     }
+
+    @Test
+    fun `a title with the date or the extension in it does not repeat them`() {
+        val date = java.time.LocalDate.of(2020, 3, 17)
+
+        fun name(
+            title: String,
+            extension: String = "age",
+            sender: String? = null,
+        ) = FileNames.canonical(date, sender, title, extension)
+
+        assertEquals("2020-03-17 tresor.zip.age", name("2020-03-17_tresor.zip.age"))
+        assertEquals("2020-03-17 tresor.zip.age", name("tresor.zip"))
+        assertEquals("2020-03-17 Kranhaus Bau - Angebot.pdf", name("2020-03-17 - Angebot.PDF", "pdf", "Kranhaus Bau"))
+        // Another date, a span of days, and a title that is nothing else stay.
+        assertEquals("2020-03-17 2019-01-02 Angebot.pdf", name("2019-01-02 Angebot", "pdf"))
+        assertEquals("2020-03-17 2020-03-17 - 2020-03-20 Reise.pdf", name("2020-03-17 - 2020-03-20 Reise", "pdf"))
+        assertEquals("2020-03-17 2020-03-17.pdf", name("2020-03-17", "pdf"))
+        assertEquals("2020-03-17 Notizen", name("Notizen", ""))
+    }
 }

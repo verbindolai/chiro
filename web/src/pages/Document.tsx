@@ -14,6 +14,7 @@ import { QuarantineBanner } from '../quarantine.tsx'
 import { Icon } from '../icons.tsx'
 import { navigate } from '../router.ts'
 import { EncryptedViewer } from '../encrypted.tsx'
+import { plainName } from '../unlock.ts'
 import { PdfView } from '../pdfview.tsx'
 import { Flight } from '../flight.ts'
 
@@ -455,6 +456,8 @@ function Facts({ detail }: { detail: DocDetail }) {
   const t = detail.tier
   const known = Object.entries(detail.meta).filter(([k]) => k in FACTS)
   const technical = Object.entries(detail.meta).filter(([k]) => !SHOWN.has(k) && !(k in FACTS) && !k.startsWith('suggested_'))
+  // The .age chiro adds is not part of the document's name.
+  const shownName = d.encrypted ? plainName(d.fileName) : d.fileName
   const setBy = t ? Object.entries(t.setBy) : []
   return (
     <section className="surface facts-panel">
@@ -505,12 +508,13 @@ function Facts({ detail }: { detail: DocDetail }) {
         ))}
         <dt>File</dt>
         <dd className="break">
-          {d.fileName} {detail.size ? <span className="muted">({bytes(detail.size)})</span> : null}
+          {shownName} {detail.size ? <span className="muted">({bytes(detail.size)})</span> : null}
         </dd>
       </dl>
       <details className="technical">
         <summary>Technical details</summary>
         <dl className="facts">
+          {shownName !== d.fileName && <MetaRow label="Stored as" text={d.fileName} />}
           {technical.map(([k, v]) => (
             <MetaRow key={k} label={k.replace(/_/g, ' ')} text={plain(v)} />
           ))}
@@ -611,7 +615,9 @@ function EditForm({
   const [tags, setTags] = useState<string[]>(d.tags)
   const [tier, setTier] = useState(typeof detail.meta.tier === 'string' ? detail.meta.tier : '')
   const [folder, setFolder] = useState(d.folder)
-  const [name, setName] = useState(d.fileName)
+  // Without the .age chiro adds to an encrypted file, which goes back on when the name is sent.
+  const ownName = d.encrypted ? plainName(d.fileName) : d.fileName
+  const [name, setName] = useState(ownName)
   const tree = useLoad(() => api.get<FolderNode>('/api/tree'), [])
   const vocabulary = useLoad(() => api.get<Vocabulary>('/api/vocabulary'), [])
   return (
@@ -627,7 +633,7 @@ function EditForm({
           tags,
           tier,
           folder: folder === d.folder ? null : folder,
-          name: name === d.fileName ? null : name,
+          name: name === ownName ? null : d.encrypted ? `${name}.age` : name,
         })
       }}
     >

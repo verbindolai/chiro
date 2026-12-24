@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { api, message } from '../api.ts'
 import { GUIDE } from '../docs.ts'
+import { canonicalName } from '../fileName.ts'
 import { FLAG_NAMES, bytes, clearable, count, fileKind, folderName, isQuarantined, tierName } from '../format.ts'
 import { useLoad, useMedia, useRefresh } from '../hooks.ts'
 import { NotAnAttackChecklist, NotAnAttackPanel, PlanCard } from '../planview.tsx'
@@ -721,8 +722,7 @@ function FileForm({
             </div>
           )}
           <p className="muted wide">
-            It is filed as “{date} {correspondent ? `${correspondent} - ` : ''}
-            {title}”.
+            It is filed as “{canonicalName(date, correspondent, title, item.doc.fileName)}”.
           </p>
         </div>
         {/* Outside the grid: a grid item sticks only inside its own row. */}
