@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mergeSuggested, suggestedValues } from '../src/suggested.ts'
+import { changeDraft, draftValues, mergeSuggested, suggestedValues } from '../src/suggested.ts'
 import type { InboxDoc } from '../src/types.ts'
 
 const item = (suggestion: InboxDoc['suggestion']) =>
@@ -20,4 +20,23 @@ test('what the owner changed stays, the other fields follow', () => {
   const after = { ...before, folder: '10-19 A/11 B/11.01 C', title: 'Rechnung', tags: ['x'] }
   const typed = { ...before, title: 'Mein Titel', tags: ['y'] }
   assert.deepEqual(mergeSuggested(typed, before, after), { ...after, title: 'Mein Titel', tags: ['y'] })
+})
+
+test('a draft keeps the owner\'s folder, and the other fields follow a newer suggestion', () => {
+  const first = suggestedValues(item({ folder: '10-19 A/11 B/11.01 C', title: 'Rechnung', tags: [] } as unknown as InboxDoc['suggestion']), today)
+  const draft = changeDraft(undefined, first, { folder: '10-19 A/12 D/12.03 E' })
+  assert.equal(draftValues(draft, first).folder, '10-19 A/12 D/12.03 E')
+  const later = { ...first, folder: '10-19 A/11 B/11.02 F', title: 'Rechnung Januar' }
+  assert.deepEqual(draftValues(draft, later), { ...later, folder: '10-19 A/12 D/12.03 E' })
+  // Changed again after the newer suggestion: the folder is still the owner's.
+  const again = changeDraft(draft, later, { type: 'invoice' })
+  assert.deepEqual(draftValues(again, later), { ...later, folder: '10-19 A/12 D/12.03 E', type: 'invoice' })
+})
+
+test('a draft back at the suggestion is none', () => {
+  const s = suggestedValues(item(null), today)
+  const draft = changeDraft(undefined, s, { title: 'Mein Titel' })
+  assert.equal(changeDraft(draft, s, { title: s.title }), undefined)
+  // The tier of a new folder alone is a change too.
+  assert.equal(changeDraft(undefined, s, { tier: 'sealed' })?.tier, 'sealed')
 })

@@ -3,6 +3,7 @@ package chiro.server
 import chiro.core.approval.Approvals
 import chiro.core.knownsecrets.KnownSecretsSource
 import chiro.core.plan.CreateFolder
+import chiro.core.plan.Move
 import chiro.core.plan.SetMetadata
 import chiro.core.plan.Trash
 import chiro.core.service.VaultService
@@ -108,6 +109,31 @@ class OwnerWritesTest {
                     .parseToJsonElement(refused.bodyAsText())
                     .str("error")
             assertEquals("\"$category\" is not an ID folder.", said)
+
+            // Accept all with what the owner changed and has not filed: their folder, not the suggested one.
+            val edited =
+                browser
+                    .postJson(
+                        "/api/inbox/accept-all",
+                        """{"edited":{"$second":{"folder":"$target","title":"Von Hand","date":"2026-11-02"},""" +
+                            """"no-such-document":{"folder":"$target","title":"x","date":"2026-11-02"}}}""",
+                    ).obj["plan"]!!
+                    .obj
+            val move =
+                service
+                    .plan(edited.str("id")!!)!!
+                    .ops
+                    .filterIsInstance<Move>()
+                    .single { it.doc == second }
+            assertEquals(target, move.to)
+            browser.postJson("/api/plans/${edited.str("id")}/reject")
+            val wrong =
+                browser.post(
+                    "/api/inbox/accept-all",
+                    """{"edited":{"$second":{"folder":"$target","title":" ","date":"2026-11-02"}}}""",
+                )
+            assertEquals(HttpStatusCode.BadRequest, wrong.status)
+            assertTrue("A document needs a title." in wrong.bodyAsText())
 
             // Accept all: one plan, waiting; nothing moved yet.
             val plan = browser.postJson("/api/inbox/accept-all").obj["plan"]!!.obj

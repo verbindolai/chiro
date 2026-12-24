@@ -32,3 +32,58 @@ export function mergeSuggested(values: FormValues, before: FormValues, after: Fo
     tags: pick('tags'),
   }
 }
+
+/** What the owner changed in a document's form and has not filed yet. */
+export type Draft = {
+  values: FormValues
+  /** The suggestion the values were changed from: the fields still as it said follow a newer one. */
+  from: FormValues
+  /** The tier chosen for a new folder; empty: inherited. */
+  tier: string
+}
+
+/** What the form shows: the [suggested] values, with what the owner changed in [draft] kept. */
+export function draftValues(draft: Draft | undefined, suggested: FormValues): FormValues {
+  return draft ? mergeSuggested(draft.values, draft.from, suggested) : suggested
+}
+
+/** [draft] after the owner changed [change] in the form that showed [suggested]; undefined once nothing differs from it. */
+export function changeDraft(
+  draft: Draft | undefined,
+  suggested: FormValues,
+  change: Partial<FormValues> & { tier?: string },
+): Draft | undefined {
+  const { tier = draft?.tier ?? '', ...fields } = change
+  const values = { ...draftValues(draft, suggested), ...fields }
+  if (tier === '' && JSON.stringify(values) === JSON.stringify(suggested)) return undefined
+  return { values, from: suggested, tier }
+}
+
+/** The form's values as the server files them. */
+export function fileRequest(values: FormValues, folderTier: string | null) {
+  return {
+    folder: values.folder.trim(),
+    title: values.title.trim(),
+    date: values.date,
+    correspondent: values.correspondent.trim() || null,
+    type: values.type.trim() || null,
+    tags: values.tags,
+    folderTier,
+  }
+}
+
+/**
+ * The drafts by document id, in this page's memory only: they last while the owner moves between
+ * documents and pages, and go with a reload or a sign-out.
+ */
+let kept: Record<string, Draft> = {}
+
+export const keptDrafts = () => kept
+
+export function keepDrafts(drafts: Record<string, Draft>) {
+  kept = drafts
+}
+
+export function forgetDrafts() {
+  kept = {}
+}

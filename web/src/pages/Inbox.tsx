@@ -14,7 +14,16 @@ import { Icon } from '../icons.tsx'
 import { PdfView } from '../pdfview.tsx'
 import { findNode } from '../vault.ts'
 import { SHARE_PATH, countShared } from '../shared.ts'
-import { mergeSuggested, suggestedValues } from '../suggested.ts'
+import {
+  changeDraft,
+  draftValues,
+  fileRequest,
+  keepDrafts,
+  keptDrafts,
+  suggestedValues,
+  type Draft,
+  type FormValues,
+} from '../suggested.ts'
 
 /** What a document waits for, while OCR or the classifier works on it. */
 const WAITING = { text: 'reading its text…', suggestion: 'looking for its folder…' }
@@ -35,6 +44,19 @@ export default function Inbox() {
   const [busy, setBusy] = useState(false)
   /** The document just moved to the trash from here, for its undo. */
   const [trashed, setTrashed] = useState<{ id: string; name: string } | null>(null)
+
+  // What the owner changed and has not filed: kept while they look at other documents, for the list too.
+  const [drafts, setDrafts] = useState(keptDrafts)
+  const [today] = useState(() => new Date().toISOString().slice(0, 10))
+  const valuesOf = (d: InboxDoc) => draftValues(d.doc.id ? drafts[d.doc.id] : undefined, suggestedValues(d, today))
+
+  function setDraft(id: string, change: (draft: Draft | undefined) => Draft | undefined) {
+    // From the kept ones, not this render's: two changes may come in one event.
+    const { [id]: before, ...others } = keptDrafts()
+    const draft = change(before)
+    keepDrafts(draft ? { ...others, [id]: draft } : others)
+    setDrafts(keptDrafts())
+  }
 
   // Quarantine first among what to look at: `?show=quarantine` lists only those.
   const { query: params } = useLocation()
@@ -84,7 +106,7 @@ export default function Inbox() {
     const after = [...docs.slice(i + 1), ...docs.slice(0, Math.max(i, 0))].find((d) => d.adopted && d.doc.id)
     pick(after?.doc.id ?? null, true)
   }
-  const withFolder = all.filter((d) => d.suggestion?.folder && !d.waiting).length
+  const withFolder = all.filter((d) => d.adopted && valuesOf(d).folder.trim() && !d.waiting).length
   // Flagged so that "Not an attack" clears it, to answer for several at once.
   const suspects = all.filter((d) => d.doc.id && clearable(d.doc.flags).length > 0)
   const [clearing, setClearing] = useState(false)
@@ -166,12 +188,22 @@ export default function Inbox() {
   }
 
   async function acceptAll() {
+    const known = inbox.data?.folders ?? []
+    // As the list shows them: with what the owner changed.
+    const edited = Object.fromEntries(
+      all.flatMap((d) => {
+        const draft = d.doc.id ? drafts[d.doc.id] : undefined
+        if (!draft || d.waiting) return []
+        const values = valuesOf(d)
+        return [[d.doc.id, fileRequest(values, isNewFolder(values.folder, known) && draft.tier ? draft.tier : null)]]
+      }),
+    )
     setBusy(true)
     setError(null)
     try {
-      const { plan } = await api.post<{ plan?: PlanView | null }>('/api/inbox/accept-all')
+      const { plan } = await api.post<{ plan?: PlanView | null }>('/api/inbox/accept-all', { edited })
       if (plan) setReview(plan)
-      else setNotice('No document has a suggested folder. File them one by one.')
+      else setNotice('No document has a folder yet. File them one by one.')
     } catch (e) {
       // The server names each document whose filing it refused.
       setError(`Nothing was filed. ${message(e)}`)
@@ -282,7 +314,7 @@ export default function Inbox() {
         <NotAnAttackChecklist
           files={suspects.map((d) => ({
             key: d.doc.id!,
-            title: d.suggestion?.title ?? d.doc.title,
+            title: valuesOf(d).title || d.doc.title,
             detail: d.doc.fileName,
             others: d.doc.flags,
           }))}
@@ -370,19 +402,19 @@ export default function Inbox() {
                   >
                     <Icon name={fileKind(d.doc).icon} className="inbox-kind" />
                     <span className="inbox-text">
-                      <span className="doc-title">{d.suggestion?.title ?? d.doc.title}</span>
+                      <span className="doc-title">{valuesOf(d).title || d.doc.title}</span>
                       {isQuarantined(d.doc) ? (
                         <span className="doc-meta inbox-flags">{d.doc.flags.map((f) => FLAG_NAMES[f] ?? f.replace(/_/g, ' ')).join(', ')}</span>
                       ) : (
                         <span className="doc-meta inbox-folder">
                           {!d.adopted ? (
                             'new, will be read in a moment'
-                          ) : d.waiting ? (
+                          ) : d.waiting && valuesOf(d).folder === (d.suggestion?.folder ?? '') ? (
                             WAITING[d.waiting]
-                          ) : d.suggestion?.folder ? (
-                            <FolderName path={d.suggestion.folder} tab />
+                          ) : valuesOf(d).folder ? (
+                            <FolderName path={valuesOf(d).folder} tab />
                           ) : (
-                            'no suggested folder'
+                            'no folder yet'
                           )}
                         </span>
                       )}
@@ -396,6 +428,9 @@ export default function Inbox() {
             <FileForm
               key={shown.doc.id}
               item={shown}
+              values={valuesOf(shown)}
+              tier={(shown.doc.id && drafts[shown.doc.id]?.tier) || ''}
+              onChange={(change) => setDraft(shown.doc.id!, (draft) => changeDraft(draft, suggestedValues(shown, today), change))}
               folders={inbox.data?.folders ?? []}
               categories={inbox.data?.categories ?? []}
               tiers={inbox.data?.tiers ?? []}
@@ -405,6 +440,7 @@ export default function Inbox() {
               onTrash={() => void trash(shown)}
               onNotAnAttack={() => void notAnAttack(shown)}
               onFiled={(msg) => {
+                setDraft(shown.doc.id!, () => undefined)
                 setTrashed(null)
                 setNotice(msg)
                 next(shown)
@@ -451,8 +487,16 @@ function originsOf(docs: InboxDoc[]): { key: string; name: string; count: number
   return yours ? [...others, yours] : others
 }
 
+/** Whether [folder] is an ID folder chiro does not have yet, by the [known] ones. */
+function isNewFolder(folder: string, known: string[]): boolean {
+  return folder.trim() !== '' && !known.includes(folder.trim().replace(/\/+$/, ''))
+}
+
 function FileForm({
   item,
+  values,
+  tier,
+  onChange,
   folders,
   categories,
   tiers,
@@ -465,6 +509,10 @@ function FileForm({
   onReview,
 }: {
   item: InboxDoc
+  /** What the fields hold: chiro's suggestion, with the owner's changes, which the page keeps. */
+  values: FormValues
+  tier: string
+  onChange: (change: Partial<FormValues> & { tier?: string }) => void
   folders: string[]
   categories: string[]
   tiers: string[]
@@ -477,24 +525,14 @@ function FileForm({
   onReview: (plan: PlanView) => void
 }) {
   const s = item.suggestion
-  const [today] = useState(() => new Date().toISOString().slice(0, 10))
-  const suggested = suggestedValues(item, today)
-  const [values, setValues] = useState(suggested)
-  // OCR may make the suggestion again while the form is open: the fields nobody changed take it.
-  const [seen, setSeen] = useState(suggested)
-  if (JSON.stringify(seen) !== JSON.stringify(suggested)) {
-    setSeen(suggested)
-    setValues(mergeSuggested(values, seen, suggested))
-  }
   const { folder, title, date, correspondent, type, tags } = values
-  const set = (change: Partial<typeof values>) => setValues((v) => ({ ...v, ...change }))
-  const setFolder = (folder: string) => set({ folder })
-  const setTitle = (title: string) => set({ title })
-  const setDate = (date: string) => set({ date })
-  const setCorrespondent = (correspondent: string) => set({ correspondent })
-  const setType = (type: string) => set({ type })
-  const setTags = (tags: string[]) => set({ tags })
-  const [tier, setTier] = useState('')
+  const setFolder = (folder: string) => onChange({ folder })
+  const setTitle = (title: string) => onChange({ title })
+  const setDate = (date: string) => onChange({ date })
+  const setCorrespondent = (correspondent: string) => onChange({ correspondent })
+  const setType = (type: string) => onChange({ type })
+  const setTags = (tags: string[]) => onChange({ tags })
+  const setTier = (tier: string) => onChange({ tier })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   /** "Not an attack" asked, and waiting for your answer. */
@@ -507,7 +545,7 @@ function FileForm({
     () => (flagged ? api.get<DocDetail>(`/api/documents/${id}`) : Promise.resolve(null)),
     [id, flagged, item.doc.flags.join(' ')],
   )
-  const isNew = folder.trim() !== '' && !folders.includes(folder.trim().replace(/\/+$/, ''))
+  const isNew = isNewFolder(folder, folders)
   // Folders to offer before anything is typed: chiro's suggestion, the correspondent's usual one.
   const usual = vocabulary?.correspondents.find((t) => t.value === correspondent.trim())?.folder
   const hints: FolderHint[] = [
@@ -530,15 +568,7 @@ function FileForm({
     setBusy(true)
     setError(null)
     try {
-      const answer = await api.post<FileAnswer>(`/api/inbox/${id}/file`, {
-        folder: folder.trim(),
-        title: title.trim(),
-        date,
-        correspondent: correspondent.trim() || null,
-        type: type.trim() || null,
-        tags,
-        folderTier: isNew && tier ? tier : null,
-      })
+      const answer = await api.post<FileAnswer>(`/api/inbox/${id}/file`, fileRequest(values, isNew && tier ? tier : null))
       if (answer.applied) onFiled(answer.message ?? `Filed ${title}.`)
       else onReview(answer.plan)
     } catch (e) {

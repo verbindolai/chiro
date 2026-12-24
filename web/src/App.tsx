@@ -36,6 +36,7 @@ import { lockOtherReaders } from './offlineShell.ts'
 import { PALETTE_KEY, buildName } from './format.ts'
 import { useLoad, useMedia } from './hooks.ts'
 import { forgetChat, isChatPath, leftFrom, panelNow, ROOM, watchPanel } from './chatpanel.ts'
+import { forgetDrafts } from './suggested.ts'
 import { SearchPalette, type PageLink } from './palette.tsx'
 import { match, navigate, useLocation } from './router.ts'
 import { ErrorBox, Link, Loading } from './ui.tsx'
@@ -145,6 +146,7 @@ export default function App() {
     () =>
       onSignedOut(() => {
         forgetChat()
+        forgetDrafts()
         lock()
         lockOtherReaders()
         load()
@@ -183,6 +185,7 @@ export default function App() {
       session={session}
       signOut={() => {
         forgetChat()
+        forgetDrafts()
         lock()
         lockOtherReaders()
         setCsrf(null)

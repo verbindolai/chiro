@@ -8,6 +8,7 @@ import chiro.core.intake.Inbox
 import chiro.core.plan.Encrypt
 import chiro.core.vault.JohnnyDecimal
 import chiro.core.vault.Location
+import chiro.core.vault.VaultSnapshot
 import chiro.server.nextStep
 import chiro.server.recordDecision
 import io.ktor.http.HttpStatusCode
@@ -102,6 +103,12 @@ data class FileRequest(
     val tags: List<String> = emptyList(),
     /** The tier of a new ID folder; null: it inherits its category's. */
     val folderTier: String? = null,
+)
+
+/** The documents the owner changed in the inbox and has not filed yet, by id; an empty folder keeps one there. */
+@Serializable
+data class AcceptRequest(
+    val edited: Map<String, FileRequest> = emptyMap(),
 )
 
 @Serializable
@@ -233,7 +240,29 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
         call.respond(Done(message = if (adopted.isEmpty()) "No new files." else "Read ${adopted.size} new file(s)."))
     }
     post("/inbox/accept-all") {
-        val plan = proposing { Inbox(context.vault).acceptAll(waiting = context.stillRead()) }
+        val snapshot = context.snapshot()
+        val edited =
+            call.receive<AcceptRequest>().edited.mapNotNull { (id, r) ->
+                // One filed or trashed meanwhile is no longer asked about.
+                val document =
+                    snapshot.document(id)?.takeIf { it.location.zone == Location.Zone.INBOX }
+                        ?: return@mapNotNull null
+                val filing =
+                    if (r.folder.isBlank()) {
+                        null
+                    } else {
+                        try {
+                            filing(context, snapshot, r)
+                        } catch (e: ApiException) {
+                            throw ApiException(e.status, "${document.fileName}: ${e.message}")
+                        }
+                    }
+                id to filing
+            }
+        val plan =
+            proposing {
+                Inbox(context.vault).acceptAll(waiting = context.stillRead(), edited = edited.toMap())
+            }
         call.respond(PlanHolder(plan?.let { planView(context, context.snapshot(), it) }))
     }
     post("/inbox/{id}/file") {
@@ -243,30 +272,7 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
             throw ApiException(HttpStatusCode.Conflict, "${document.fileName} is not in the inbox any more.")
         }
         val r = call.receive<FileRequest>()
-        val folder = r.folder.trim().trim('/')
-        if (folder.isEmpty() || folder.split('/').any { it.isBlank() || it == "." || it == ".." }) {
-            throw ApiException(HttpStatusCode.BadRequest, "Pick a folder to file the document in.")
-        }
-        val date =
-            runCatching { LocalDate.parse(r.date.trim()) }.getOrNull()
-                ?: throw ApiException(HttpStatusCode.BadRequest, DATE)
-        if (r.title.isBlank()) throw ApiException(HttpStatusCode.BadRequest, "A document needs a title.")
-        val policies = context.policies(snapshot)
-        r.folderTier?.let { if (!policies.isKnown(it)) throw OwnerContext.noTier(policies, it) }
-        val filing =
-            Filing(
-                folder = folder,
-                title = r.title.trim(),
-                date = date,
-                correspondent = r.correspondent?.trim()?.ifEmpty { null },
-                type = r.type?.trim()?.ifEmpty { null },
-                tags =
-                    r.tags
-                        .map { it.trim() }
-                        .filter { it.isNotEmpty() }
-                        .distinct(),
-                createFolder = !Files.isDirectory(context.vault.vault.resolve(folder)),
-            ).let { base -> r.folderTier?.let { base.copy(folderTier = it) } ?: base }
+        val filing = filing(context, snapshot, r)
         val plan =
             proposing {
                 try {
@@ -287,7 +293,7 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
             FileAnswer(
                 view,
                 applied = true,
-                message = "Filed “${filing.title}” in ${folder.substringAfterLast('/')}.$encrypted",
+                message = "Filed “${filing.title}” in ${filing.folder.substringAfterLast('/')}.$encrypted",
             ),
         )
     }
@@ -348,6 +354,37 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
         // A denied client is told no and gets nothing; only an approval gives it something on its next try.
         call.respond(Done(message = "$what ${nextStep(decided)}"))
     }
+}
+
+/** What the inbox's form holds, checked, as a filing; what is wrong with it is told to the owner. */
+private fun filing(
+    context: OwnerContext,
+    snapshot: VaultSnapshot,
+    r: FileRequest,
+): Filing {
+    val folder = r.folder.trim().trim('/')
+    if (folder.isEmpty() || folder.split('/').any { it.isBlank() || it == "." || it == ".." }) {
+        throw ApiException(HttpStatusCode.BadRequest, "Pick a folder to file the document in.")
+    }
+    val date =
+        runCatching { LocalDate.parse(r.date.trim()) }.getOrNull()
+            ?: throw ApiException(HttpStatusCode.BadRequest, DATE)
+    if (r.title.isBlank()) throw ApiException(HttpStatusCode.BadRequest, "A document needs a title.")
+    val policies = context.policies(snapshot)
+    r.folderTier?.let { if (!policies.isKnown(it)) throw OwnerContext.noTier(policies, it) }
+    return Filing(
+        folder = folder,
+        title = r.title.trim(),
+        date = date,
+        correspondent = r.correspondent?.trim()?.ifEmpty { null },
+        type = r.type?.trim()?.ifEmpty { null },
+        tags =
+            r.tags
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct(),
+        createFolder = !Files.isDirectory(context.vault.vault.resolve(folder)),
+    ).let { base -> r.folderTier?.let { base.copy(folderTier = it) } ?: base }
 }
 
 @Serializable
@@ -431,7 +468,7 @@ internal suspend fun receiveFile(
 }
 
 /** Every folder of the filed area that exists on disk: areas, categories and IDs. */
-internal fun folderPaths(snapshot: chiro.core.vault.VaultSnapshot): List<String> {
+internal fun folderPaths(snapshot: VaultSnapshot): List<String> {
     val folders = sortedSetOf<String>()
     snapshot.folderNotes.keys
         .filter { Location.of(it).zone == Location.Zone.VAULT }

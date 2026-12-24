@@ -2,6 +2,7 @@ package chiro.core.intake
 
 import chiro.core.journal.JournalEvent
 import chiro.core.plan.CreateFolder
+import chiro.core.plan.Move
 import chiro.core.plan.PlanRejected
 import chiro.core.service.VaultService
 import chiro.core.text.TestPdfs
@@ -185,6 +186,39 @@ class InboxTest {
         )
         assertTrue(filed.documents.filter { it.location.folder == inkasso }.all { it.meta.status == null })
         assertEquals(null, Inbox(service).acceptAll(), "nothing left with a suggested folder")
+    }
+
+    /** What you changed in the inbox and have not filed yet counts, not the suggestion it was changed from. */
+    @Test
+    fun `accept files a document as you changed it`() {
+        val image = vault.resolve("$inbox/IMG_4711.jpg.md")
+        image.writeText(
+            image
+                .readText()
+                .lines()
+                .filterNot { it.startsWith("suggested_path:") }
+                .joinToString("\n"),
+        )
+        val service = VaultService(vault).also { it.sync() }
+        val waiting =
+            service.snapshot!!.documents.filter {
+                it.location.zone == Location.Zone.INBOX &&
+                    it.meta.id != null
+            }
+        val (changed, held) = waiting.filter { it.meta.suggestion["path"] != null }.sortedBy { it.path }
+        val without = waiting.first { it.meta.suggestion["path"] == null }
+        val target = "10-19 Finanzen/12 Rechnungen & Belege/12.02 Bohnenglück"
+        assertTrue(vault.resolve(target).exists())
+        val filing = Filing(folder = target, title = "Von Hand", date = LocalDate.of(2026, 3, 4))
+
+        val plan =
+            Inbox(service).acceptAll(
+                edited = mapOf(changed.meta.id!! to filing, held.meta.id!! to null, without.meta.id!! to filing),
+            )!!
+        val moves = plan.ops.filterIsInstance<Move>().associate { it.doc to it.to }
+        assertEquals(target, moves[changed.meta.id])
+        assertEquals(target, moves[without.meta.id], "a folder you chose files a document chiro had none for")
+        assertFalse(held.meta.id in moves, "one whose folder you cleared stays")
     }
 
     /** Two new IDs suggested apart (at intake, and after OCR) can both name 12.04: accepting both numbers them apart. */
