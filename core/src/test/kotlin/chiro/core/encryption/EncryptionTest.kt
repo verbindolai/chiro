@@ -1,5 +1,6 @@
 package chiro.core.encryption
 
+import chiro.core.intake.Capture
 import chiro.core.intake.Filing
 import chiro.core.intake.Inbox
 import chiro.core.journal.JournalEvent
@@ -499,6 +500,42 @@ class EncryptionTest {
         service.applyPlan(service.undo(trash).id)
         assertTrue(doc(id).path.startsWith(insurer))
         assertContentEquals(cipher, vault.resolve(doc(id).path).readBytes())
+    }
+
+    /** An age file someone else made is a file like any other: encrypted once more, and given back as it was. */
+    @Test
+    fun `an age file of the owner's own is encrypted again, renamed and decrypted to what it was`() {
+        turnOn()
+        val inner = "age-encryption.org/v1\nnot chiro's".toByteArray()
+        val capture = Capture(service, vault.resolveSibling("staging"))
+        val id =
+            capture
+                .staged { staging ->
+                    staging.resolve("Sicherung.age").writeBytes(inner)
+                    capture.take(staging, Capture.name("Sicherung.age", owner = true))
+                }.id!!
+        assertFalse(doc(id).encrypted, "chiro did not encrypt it")
+
+        val filing = Filing(doctors, "Sicherung", LocalDate.of(2026, 6, 3))
+        service.applyPlan(Inbox(service).file(id, filing).id)
+        assertEquals("2026-06-03 Sicherung.age.age", doc(id).fileName)
+        assertEquals("2026-06-03 Sicherung.age", doc(id).plainName)
+        assertContentEquals(inner, Age.decrypt(vault.resolve(doc(id).path).readBytes(), identity))
+        val found = scan().let { Doctor(vault, it, Policies.of(it)).check() }
+        assertTrue((found.problems + found.notices).none { "Sicherung" in it.path }, found.toString())
+
+        // By its own name, or by the whole one.
+        apply(Rename(id, "2026-06-03 Kopie.age"))
+        assertEquals("2026-06-03 Kopie.age.age", doc(id).fileName)
+        apply(Rename(id, "2026-06-03 Archiv.age.age"))
+        assertEquals("2026-06-03 Archiv.age.age", doc(id).fileName)
+
+        val out = service.propose(listOf(Move(id, power)), "user")
+        stage(out.id, id)
+        service.applyPlan(out.id)
+        assertEquals("2026-06-03 Archiv.age", doc(id).fileName)
+        assertFalse(doc(id).encrypted)
+        assertContentEquals(inner, vault.resolve(doc(id).path).readBytes())
     }
 
     @Test

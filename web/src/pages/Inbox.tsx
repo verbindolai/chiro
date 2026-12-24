@@ -106,7 +106,9 @@ export default function Inbox() {
     const after = [...docs.slice(i + 1), ...docs.slice(0, Math.max(i, 0))].find((d) => d.adopted && d.doc.id)
     pick(after?.doc.id ?? null, true)
   }
-  const withFolder = all.filter((d) => d.adopted && valuesOf(d).folder.trim() && !d.waiting).length
+  const withFolder = all.filter(
+    (d) => d.adopted && valuesOf(d).folder.trim() && !d.waiting && (!d.opaque || (d.doc.id && drafts[d.doc.id])),
+  ).length
   // Flagged so that "Not an attack" clears it, to answer for several at once.
   const suspects = all.filter((d) => d.doc.id && clearable(d.doc.flags).length > 0)
   const [clearing, setClearing] = useState(false)
@@ -644,6 +646,7 @@ function FileForm({
             </Notice>
           )}
         </div>
+        {item.opaque && <Notice>chiro can’t read this file. Check its folder and tier yourself.</Notice>}
         <div className="form-grid">
           <div className="field wide">
             <label htmlFor="file-folder">Folder</label>
@@ -787,7 +790,6 @@ function Capture({ onDone, onError }: { onDone: (message: string, id?: string | 
         ref={files}
         type="file"
         multiple
-        accept="application/pdf,image/*,.txt,.md"
         hidden
         onChange={(e) => void upload(e.target.files)}
       />

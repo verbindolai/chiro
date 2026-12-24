@@ -742,9 +742,7 @@ class Importer(
             val skip =
                 when {
                     mapping.skips(relative) -> "left out by the mapping"
-                    extension in CANVAS -> "an Obsidian canvas, not a document"
-                    extension in CODE -> "code or an app file, not a document"
-                    else -> null
+                    else -> refusal(extension)
                 }
             val note = if (skip == null && extension == "md") readNote(file) else null
             val reason = skip ?: (note as? SourceNote.Unusable)?.reason
@@ -945,6 +943,14 @@ class Importer(
         private val ID_PREFIX = Regex("""^\d\d\.\d\d\s+""")
         private val CANVAS = setOf("canvas")
         private val CODE = setOf("exe", "dll", "pdb", "node", "map", "js", "css", "class", "jar", "sh", "bat", "py")
+
+        /** Why no file with this [extension] comes in; null for one that may. */
+        internal fun refusal(extension: String): String? =
+            when (extension) {
+                in CANVAS -> "an Obsidian canvas, not a document"
+                in CODE -> "code or an app file, not a document"
+                else -> null
+            }
 
         /** A backslash before an ASCII sign, as Markdown escapes it. */
         private val ESCAPED = Regex("""\\([!-/:-@\[-`{-~])""")

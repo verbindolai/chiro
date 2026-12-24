@@ -14,6 +14,7 @@ import chiro.core.plan.SetMetadata
 import chiro.core.policy.Policies
 import chiro.core.policy.TierResolver
 import chiro.core.service.VaultService
+import chiro.core.text.FileKinds
 import chiro.core.text.NoteText
 import chiro.core.text.TextExtractor
 import chiro.core.util.Ulid
@@ -196,7 +197,8 @@ class Inbox(
     /**
      * One plan that files every inbox document with a suggested folder as chiro suggests, for
      * review; null when none has one. Documents without a suggested folder stay in the inbox, and
-     * so do those in [waiting], whose suggestion is still being made.
+     * so do those in [waiting], whose suggestion is still being made, and files chiro cannot read
+     * ([FileKinds.opaque]): their folder is a guess from the name, for you to look at.
      *
      * A document in [edited], by id, is filed as you changed it in the inbox instead, whether or
      * not chiro suggested a folder; one with null there stays in the inbox.
@@ -212,7 +214,11 @@ class Inbox(
                 .filter { it.location.zone == Location.Zone.INBOX && it.notesPath != null }
                 .filter { it.meta.id !in waiting }
                 .filter { d ->
-                    if (d.meta.id in edited) edited[d.meta.id] != null else d.meta.suggestion["path"] != null
+                    if (d.meta.id in edited) {
+                        edited[d.meta.id] != null
+                    } else {
+                        d.meta.suggestion["path"] != null && !FileKinds.opaque(d.fileName)
+                    }
                 }.sortedBy { it.path }
         if (documents.isEmpty()) return null
         val created = mutableSetOf<String>()

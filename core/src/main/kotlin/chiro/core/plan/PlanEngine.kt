@@ -1173,11 +1173,27 @@ class PlanEngine(
         )
     }
 
-    /** The file name a rename to [wanted] gives [doc]: an encrypted file keeps its `.age`. */
+    /**
+     * The file name a rename to [wanted] gives [doc]: an encrypted file keeps its `.age`. [wanted] may
+     * have it already; the `.age` of a document that was an age file before chiro encrypted it is its own.
+     */
     private fun nameFor(
         doc: Document,
         wanted: String,
-    ) = if (doc.encrypted && !wanted.endsWith(Document.AGE, ignoreCase = true)) wanted + Document.AGE else wanted
+    ) = if (doc.encrypted && !(wanted.endsWith(Document.AGE, ignoreCase = true) && whole(doc, wanted))) {
+        wanted + Document.AGE
+    } else {
+        wanted
+    }
+
+    /** Whether [name], without its last `.age`, ends as [doc] did before it was encrypted. */
+    private fun whole(
+        doc: Document,
+        name: String,
+    ): Boolean {
+        val own = doc.plainName.substringAfterLast('.', "")
+        return Document.plainName(name).substringAfterLast('.', "").equals(own, ignoreCase = true)
+    }
 
     // ------------------------------------------------------------------ apply
 

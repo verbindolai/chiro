@@ -153,14 +153,18 @@ class Capture(
         /** At most this much per captured file. */
         const val MAX = 200L shl 20
 
-        /** What chiro takes into the inbox this way: PDFs, images and text. */
+        /** What chiro takes into the inbox from a client: PDFs, images and text. */
         val TYPES = setOf("pdf", "png", "jpg", "jpeg", "heic", "heif", "webp", "tif", "tiff", "gif", "txt", "md")
 
         /**
          * The file's own name, as a browser or a client gives it: no folder, no hidden file, a type
-         * chiro files, and nothing in it that opens a template command ([NoteText.inert]).
+         * chiro files, and nothing in it that opens a template command ([NoteText.inert]). A client's
+         * file is one of [TYPES]; with [owner], the owner's own, it is anything an import takes.
          */
-        fun name(raw: String): String {
+        fun name(
+            raw: String,
+            owner: Boolean = false,
+        ): String {
             val name = FileNames.nfc(raw.replace('\\', '/').substringAfterLast('/')).trim()
             val ext = name.substringAfterLast('.', "").lowercase()
             if (name.isEmpty() || name.startsWith(".") || name.length > 200 || name.any { it.isISOControl() }) {
@@ -169,12 +173,24 @@ class Capture(
                     "The file needs a name of at most 200 characters that does not start with a dot.",
                 )
             }
-            if (ext !in TYPES) {
+            if (owner) {
+                if (!ENDING.matches(ext)) {
+                    throw Refused(Reason.NAME, "The file's name needs an ending, such as .pdf or .zip.")
+                }
+                // A name chiro's scan passes over would leave a file in the vault that no page shows.
+                if (VaultScanner.isIgnored(name) || VaultScanner.isIgnored(name.lowercase())) {
+                    throw Refused(Reason.TYPE, "chiro does not take temporary files.")
+                }
+                Importer.refusal(ext)?.let { throw Refused(Reason.TYPE, "chiro does not take this file: it is $it.") }
+            } else if (ext !in TYPES) {
                 throw Refused(Reason.TYPE, "chiro takes PDFs, images and text files, not .$ext files.")
             }
             // The name goes into the notes file, as `file`, as the title and in the embed.
             return NoteText.inert(name)
         }
+
+        /** A file's ending as chiro keeps it in the document's name. */
+        private val ENDING = Regex("""[\p{L}\p{N}_~+-]{1,20}""")
 
         /** The refusal for a file past [max] bytes. */
         fun tooLarge(max: Long = MAX) = Refused(Reason.TOO_LARGE, "A file may have at most ${max shr 20} MiB.")

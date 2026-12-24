@@ -457,6 +457,8 @@ export type InboxDoc = {
   addedBy?: string | null
   /** What chiro still does with it: `text` while OCR reads it, `suggestion` until the classifier's review. */
   waiting?: 'text' | 'suggestion' | null
+  /** chiro cannot read this kind of file: “Accept all” leaves it unless the owner changed its form. */
+  opaque?: boolean
 }
 
 export type InboxAnswer = {

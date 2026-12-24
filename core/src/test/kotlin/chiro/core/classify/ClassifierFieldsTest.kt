@@ -4,6 +4,7 @@ import chiro.core.ai.OpenAiModel
 import chiro.core.intake.FilingSuggestion
 import chiro.core.intake.Inbox
 import chiro.core.intake.SuggestedFields
+import chiro.core.intake.Suggester
 import chiro.core.journal.AuditLog
 import chiro.core.journal.ClassifyAnswer
 import chiro.core.policy.Policies
@@ -437,6 +438,20 @@ class ClassifierFieldsTest {
 
     private fun step(policies: Policies? = this.policies) =
         ClassifierStep(CloudClassifier(client, Model { _, _ -> null }), policies, emptyMap())
+
+    @Test
+    fun `a file chiro cannot read gets a folder from the classifier, and no type`() {
+        val model = Model { _, _ -> mapOf("id" to "11.01", "type" to "contract", "tags" to listOf("auto")) }
+        val step = ClassifierStep(CloudClassifier(client, model), policies, emptyMap())
+        val view = ClassifierView(folders, sealed, emptyMap(), vocabulary = vocabulary)
+        val cases = listOf("Export.xlsx", "Export.pdf").map { ClassifierStep.Case(it, it, "", rules) }
+        val changed = step.review(view, cases, Suggester(folders, emptyList()))
+        assertEquals("contract", changed.getValue("Export.pdf").type)
+        val unread = changed.getValue("Export.xlsx")
+        assertEquals(folders[0], unread.folder)
+        assertNull(unread.type)
+        assertNull(unread.classifier?.type)
+    }
 
     @Test
     fun `the classifier adds and never loosens what the rules give a document`() {

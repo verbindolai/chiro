@@ -2,6 +2,7 @@ package chiro.core.intake
 
 import chiro.core.policy.Policies
 import chiro.core.search.SearchIndex
+import chiro.core.text.FileKinds
 import chiro.core.text.TextExtractor
 import chiro.core.vault.Document
 import chiro.core.vault.JohnnyDecimal
@@ -276,7 +277,8 @@ class Suggester(
             title = title(head, ruleType),
             date = date,
             correspondent = correspondent,
-            type = ruleType ?: neighbour?.type,
+            // A name alone, of a file chiro cannot read, says nothing of the document's type.
+            type = ruleType ?: neighbour?.type?.takeUnless { FileKinds.opaque(fileName) },
             tags = neighbour?.let { tagsLike(it, date) }.orEmpty(),
             confidence = nearest?.second ?: 0.0,
             alternatives =

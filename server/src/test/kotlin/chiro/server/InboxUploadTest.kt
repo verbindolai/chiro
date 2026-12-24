@@ -245,6 +245,25 @@ class InboxUploadTest {
                 }
             assertEquals(null, mine.str("addedBy"))
             assertEquals("import", mine.str("source"))
+            assertEquals("false", mine.str("opaque"))
+
+            // The owner may also add what chiro cannot read, and the inbox says so; no client may.
+            suspend fun ownUpload(name: String) =
+                browser.client.post("/api/inbox/upload?name=$name") {
+                    header("X-Chiro-CSRF", browser.csrf)
+                    contentType(ContentType.Application.OctetStream)
+                    setBody("Bytes of $name".toByteArray())
+                }
+            val export = ownUpload("Tresor.dash")
+            assertEquals(HttpStatusCode.OK, export.status, export.bodyAsText())
+            val exportId = Json.parseToJsonElement(export.bodyAsText()).str("id")
+            val unread =
+                browser.json("/api/inbox").obj["documents"]!!.jsonArray.single {
+                    it.obj["doc"]!!.str("id") == exportId
+                }
+            assertEquals("true", unread.str("opaque"))
+            assertEquals(HttpStatusCode.UnsupportedMediaType, ownUpload("setup.exe").status)
+            assertContains(add("""{"name":"Tresor.dash"}""").text(), "not .dash files")
         }
 
     private companion object {
