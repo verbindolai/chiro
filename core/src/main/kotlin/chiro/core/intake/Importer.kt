@@ -263,6 +263,8 @@ class Importer(
         val flags: List<String> = emptyList(),
         /** What the caller found, for the plan's reviewer: "the client's text reads like an attack on a model". */
         val why: String? = null,
+        /** The fields an AI client gave with the file: suggested before chiro's own. */
+        val fields: SuggestedFields? = null,
     )
 
     /** Whether an AI client sent the files: a Markdown document's head is then no author's own. */
@@ -287,6 +289,7 @@ class Importer(
                             suggestions.getValue(it.relative),
                             it.hint,
                             doc = ids.getOrPut(it.relative) { Ulid.next() },
+                            client = given[it.relative]?.fields,
                         )
                     }
             val view =
@@ -296,6 +299,10 @@ class Importer(
                     documents = scan.snapshot.documents,
                 )
             suggestions.putAll(step.review(view, cases, suggester))
+        }
+        val policies = Policies.of(scan.snapshot)
+        for ((relative, known) in given) {
+            suggestions.computeIfPresent(relative) { _, s -> s.givenBy(known.fields, origin, policies) }
         }
         val items = mutableListOf<ImportItem>()
         val names = mutableMapOf<String, MutableSet<String>>()
@@ -312,10 +319,25 @@ class Importer(
             val fromName = FromName.parse(name.substringBeforeLast('.'))
             val ownDate = own?.data?.get("date")?.let { runCatching { LocalDate.parse(it.toString()) }.getOrNull() }
             val known = given[relative]
-            val date = ownDate ?: fromName.date ?: suggestion.date
-            val correspondent = own?.data?.get("correspondent")?.toString() ?: suggestion.correspondent
-            val title =
+            val date = known?.fields?.date ?: ownDate ?: fromName.date ?: suggestion.date
+            // A file's own keys that the client gave a value of its own for.
+            val replaced =
+                buildSet {
+                    val fields = known?.fields ?: return@buildSet
+                    fields.title?.let { add("title") }
+                    fields.type?.let { add("type") }
+                    fields.correspondent?.let { add("correspondent") }
+                    if (fields.tags.isNotEmpty()) add("tags")
+                }
+            val correspondent =
                 own
+                    ?.data
+                    ?.get("correspondent")
+                    ?.takeIf { "correspondent" !in replaced }
+                    ?.toString()
+                    ?: suggestion.correspondent
+            val title =
+                known?.fields?.title ?: own
                     ?.data
                     ?.get("title")
                     ?.toString()
@@ -370,7 +392,11 @@ class Importer(
                     if (suggestion.tags.isNotEmpty()) put("tags", JsonArray(suggestion.tags.map { JsonPrimitive(it) }))
                     // A note's own keys win over chiro's guesses, not over what chiro keeps.
                     own?.data?.forEach { (key, value) ->
-                        if (!keptByChiro(key) && key != "date" && (!fromClient || plainKeys(key to value))) {
+                        if (!keptByChiro(key) &&
+                            key != "date" &&
+                            key !in replaced &&
+                            (!fromClient || plainKeys(key to value))
+                        ) {
                             put(key, value.toJsonElement())
                         }
                     }

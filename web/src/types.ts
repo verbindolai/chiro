@@ -429,12 +429,15 @@ export type Suggestion = {
   by?: string | null
   /** What the cloud classifier answered beside the folder, taken or not; its tags are those it added. */
   classifier?: SuggestedValues | null
-  /** The rules' values where the classifier's took their place. */
+  /** The rules' values where the classifier's or the client's took their place. */
   rules?: SuggestedValues | null
+  /** What the client that added the document gave with it, taken or not. */
+  client?: SuggestedValues | null
 }
 
-/** A suggestion's type, title, correspondent and tags as one side gave them. */
+/** A suggestion's fields as one side gave them. */
 export type SuggestedValues = {
+  folder?: string | null
   type?: string | null
   title?: string | null
   correspondent?: string | null

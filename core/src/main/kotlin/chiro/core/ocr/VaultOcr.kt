@@ -11,6 +11,7 @@ import chiro.core.plan.Op
 import chiro.core.plan.Plan
 import chiro.core.plan.PlanEngine
 import chiro.core.plan.SetMetadata
+import chiro.core.policy.Policies
 import chiro.core.service.VaultService
 import chiro.core.text.InjectionScanner
 import chiro.core.text.PdfInspector
@@ -394,8 +395,12 @@ class VaultOcr(
             val snapshot = service.snapshot!!
             val chain = suggester(snapshot)
             val rules = chain.suggest(result.text, document.fileName)
-            val case = ClassifierStep.Case(document.path, document.fileName, result.text, rules, doc = id)
-            val s = Inbox(service, classifier()).review(snapshot, chain, listOf(case))[document.path] ?: rules
+            val client = Inbox.suggestion(document.meta).client
+            val case =
+                ClassifierStep.Case(document.path, document.fileName, result.text, rules, doc = id, client = client)
+            val s =
+                (Inbox(service, classifier()).review(snapshot, chain, listOf(case))[document.path] ?: rules)
+                    .givenBy(client, document.meta.source, Policies.of(snapshot))
             // A suggestion from the text, unless it knows less than the one from the name.
             if (s.folder != null || document.meta.suggestion["path"] == null) {
                 val set = Inbox.toMetadata(s)

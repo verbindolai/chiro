@@ -207,7 +207,7 @@ class InboxUploadTest {
             val browser = signedIn(vault)
             browser.postJson("/api/clients/${agent.id}/inbox", """{"on":true}""")
             val text = "Kurz notiert: der Handwerker kommt am Dienstag zwischen 8 und 12 Uhr."
-            val added = add("""{"title":"Termin Handwerker","text":"$text"}""")
+            val added = add("""{"title":"Termin Handwerker","text":"$text","folder":"12.02","type":"note"}""")
             assertFalse(added.isError(), added.text())
             val id =
                 Json
@@ -224,6 +224,11 @@ class InboxUploadTest {
                         id
                 }
             assertEquals(agent.name, listed.str("addedBy"))
+            // What the client gave is the suggestion, and names the client.
+            val suggestion = listed.obj["suggestion"]!!
+            assertEquals("10-19 Finanzen/12 Rechnungen & Belege/12.02 Bohnenglück", suggestion.str("folder"))
+            assertEquals(agent.name, suggestion.str("by"))
+            assertEquals("note", suggestion.obj["client"]!!.str("type"))
             // The owner's own uploads carry no client.
             val own =
                 browser.client.post("/api/inbox/upload?name=eigene.txt") {

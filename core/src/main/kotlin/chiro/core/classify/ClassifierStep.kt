@@ -39,6 +39,8 @@ class ClassifierStep(
         val within: String? = null,
         /** The document's id, or the one it gets when it comes in: the audit log names it. */
         val doc: String? = null,
+        /** What the client that added the file gave with it; [suggestion] is without it. */
+        val client: SuggestedFields? = null,
     )
 
     /** Whether [folder]'s tier denies cloud clients everything; without policies.yaml, nothing is sealed. */
@@ -81,19 +83,28 @@ class ClassifierStep(
 
     /**
      * Whether [case] must stay on the server: the rules point to a sealed folder (or a rule seals
-     * a document of its type or sender there), or it is known to lie in a sealed one.
+     * a document of its type or sender there), or it is known to lie in a sealed one. What a client
+     * gave for it can only add to that: the rules' own suggestion counts whatever the client says.
      */
     fun staysLocal(case: Case): Boolean {
         if (case.within != null && sealed(case.within)) return true
-        val folder = case.suggestion.folder ?: return false
+        if (staysLocal(case, case.suggestion)) return true
+        return case.client != null && staysLocal(case, case.suggestion.givenBy(case.client, null, policies))
+    }
+
+    private fun staysLocal(
+        case: Case,
+        suggestion: FilingSuggestion,
+    ): Boolean {
+        val folder = suggestion.folder ?: return false
         if (sealed(folder)) return true
         val policies = policies ?: return false
         val meta =
             NotesMeta(
                 buildMap {
-                    case.suggestion.type?.let { put("type", it) }
-                    case.suggestion.correspondent?.let { put("correspondent", it) }
-                    put("tags", case.suggestion.tags)
+                    suggestion.type?.let { put("type", it) }
+                    suggestion.correspondent?.let { put("correspondent", it) }
+                    put("tags", suggestion.tags)
                 },
             )
         val document = Document("$folder/${case.fileName}", null, Location.of(folder), meta, Document.Kind.FILE)

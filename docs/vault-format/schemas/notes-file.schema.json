@@ -79,6 +79,16 @@
     "suggested_rules_type": { "type": "string" },
     "suggested_rules_title": { "type": "string" },
     "suggested_rules_correspondent": { "type": "string" },
+    "suggested_rules_path": { "type": "string" },
+    "suggested_client_path": {
+      "type": "string",
+      "description": "The suggested_client_* keys: what the AI client that added the document gave with it, taken or not."
+    },
+    "suggested_client_title": { "type": "string" },
+    "suggested_client_date": { "type": "string", "format": "date" },
+    "suggested_client_correspondent": { "type": "string" },
+    "suggested_client_type": { "$ref": "#/$defs/slug" },
+    "suggested_client_tags": { "type": "array", "items": { "type": "string" } },
     "trashed_at": { "type": "string", "format": "date-time" },
     "trashed_from": { "type": "string" },
     "trashed_by": { "type": "string" },

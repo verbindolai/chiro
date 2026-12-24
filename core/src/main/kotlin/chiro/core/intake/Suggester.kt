@@ -1,5 +1,6 @@
 package chiro.core.intake
 
+import chiro.core.policy.Policies
 import chiro.core.search.SearchIndex
 import chiro.core.text.TextExtractor
 import chiro.core.vault.Document
@@ -27,22 +28,77 @@ data class FilingSuggestion(
     val confidence: Double,
     /** The next likely existing folders, best first: for a reviewer, or a judge. */
     val alternatives: List<String> = emptyList(),
-    /** Who chose [folder] when not the rules: the cloud classifier's `client:<id>`. */
+    /** Who chose [folder] when not the rules: the `client:<id>` of the cloud classifier, or of the client that added it. */
     val by: String? = null,
     /** What the cloud classifier answered beside the folder, taken or not; [SuggestedFields.tags]: those it added. */
     val classifier: SuggestedFields? = null,
-    /** The rules' own values where the classifier's took their place. */
+    /** The rules' own values where the classifier's or the client's took their place. */
     val rules: SuggestedFields? = null,
-)
+    /** What the AI client that added the document gave with it, taken or not. */
+    val client: SuggestedFields? = null,
+) {
+    /**
+     * This suggestion with what the document's [client] gave for it: its folder, title and date take
+     * the place of the rules' and the classifier's, and its tags join theirs. As for the classifier,
+     * its type and correspondent do only where [policies] give the document no looser tier and no
+     * shorter hold with them, in any folder; else the client's stay beside for the owner to choose.
+     * The rules' values that gave way are kept in [rules]. Doing it twice changes nothing.
+     */
+    fun givenBy(
+        client: SuggestedFields?,
+        by: String?,
+        policies: Policies?,
+    ): FilingSuggestion {
+        if (client == null || client.isEmpty) return this
+        val tags = (client.tags + tags).distinct()
+        val wantedType = client.type ?: type
+        val wantedCorrespondent = client.correspondent ?: correspondent
+        val (newType, newCorrespondent) =
+            listOf(wantedType to wantedCorrespondent, wantedType to correspondent, type to wantedCorrespondent)
+                .firstOrNull { (t, c) -> policies?.givesAtLeast(tags, t, c, type, correspondent) ?: true }
+                ?: (type to correspondent)
+        val folder = client.folder ?: folder
 
-/** A suggestion's type, title, correspondent and tags as one side gave them. */
+        // What the rules said, where it is not what the suggestion says now.
+        fun <T> ruled(
+            kept: T?,
+            before: T?,
+            now: T?,
+        ): T? = (kept ?: before).takeIf { it != now }
+        return copy(
+            folder = folder,
+            newFolder = newFolder && folder == this.folder,
+            title = client.title ?: title,
+            date = client.date ?: date,
+            correspondent = newCorrespondent,
+            type = newType,
+            tags = tags,
+            by = if (client.folder != null) by else this.by,
+            rules =
+                SuggestedFields(
+                    type = ruled(rules?.type, type, newType),
+                    title = ruled(rules?.title, title, client.title ?: title),
+                    correspondent = ruled(rules?.correspondent, correspondent, newCorrespondent),
+                    folder = ruled(rules?.folder, this.folder, folder),
+                ).takeUnless { it.isEmpty },
+            client = client,
+        )
+    }
+}
+
+/** A suggestion's fields as one side gave them; only a client gives a folder and a date here. */
 data class SuggestedFields(
     val type: String? = null,
     val title: String? = null,
     val correspondent: String? = null,
     val tags: List<String> = emptyList(),
+    /** Vault-relative ID folder: a client's, or the rules' where another took its place. */
+    val folder: String? = null,
+    val date: LocalDate? = null,
 ) {
-    val isEmpty: Boolean get() = type == null && title == null && correspondent == null && tags.isEmpty()
+    val isEmpty: Boolean
+        get() =
+            type == null && title == null && correspondent == null && tags.isEmpty() && folder == null && date == null
 }
 
 /** A filed document the suggester learns from: the ID folder it went to and what is known about it. */

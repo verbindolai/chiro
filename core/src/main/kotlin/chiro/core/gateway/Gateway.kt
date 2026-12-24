@@ -5,6 +5,7 @@ import chiro.core.approval.Approvals
 import chiro.core.approval.Notifier
 import chiro.core.clients.ApiClient
 import chiro.core.clients.Tokens
+import chiro.core.intake.SuggestedFields
 import chiro.core.journal.AuditRecord
 import chiro.core.plan.CreateNote
 import chiro.core.plan.EditNote
@@ -359,7 +360,7 @@ class Gateway(
             PLAN_CHANGES -> planChanges(view, args)
             GET_PLAN -> planStatus(view, args)
             VAULT_INFO -> vaultInfo(view)
-            ADD_TO_INBOX -> addToInbox(client, args, address)
+            ADD_TO_INBOX -> addToInbox(view, args, address)
             else -> Outcome(ToolOutput("Unknown tool: $tool", isError = true), FAILED, error = "unknown tool")
         }
     }
@@ -954,13 +955,15 @@ class Gateway(
 
     /**
      * `add_to_inbox`: a text into the inbox now, or a one-time link to send a file to. What it adds
-     * waits there for the owner; the client files nothing.
+     * waits there for the owner; the client files nothing. The fields it gives are suggested there,
+     * and its folder must be one it may see.
      */
     private fun addToInbox(
-        client: ApiClient,
+        view: View,
         args: JsonObject,
         address: String?,
     ): Outcome {
+        val client = view.gate.client
         val inbox = inbox
         if (inbox == null || !client.addToInbox) {
             return Outcome(ToolOutput(ClientInbox.OFF_MESSAGE, isError = true), REFUSED, error = "inbox off")
@@ -976,10 +979,30 @@ class Gateway(
                         ?: throw BadArguments("size must be a whole number of bytes")
                 else -> throw BadArguments("size must be a whole number of bytes")
             }
-        val textForm = title != null || text != null
-        if (textForm == (name != null || size != null)) {
+        val textForm = name == null && size == null
+        if (if (textForm) title == null && text == null else text != null || name == null) {
             throw BadArguments("give title and text to add a text, or name (and size) to send a file; not both")
         }
+        val folder =
+            args.string("folder")?.takeIf { it.isNotBlank() }?.let { wanted ->
+                when (val found = resolveFolder(view, wanted)) {
+                    is FolderLookup.Found ->
+                        found.folder.takeIf { Location.of(it).id != null }
+                            ?: throw BadArguments(
+                                "folder must be an ID folder, such as 12.02, not an area or a category",
+                            )
+                    is FolderLookup.Missing -> return noFolder(wanted, found.hidden)
+                }
+            }
+        val fields =
+            SuggestedFields(
+                type = args.string("type"),
+                title = title,
+                correspondent = args.string("correspondent"),
+                tags = args.strings("tags"),
+                folder = folder,
+                date = args.date("date"),
+            )
         // Of a text, the log keeps its title, size and hash: the text itself is in the archive, or was refused.
         val logged =
             if (textForm) {
@@ -989,6 +1012,7 @@ class Gateway(
                         put("text_length", it.length)
                         put("text_sha256", Tokens.sha256(it))
                     }
+                    for (key in FIELDS) args[key]?.let { put(key, it) }
                 }
             } else {
                 null
@@ -1000,7 +1024,7 @@ class Gateway(
                 ) {
                     throw BadArguments("a text needs both title and text")
                 }
-                val added = inbox.addText(client, title, text)
+                val added = inbox.addText(client, title, text, fields)
                 Outcome(
                     ToolOutput(inboxAnswer(added.id, title.trim(), inbox.left(client))),
                     ADDED,
@@ -1015,7 +1039,7 @@ class Gateway(
                             FAILED,
                             error = "no address",
                         )
-                val given = inbox.link(client, name!!, size)
+                val given = inbox.link(client, name!!, size, fields)
                 val url = "$where/upload/${given.token}"
                 val answer =
                     buildJsonObject {
@@ -1406,6 +1430,9 @@ class Gateway(
         const val VAULT_INFO = "vault_info"
         const val REVEAL = "reveal"
         const val ADD_TO_INBOX = "add_to_inbox"
+
+        /** What `add_to_inbox` takes about a document beside its title; the log of a text keeps them. */
+        private val FIELDS = listOf("folder", "date", "correspondent", "type", "tags")
         const val PROPOSED = "proposed"
 
         /** A document a client added to the inbox. */
@@ -1625,6 +1652,18 @@ class Gateway(
                 else -> throw BadArguments("$name must be a whole number")
             }
 
+        /** A list of strings; none when it is missing. */
+        private fun JsonObject.strings(name: String): List<String> =
+            when (val value = this[name]) {
+                null, JsonNull -> emptyList()
+                is JsonArray ->
+                    value.map {
+                        (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content
+                            ?: throw BadArguments("$name must be a list of strings")
+                    }
+                else -> throw BadArguments("$name must be a list of strings")
+            }
+
         private fun JsonObject.date(name: String): LocalDate? =
             string(name)?.let {
                 runCatching { LocalDate.parse(it.trim()) }.getOrNull()
@@ -1644,6 +1683,8 @@ class Gateway(
         private fun schema(
             required: List<String>,
             properties: Map<String, Pair<String, String>>,
+            /** Properties that are lists of strings, with their descriptions. */
+            lists: Map<String, String> = emptyMap(),
         ): JsonObject =
             buildJsonObject {
                 put("type", "object")
@@ -1652,6 +1693,13 @@ class Gateway(
                         putJsonObject(name) {
                             put("type", typeAndHelp.first)
                             put("description", typeAndHelp.second)
+                        }
+                    }
+                    lists.forEach { (name, help) ->
+                        putJsonObject(name) {
+                            put("type", "array")
+                            putJsonObject("items") { put("type", "string") }
+                            put("description", help)
                         }
                     }
                 }
@@ -1707,16 +1755,32 @@ class Gateway(
                     "that holds the file and reaches chiro, as Claude Code or a script can; otherwise add the text. " +
                     "chiro takes PDFs, images (PNG, JPEG, HEIC, WebP, TIFF, GIF) and .txt or .md files of up to " +
                     "200 MiB, never one it has already, and at most ${ClientInbox.PER_DAY} documents a day from you. " +
-                    "A .md file is kept as a text is.",
+                    "A .md file is kept as a text is. With both forms you may say what the document is: title, " +
+                    "folder, date, correspondent, type and tags. The user's inbox suggests them before chiro's own " +
+                    "guesses, and the user confirms or changes them. Give those you know from the document or the " +
+                    "user, leave out the others, and look folders, types and tags up in the archive first.",
                 schema(
                     emptyList(),
                     mapOf(
                         "title" to
-                            ("string" to "Text form: the document's title, e.g. \"Summary of the rental contract\""),
+                            (
+                                "string" to
+                                    "The document's title, e.g. \"Summary of the rental contract\"; the text form needs it"
+                            ),
                         "text" to ("string" to "Text form: the content, in Markdown"),
                         "name" to ("string" to "File form: the file's name with its extension, e.g. \"invoice.pdf\""),
                         "size" to ("integer" to "File form: the file's size in bytes, if you know it"),
+                        "folder" to
+                            (
+                                "string" to
+                                    "Where it belongs: an existing ID folder's code (\"52.01\") or path from browse"
+                            ),
+                        "date" to ("string" to "The document's own date, YYYY-MM-DD"),
+                        "correspondent" to ("string" to "Who it is from, or to, e.g. \"Stadtwerke Musterstadt\""),
+                        "type" to ("string" to "The document type, e.g. \"invoice\"; vault_info lists those in use"),
                     ),
+                    lists =
+                        mapOf("tags" to "Tags, lower case, '/' between levels, e.g. [\"tax/2026\"]"),
                 ),
             )
 

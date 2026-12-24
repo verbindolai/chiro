@@ -3,10 +3,14 @@ package chiro.core.intake
 import chiro.core.ai.ModelCallFailed
 import chiro.core.classify.ClassifierClient
 import chiro.core.classify.ClassifierModel
+import chiro.core.classify.ClassifierStep
 import chiro.core.classify.CloudClassifier
 import chiro.core.classify.ModelReply
+import chiro.core.policy.Policies
 import chiro.core.service.VaultService
+import chiro.core.text.TextExtractor
 import chiro.core.vault.Document
+import chiro.core.vault.Location
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -86,12 +90,15 @@ class ReviewWorkerTest {
     private fun capture(
         worker: ReviewWorker,
         n: Int,
+        text: String = "Ein kurzer Satz, Nummer $n.",
+        fields: SuggestedFields? = null,
     ): String {
         val capture = Capture(service, temp.resolve("staging"), later = worker)
         return capture
             .staged { staging ->
-                Files.writeString(staging.resolve("Notiz-$n.txt"), "Ein kurzer Satz, Nummer $n.")
-                capture.take(staging, "Notiz-$n.txt")
+                Files.writeString(staging.resolve("Notiz-$n.txt"), text)
+                val origin = fields?.let { "client:$SENDER" }
+                capture.take(staging, "Notiz-$n.txt", "chiro", origin, Importer.Given(fields = fields))
             }.id!!
     }
 
@@ -224,7 +231,8 @@ class ReviewWorkerTest {
                 confidence = 0.0,
                 by = "client:$CLASSIFIER",
                 classifier = SuggestedFields(type = "invoice", tags = listOf("b")),
-                rules = SuggestedFields(type = "contract"),
+                rules = SuggestedFields(type = "contract", folder = "10-19 Finanzen/12 Rechnungen & Belege/12.01 Alt"),
+                client = SuggestedFields(title = "Rechnung", date = LocalDate.parse("2026-02-03")),
             )
         val id = worker().use { capture(it, 1) }
         val plan = service.propose(listOf(chiro.core.plan.SetMetadata(id, set = Inbox.toMetadata(s))), by = "chiro")
@@ -232,7 +240,79 @@ class ReviewWorkerTest {
         assertEquals(s, Inbox.suggestion(document(id).meta))
     }
 
+    @Test
+    fun `what a client gave stays before the classifier's answer`() {
+        val given =
+            SuggestedFields(
+                title = "Notiz-1 vom Client",
+                tags = listOf("haus"),
+                folder = "10-19 Finanzen/12 Rechnungen & Belege/12.02 Bohnenglück",
+            )
+        worker().use { worker ->
+            val id = capture(worker, 1, fields = given)
+            val own = capture(worker, 2)
+            worker.pass()
+            assertEquals(1, sent.size)
+            assertEquals("client:$CLASSIFIER", by(own))
+            val s = Inbox.suggestion(document(id).meta)
+            assertEquals(given.folder, s.folder)
+            assertEquals("client:$SENDER", s.by)
+            assertEquals("Notiz-1 vom Client", s.title)
+            assertTrue("haus" in s.tags)
+            assertEquals(given, s.client)
+            assertEquals("10-19 Finanzen/12 Rechnungen & Belege/12.01 Voltwerk Elektronik", s.rules?.folder)
+        }
+    }
+
+    @Test
+    fun `a client's open folder sends out no text the rules keep here`() {
+        val snapshot = service.snapshot!!
+        val step = ClassifierStep(classifier!!, Policies.of(snapshot), snapshot.folderNotes)
+        val extractor = TextExtractor(vault)
+        val letter =
+            snapshot.documents
+                .filter { it.location.zone == Location.Zone.VAULT && it.location.id != null }
+                .filter { step.sealed(it.location.folder) }
+                .map { extractor.extract(it) }
+                .first { it.length > 200 }
+        worker().use { worker ->
+            // The same letter without a client's word stays here, as a check of the sample.
+            capture(worker, 1, "$letter Nachtrag 1.")
+            worker.pass()
+            assertTrue(sent.isEmpty())
+            val open = SuggestedFields(folder = "10-19 Finanzen/12 Rechnungen & Belege/12.02 Bohnenglück")
+            val id = capture(worker, 2, "$letter Nachtrag 2.", open)
+            worker.pass()
+            assertTrue(sent.isEmpty())
+            assertEquals(open.folder, Inbox.suggestion(document(id).meta).folder)
+        }
+    }
+
+    @Test
+    fun `a client's type that would loosen the tier is only offered`() {
+        val rules =
+            FilingSuggestion(
+                folder = "20-29 A/22 B/22.03 C",
+                newFolder = false,
+                title = "Abrechnung",
+                date = null,
+                correspondent = null,
+                type = "payslip",
+                tags = emptyList(),
+                confidence = 0.0,
+            )
+        val given = SuggestedFields(type = "letter", correspondent = "Muster AG")
+        val s = rules.givenBy(given, "client:$SENDER", Policies.of(service.snapshot!!))
+        assertEquals("payslip", s.type)
+        assertEquals("Muster AG", s.correspondent)
+        assertEquals("letter", s.client!!.type)
+        assertEquals(rules.folder, s.folder)
+        assertNull(s.by)
+        assertEquals(s, s.givenBy(given, "client:$SENDER", Policies.of(service.snapshot!!)))
+    }
+
     private companion object {
+        const val SENDER = "01M9GHX1E0VWM8DPPA46AAT04E"
         const val CLASSIFIER = "01M9GHX1E0VWM8DPPA46AAT04D"
     }
 }

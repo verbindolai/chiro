@@ -6,6 +6,7 @@ import chiro.core.clients.ApiClient
 import chiro.core.clients.ClientAdmin
 import chiro.core.clients.ClientRegistry
 import chiro.core.intake.Capture
+import chiro.core.intake.Inbox
 import chiro.core.service.VaultService
 import chiro.core.vault.Flags
 import chiro.core.vault.Location
@@ -18,6 +19,7 @@ import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.readText
@@ -319,6 +321,68 @@ class ClientInboxTest {
         assertEquals("link used", again.reason)
         assertEquals("link used", lastAudit().error)
         assertFailsWith<ClientInbox.UnknownLink> { inbox.claim("not-a-link-chiro-made-at-all") }
+    }
+
+    @Test
+    fun `what a client says of a document is what the inbox suggests`() {
+        val client = agent()
+        val folder = "10-19 Finanzen/12 Rechnungen & Belege/12.02 Bohnenglück"
+        val fields =
+            """"folder":"12.02","date":"2026-03-04","correspondent":"Muster  AG","type":"Letter","tags":["Haus/2026"]"""
+        val out = call(client, """{"title":"Notiz vom Amt","text":"Ein kurzer Satz.",$fields}""")
+        assertFalse(out.isError, out.text)
+        val meta = service.snapshot!!.document(json(out)["id"]!!.jsonPrimitive.content)!!.meta
+        val s = Inbox.suggestion(meta)
+        assertEquals(folder, s.folder)
+        assertFalse(s.newFolder)
+        assertEquals(client.by, s.by)
+        assertEquals("Notiz vom Amt", s.title)
+        assertEquals(LocalDate.of(2026, 3, 4), s.date)
+        assertEquals("Muster AG", s.correspondent)
+        assertEquals("letter", s.type)
+        assertContains(s.tags, "haus/2026")
+        assertEquals("Muster AG", meta.correspondent)
+        assertEquals("inbox", meta.status, "it still waits for the owner")
+        assertContains(lastAudit().args.toString(), "Muster")
+
+        // A file: said when the link is asked for, suggested once the file is in.
+        val link = call(client, """{"name":"scan-12.txt","title":"Bescheid",$fields}""")
+        assertFalse(link.isError, link.text)
+        val token = json(link)["upload_url"]!!.jsonPrimitive.content.substringAfterLast('/')
+        val sent = send(inbox.claim(token), "Ein anderer kurzer Satz.".toByteArray())
+        val file = Inbox.suggestion(service.snapshot!!.document(sent.id!!)!!.meta)
+        assertEquals(folder, file.folder)
+        assertEquals("Bescheid", file.title)
+        assertEquals("letter", file.client!!.type)
+        assertEquals("2026-03-04 Muster AG - Bescheid.txt", sent.name)
+    }
+
+    @Test
+    fun `a client names only folders it may see, and fields a notes file can hold`() {
+        val client = agent()
+
+        fun refused(fields: String): String {
+            val out = call(client, """{"title":"Notiz","text":"Ein Satz.",$fields}""")
+            assertTrue(out.isError, out.text)
+            return out.text
+        }
+        val hidden =
+            service.snapshot!!
+                .folderNotes.values
+                .first { it.raw["tier"] == "sealed" }
+                .folder
+        assertEquals(
+            "No folder \"$hidden\" among those you may see.",
+            refused(""""folder":${Json.encodeToString(hidden)}"""),
+        )
+        assertEquals("No folder \"98.76\" among those you may see.", refused(""""folder":"98.76""""))
+        assertContains(refused(""""folder":"12""""), "ID folder")
+        assertContains(refused(""""date":"4. März""""), "YYYY-MM-DD")
+        assertContains(refused(""""type":"two words""""), "one word")
+        assertContains(refused(""""tags":["two words"]"""), "tags")
+        assertContains(refused(""""tags":"haus""""), "list")
+        assertContains(refused(""""correspondent":"<PERSON_1>""""), "placeholder")
+        assertEquals(0, inbox.addedToday(client))
     }
 
     @Test

@@ -181,6 +181,14 @@ forms:
   a script. A link takes one file, works for 10 minutes, and accepts what the web app's upload
   accepts: PDFs, images, `.txt` and `.md`, up to 200 MiB.
 
+With either form the client may say what the document is: its title, folder, date, correspondent,
+type and tags. The inbox suggests these before what the rules and the classifier found, and names
+the client beside them; you confirm or change them as ever, and the client files nothing. The folder
+must be an existing ID folder the client may see. The client's tags join the others. A type or
+correspondent that would give the document a looser tier or a shorter hold under your policies is
+not filled in, only offered beside the field. A document your rules place in a sealed folder is not
+sent to the cloud classifier, whatever folder the client gave.
+
 The link is `/upload/<key>` on chiro's usual port, the one route outside your sign-in that takes a
 file: its key (256 random bits, kept only as a hash) is its only protection, it is bound to its
 client, and the request log leaves it out. Its address comes from `CHIRO_PUBLIC_URL`, or else from

@@ -101,10 +101,14 @@ Your own notes. chiro never edits this section.
   older chiro wrote stays as it was written.
 - A Markdown document carries the same frontmatter itself, instead of a notes file beside it.
 - In the inbox, `suggested_*` keys hold chiro's suggestion of where the document belongs.
-  `suggested_by` names the cloud classifier when it chose the folder. What the classifier
+  `suggested_by` names the cloud classifier when it chose the folder, or the client that added the
+  document when it did. What the classifier
   answered beside the folder is in `suggested_classifier_type`, `_title`, `_correspondent` and
   `_tags` (the tags it added), whether chiro took it or not; where it took the rules' place, the
-  rules' value is in `suggested_rules_type`, `_title` or `_correspondent`. Filing clears them all.
+  rules' value is in `suggested_rules_type`, `_title` or `_correspondent`. What an AI client gave
+  with a document it added is in `suggested_client_path`, `_title`, `_date`, `_correspondent`,
+  `_type` and `_tags`, whether chiro took it or not. It comes before the classifier's and the
+  rules', whose folder is then in `suggested_rules_path`. Filing clears them all.
 - `source` says how a document came in: `upload`, `import`, `scanner`, `cli`, `external` (put
   into the vault outside chiro), `mirror:<name>` from a mirror's inbox, or `client:<id>` from an
   AI client, for a document it added to the inbox or a note it proposed.
