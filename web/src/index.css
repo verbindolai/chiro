@@ -482,16 +482,29 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-/* Which chiro this is; the way to the Server page. */
+/* Which chiro this is, the way to the Server page, and beside it the reload. */
 .sidebar-foot {
   margin-top: auto;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 0.6rem 0;
+  gap: 0.25rem;
+  padding: 0.4rem 0.25rem 0 0.6rem;
   border-top: 1px solid var(--line);
-  color: var(--muted);
   font-size: var(--fs-small);
+}
+
+.sidebar-foot a {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+}
+
+.sidebar-foot .icon-button {
+  flex: none;
+  display: flex;
 }
 
 .content {
@@ -6224,9 +6237,16 @@ button.tile[aria-pressed='true'] .tile-icon {
     min-width: 44px;
   }
 
+  .sidebar-foot .icon-button {
+    min-width: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+
   /* The More drawer's pages, the inbox's way back to its list and a fold's handle are controls
      standing on their own, not links inside a sentence. */
   .sidebar li a,
+  .sidebar-foot a,
   .inbox-back button.link,
   button.link.handle {
     min-height: 44px;
@@ -6958,7 +6978,7 @@ button.chat-send {
   .shell.beside .sidebar-brand,
   .shell.beside .nav-group-title,
   .shell.beside .sidebar-search > :not(.icon),
-  .shell.beside .sidebar-foot > :not(.icon) {
+  .shell.beside .sidebar-foot a > :not(.icon) {
     display: none;
   }
 
@@ -6977,8 +6997,18 @@ button.chat-send {
   }
 
   .shell.beside .sidebar-search,
-  .shell.beside .sidebar-foot {
+  .shell.beside .sidebar-foot a {
     justify-content: center;
+  }
+
+  .shell.beside .sidebar-foot {
+    flex-direction: column;
+    padding-inline: 0;
+  }
+
+  .shell.beside .sidebar-foot a {
+    flex: none;
+    padding: 0.35rem;
   }
 
   .shell.beside .sidebar .count {

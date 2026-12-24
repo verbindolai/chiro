@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { closePanel, draftOf, dropFromPanel, forgetChat, holdInPanel, isChatPath, keepDraft, openPanel, panelNow, parsePanel } from '../src/chatpanel.ts'
+import { closePanel, draftOf, dropFromPanel, forgetChat, hasChatDrafts, holdInPanel, isChatPath, keepDraft, openPanel, panelNow, parsePanel } from '../src/chatpanel.ts'
 
 test('what is stored opens the panel only when it is ours', () => {
   assert.deepEqual(parsePanel(null), { open: false, id: null })
@@ -27,8 +27,10 @@ test('a draft is kept per conversation, and none is left after signing out', () 
   assert.equal(draftOf('a1').text, 'old')
   keepDraft('a1', { text: '', attached: [] })
   assert.equal(draftOf('a1').text, '')
+  assert.equal(hasChatDrafts(), true)
   forgetChat()
   assert.equal(draftOf(null).text, '')
+  assert.equal(hasChatDrafts(), false)
 })
 
 test('the chat has the page at its own addresses only', () => {

@@ -115,6 +115,9 @@ export function keepDraft(id: string | null, draft: Draft) {
   else drafts.delete(id ?? '')
 }
 
+/** Whether a conversation's field holds something that was not sent. */
+export const hasChatDrafts = () => drafts.size > 0
+
 /** Whoever signs in next in this tab finds neither the panel nor a draft. */
 export function forgetChat() {
   drafts.clear()

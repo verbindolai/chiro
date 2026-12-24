@@ -35,11 +35,11 @@ import { currentInstallation } from './deviceMirrors.ts'
 import { lockOtherReaders } from './offlineShell.ts'
 import { PALETTE_KEY, buildName } from './format.ts'
 import { useLoad, useMedia } from './hooks.ts'
-import { forgetChat, isChatPath, leftFrom, panelNow, ROOM, watchPanel } from './chatpanel.ts'
-import { forgetDrafts } from './suggested.ts'
+import { forgetChat, hasChatDrafts, isChatPath, leftFrom, panelNow, ROOM, watchPanel } from './chatpanel.ts'
+import { forgetDrafts, hasDrafts } from './suggested.ts'
 import { SearchPalette, type PageLink } from './palette.tsx'
 import { match, navigate, useLocation } from './router.ts'
-import { ErrorBox, Link, Loading } from './ui.tsx'
+import { ConfirmDialog, ErrorBox, Link, Loading } from './ui.tsx'
 
 type Counts = { inbox: number; plans: number; approvals: number }
 /** `/api/counts`: the counts, and where backups go unencrypted. */
@@ -219,6 +219,8 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
   }, [path, search])
   const [menu, setMenu] = useState<string | null>(null)
   const [palette, setPalette] = useState(false)
+  // What a reload would lose, while the owner is asked about it.
+  const [losing, setLosing] = useState<string | null>(null)
   // The menu closes on its own when the page changes.
   const open = menu === path
   const counts = useCounts(path)
@@ -313,10 +315,25 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
             </ul>
           </div>
         ))}
-        <Link to="/server" className="sidebar-foot" title="This chiro">
-          <Icon name="settings" size={16} />
-          <span>chiro {buildName(session.version, session.commit)}</span>
-        </Link>
+        <div className="sidebar-foot">
+          <Link to="/server" title="This chiro">
+            <Icon name="settings" size={16} />
+            <span>chiro {buildName(session.version, session.commit)}</span>
+          </Link>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Reload chiro"
+            title="Reload chiro"
+            onClick={() => {
+              const lost = unsaved()
+              if (lost) setLosing(lost)
+              else window.location.reload()
+            }}
+          >
+            <Icon name="reload" size={16} />
+          </button>
+        </div>
       </nav>
       {open && <div className="scrim" aria-hidden="true" onClick={() => setMenu(null)} />}
       <main className="content">
@@ -336,6 +353,20 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
         </div>
       </main>
       {beside && <ChatPanel id={panel.id} />}
+      {losing && (
+        <ConfirmDialog
+          title="Reload chiro?"
+          confirm="Reload"
+          danger
+          onConfirm={async () => {
+            window.location.reload()
+            return null
+          }}
+          onClose={() => setLosing(null)}
+        >
+          <p>{losing} will be lost.</p>
+        </ConfirmDialog>
+      )}
       {palette && <SearchPalette pages={pageLinks(pages)} onClose={() => setPalette(false)} />}
       <nav className="tabbar" aria-label="Shortcuts">
         {TABS.map((to) => {
@@ -366,6 +397,17 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
       </nav>
     </div>
   )
+}
+
+/** What this page holds in memory only, so that a reload would lose it; null when there is nothing. */
+function unsaved(): string | null {
+  const lost = [
+    hasDrafts() && 'changes in the inbox that you have not filed',
+    hasChatDrafts() && 'a chat message that you have not sent',
+  ].filter((what) => what !== false)
+  if (lost.length === 0) return null
+  const text = lost.join(' and ')
+  return text[0].toUpperCase() + text.slice(1)
 }
 
 /** What waits for the owner: asked again on every page change and every minute. */
