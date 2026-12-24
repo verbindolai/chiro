@@ -143,6 +143,9 @@ comes in, at intake, on import and after OCR, glyph by glyph against what the pa
   `chiro flags my-vault` proposes one plan that adds their flags (`--dry-run` lists them).
   The web app's Doctor page does both: it checks once a day by itself, and **Mark it…**
   makes the same plan. Flags are only ever added; you take one out yourself.
+- Much hidden text is harmless: a printer's mark beside the page, a field name under a box.
+  **Ignore…** on the Doctor page shows it and stops the doctor from asking about that PDF until
+  the file changes. It is the same decision as `chiro not-an-attack`, kept in the notes file.
 
 ## Moving an existing Johnny.Decimal folder in
 

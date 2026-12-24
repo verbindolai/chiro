@@ -725,7 +725,10 @@ checks it.
 ## The doctor
 
 The Doctor page checks the vault against its format, once a day by itself and when you choose
-**Check now**. `chiro doctor` runs the same check on the command line. A check changes nothing.
+**Check now**. `chiro doctor` runs the same check on the command line. A check changes nothing. It
+covers every document, the inbox and the trash too, so it counts more than the Overview's filed ones.
+Two filed documents are the same when their files have the same SHA-256 checksum: the title, the notes
+and the folder don't count, and a second scan of the same page is another document.
 
 - **Fix this first**: a document may be lost or unprotected. "May be damaged" means the daily full scan
   saw a file change while its size and time stayed the same, which an edit does not do. Bring the file
@@ -735,7 +738,10 @@ The Doctor page checks the vault against its format, once a day by itself and wh
 - **For you to decide**: nothing is lost, but only you know what is right. For two documents with the
   same content, **Compare…** shows both: trash one, or choose **Keep both** and the doctor stops
   asking until there is a further copy. chiro remembers that in its data folder, and `chiro doctor`
-  leaves these out too.
+  leaves these out too. For a PDF with hidden content, **Ignore…** shows what is hidden and stops the
+  doctor from asking until the file changes. No flag is set, so nothing changes for AI clients, and
+  the hidden text stays out of what they read. **Mark them…** instead puts the PDFs in quarantine: AI
+  clients need your approval to read them.
 - **Notes**: valid, and nothing to do, such as folder numbers that are not used.
 
 `chiro doctor` calls the first two groups problems and exits with 1 when there are any. PDFs with

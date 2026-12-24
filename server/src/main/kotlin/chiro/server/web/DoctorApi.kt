@@ -6,10 +6,13 @@ import chiro.core.policy.TierResolver
 import chiro.core.service.Doctor
 import chiro.core.service.IdentityRepair
 import chiro.core.service.KeptDuplicates
+import chiro.core.service.NotAnAttack
 import chiro.core.service.VaultService
 import chiro.core.text.PdfFlags
+import chiro.core.text.PdfInspector
 import chiro.core.vault.CacheDir
 import chiro.core.vault.Document
+import chiro.core.vault.Location
 import chiro.core.vault.Problem
 import chiro.core.vault.VaultSnapshot
 import io.ktor.http.HttpStatusCode
@@ -41,6 +44,8 @@ data class DoctorDocument(
     val id: String? = null,
     val path: String,
     val title: String,
+    /** The file's SHA-256: equal for documents with the same bytes. */
+    val sha256: String? = null,
 )
 
 /** One finding: where, what, and the document it is about, for a link. */
@@ -61,6 +66,9 @@ data class DoctorFinding(
     val byRule: Boolean = false,
     /** A file that changed under the same size and time: the owner can say the change was theirs. */
     val damaged: Boolean = false,
+    /** For a PDF with hidden content: the flags it lacks, or those the owner ignores, and what the check found. */
+    val flags: List<String> = emptyList(),
+    val found: String? = null,
 )
 
 /** The findings of one kind, with what it means and what to do. */
@@ -83,7 +91,11 @@ data class DoctorReport(
     val millis: Long,
     /** `owner` (the Doctor page) or `schedule` (after the daily full scan). */
     val trigger: String,
+    /** Every document of the vault: the filed ones, the inbox and the trash. */
     val documents: Int,
+    val filed: Int = 0,
+    val inbox: Int = 0,
+    val trash: Int = 0,
     val folderNotes: Int,
     /** False without a readable policies.yaml: tiers were not checked. */
     val tiers: Boolean,
@@ -95,7 +107,17 @@ data class DoctorReport(
     val repairs: List<String> = emptyList(),
     /** Duplicates the owner keeps on purpose. */
     val kept: List<DoctorFinding> = emptyList(),
-)
+    /** PDFs whose hidden content the owner ignores. */
+    val ignored: List<DoctorFinding> = emptyList(),
+) {
+    /** What the page asks the owner about: every problem, and the PDFs with hidden content that is not marked. */
+    val open: Int get() = kinds.filter { !it.notice || it.code == FLAGS_MISSING }.sumOf { it.findings.size }
+}
+
+/** The kind of the PDFs with hidden content that is not marked, as a report names it. */
+private val FLAGS_MISSING =
+    Problem.Code.FLAGS_MISSING.name
+        .lowercase()
 
 /** A check that runs now. */
 @Serializable
@@ -169,6 +191,9 @@ class DoctorRuns(
 
         @Volatile
         var cancel = false
+
+        /** Something changed while it ran: it checks once more before it ends. */
+        var again = false
     }
 
     fun state(): DoctorState {
@@ -205,6 +230,26 @@ class DoctorRuns(
         }
         return true
     }
+
+    /** Checks after a change of the owner's: a check that runs already may have missed it and goes round again. */
+    fun recheck() {
+        synchronized(current) {
+            current.get()?.let {
+                it.again = true
+                return
+            }
+        }
+        start(OWNER)
+    }
+
+    /** Whether [run] is done; false when it has to check once more. */
+    private fun done(run: Run): Boolean =
+        synchronized(current) {
+            val again = run.again && !run.cancel
+            run.again = false
+            if (!again) current.set(null)
+            !again
+        }
 
     /** Asks the running check to stop; false when none runs. A cancelled scheduled check waits for the next full scan. */
     fun cancel(): Boolean {
@@ -246,6 +291,16 @@ class DoctorRuns(
 
     private fun work(run: Run) {
         try {
+            do check(run) while (!done(run))
+        } catch (e: Throwable) {
+            // Not even an Error leaves a check that never ends behind.
+            current.set(null)
+            throw e
+        }
+    }
+
+    private fun check(run: Run) {
+        try {
             val snapshot = vault.snapshot ?: vault.sync().let { vault.snapshot!! }
             val policies = runCatching { Policies.of(snapshot) }.getOrNull()
             CacheDir.ensure(vault.vault.resolve(CacheDir.NAME))
@@ -280,8 +335,6 @@ class DoctorRuns(
         } catch (e: Exception) {
             log.warn("doctor ({}) failed", run.trigger, e)
             failure = e.message ?: e.javaClass.simpleName
-        } finally {
-            current.set(null)
         }
     }
 
@@ -347,6 +400,9 @@ class DoctorRuns(
                 snapshot.documents.flatMap { d -> listOfNotNull(d.path, d.notesPath).map { it to d } }.toMap()
             val resolver = policies?.let { TierResolver(it, snapshot.folderNotes) }
 
+            val missing = result.pdfs.missing.associateBy { it.document.path }
+            val zones = snapshot.documents.groupingBy { it.location.zone }.eachCount()
+
             fun title(document: Document) = summary(document, null).title
 
             fun finding(problem: Problem): DoctorFinding {
@@ -367,7 +423,7 @@ class DoctorRuns(
                         plain.copy(
                             copies =
                                 Doctor.copies(snapshot, problem.path).map {
-                                    DoctorDocument(it.meta.id, it.path, title(it))
+                                    DoctorDocument(it.meta.id, it.path, title(it), snapshot.hashes[it.path])
                                 },
                         )
                     }
@@ -382,6 +438,11 @@ class DoctorRuns(
                             above = if (byRule) rule else resolution.folderTier,
                             byRule = byRule,
                         )
+                    }
+
+                    Problem.Code.FLAGS_MISSING -> {
+                        val pdf = missing[problem.path] ?: return plain
+                        plain.copy(flags = pdf.flags, found = pdf.description)
                     }
 
                     else -> plain
@@ -408,6 +469,9 @@ class DoctorRuns(
                 millis = result.took.toMillis(),
                 trigger = trigger,
                 documents = snapshot.documents.size,
+                filed = zones[Location.Zone.VAULT] ?: 0,
+                inbox = zones[Location.Zone.INBOX] ?: 0,
+                trash = zones[Location.Zone.TRASH] ?: 0,
                 folderNotes = snapshot.folderNotes.size,
                 tiers = policies != null,
                 problems = result.problems.size,
@@ -415,6 +479,17 @@ class DoctorRuns(
                 kinds = kinds(result.problems, notice = false) + kinds(result.notices, notice = true),
                 repairs = result.repairs.map { IdentityRepair.describe(it) },
                 kept = result.kept.sortedBy { it.path }.map { finding(it) },
+                ignored =
+                    result.pdfs.ignored.map {
+                        DoctorFinding(
+                            it.document.path,
+                            it.description,
+                            it.document.meta.id,
+                            title(it.document),
+                            flags = it.flags,
+                            found = it.description,
+                        )
+                    },
             )
         }
     }
@@ -425,6 +500,13 @@ class DoctorRuns(
 data class KeepRequest(
     val documents: List<String>,
     val keep: Boolean = true,
+)
+
+/** A PDF's hidden content: whether the owner ignores it, or the doctor asks again. */
+@Serializable
+data class HiddenRequest(
+    val document: String,
+    val ignore: Boolean = true,
 )
 
 /** The Doctor page: the last check, a new one, cancelling it, and what the owner answers to its findings. */
@@ -454,7 +536,7 @@ internal fun Route.doctorRoutes(context: OwnerContext) {
         } else {
             runs().kept.forget(ids)
         }
-        runs().start(DoctorRuns.OWNER)
+        runs().recheck()
         call.respond(runs().state())
     }
     // A change chiro took for damage was the owner's own: its bytes are accepted.
@@ -463,7 +545,41 @@ internal fun Route.doctorRoutes(context: OwnerContext) {
         if (!context.vault.acceptChange(document.meta.id!!)) {
             throw ApiException(HttpStatusCode.Conflict, "chiro has no doubt about this file any more. Check again.")
         }
-        runs().start(DoctorRuns.OWNER)
+        runs().recheck()
+        call.respond(runs().state())
+    }
+    // The hidden content itself, so the owner reads it before ignoring it.
+    get("/doctor/hidden/{id}") {
+        val document = context.document(context.snapshot(), call.parameters["id"].orEmpty())
+        val inspection =
+            document
+                .takeIf { it.path.endsWith(".pdf", ignoreCase = true) }
+                ?.let { PdfInspector.inspect(context.vault.vault.resolve(it.path)) }
+                ?: throw ApiException(HttpStatusCode.Conflict, "chiro can’t read this PDF.")
+        call.respond(findings(inspection))
+    }
+    // Hidden content that is harmless: a decision in the document's notes, for its present bytes.
+    post("/doctor/hidden") {
+        val request = call.receive<HiddenRequest>()
+        val snapshot = context.snapshot()
+        val document = context.document(snapshot, request.document)
+        val verdicts = PdfFlags.Verdicts(context.vault.vault.resolve(".chiro/doctor/pdfs.json"))
+        if (!verdicts.exists) throw ApiException(HttpStatusCode.Conflict, "Run a check first.")
+        val found = PdfFlags.check(context.vault.vault, snapshot, verdicts)
+        val missing = found.missing.firstOrNull { it.document.path == document.path }
+        val ignored = found.ignored.firstOrNull { it.document.path == document.path }
+        try {
+            applying {
+                when {
+                    request.ignore && missing != null -> NotAnAttack.ignore(context.vault, missing)
+                    !request.ignore && ignored != null -> NotAnAttack.askAgain(context.vault, ignored)
+                    else -> throw ApiException(HttpStatusCode.Conflict, "This is out of date. Check again.")
+                }
+            }
+        } catch (e: IllegalArgumentException) {
+            throw ApiException(HttpStatusCode.Conflict, e.message ?: "This PDF cannot be ignored.")
+        }
+        runs().recheck()
         call.respond(runs().state())
     }
     // The flags the last check found missing, as one plan to review (what `chiro flags` proposes).

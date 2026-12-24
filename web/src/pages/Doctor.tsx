@@ -1,13 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, CHANGED, message } from '../api.ts'
 import { DOCTOR, RESTORING } from '../docs.ts'
-import { asks, folderName, nameOf, noteLine, verdict, wordsFor } from '../doctorwords.ts'
-import { count, formatDate, relative } from '../format.ts'
+import { asks, covered, folderName, nameOf, noteLine, verdict, wordsFor } from '../doctorwords.ts'
+import { clearable, count, formatDate, relative } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { PlanCard } from '../planview.tsx'
+import { HiddenText } from '../quarantine.tsx'
 import { navigate } from '../router.ts'
 import { Thumb } from '../thumbs.tsx'
-import type { DocDetail, DoctorDocument, DoctorFinding, DoctorKind, DoctorReport, DoctorRunning, DoctorState, PlanView } from '../types.ts'
+import type { DocDetail, DoctorDocument, DoctorFinding, DoctorKind, DoctorReport, DoctorRunning, DoctorState, PdfFindings, PlanView } from '../types.ts'
 import { ConfirmDialog, Copy, DocsLink, Empty, ErrorBox, FoldRow, FolderName, Link, Loading, Notice, PageHeader, StateHead } from '../ui.tsx'
 
 /** How many findings of a kind get a row each; more are one row that opens. */
@@ -82,6 +83,7 @@ export default function Doctor() {
 
 function Verdict({ report }: { report: DoctorReport }) {
   const { ok, title } = verdict(report.kinds)
+  const { total, where } = covered(report)
   return (
     <StateHead
       icon={ok ? 'check' : 'alert'}
@@ -89,7 +91,8 @@ function Verdict({ report }: { report: DoctorReport }) {
       title={title}
       line={
         <>
-          {count(report.documents, 'document')} checked <span title={report.finished}>{relative(report.finished)}</span>
+          {total} <span title={report.finished}>{relative(report.finished)}</span>
+          {where && `: ${where}`}
           {!report.tiers && '. Tiers were not checked, because chiro can’t read policies.yaml'}
         </>
       }
@@ -101,7 +104,8 @@ function Findings({ report, send, recheck }: { report: DoctorReport; send: Send;
   const open = report.kinds.filter(asks)
   const notes = report.kinds.filter((k) => !asks(k))
   const kept = report.kept ?? []
-  const quiet = notes.reduce((n, k) => n + k.findings.length, 0) + kept.length + report.repairs.length
+  const ignored = report.ignored ?? []
+  const quiet = notes.reduce((n, k) => n + k.findings.length, 0) + kept.length + ignored.length + report.repairs.length
   return (
     <>
       {(['fix', 'decide'] as const).map((group) => {
@@ -145,6 +149,15 @@ function Findings({ report, send, recheck }: { report: DoctorReport; send: Send;
                 </ul>
               </FoldRow>
             )}
+            {ignored.length > 0 && (
+              <FoldRow icon="eye" name="the hidden content you ignore" main={`PDFs whose hidden content you ignore (${ignored.length})`}>
+                <ul className="doctor-places">
+                  {ignored.map((f) => (
+                    <Ignored key={f.path} finding={f} send={send} />
+                  ))}
+                </ul>
+              </FoldRow>
+            )}
             {report.repairs.length > 0 && (
               <FoldRow icon="check" name="what chiro repairs" main={`chiro repairs these by itself (${report.repairs.length})`}>
                 <ul className="doctor-places">
@@ -183,9 +196,12 @@ function One({ kind, finding, send, recheck }: { kind: DoctorKind; finding: Doct
       notice={notice}
     >
       <Places findings={[finding]} />
-      <p className="muted">
-        <Prose text={kind.action} />
-      </p>
+      {/* The row says it already. */}
+      {kind.code !== 'flags_missing' && (
+        <p className="muted">
+          <Prose text={kind.action} />
+        </p>
+      )}
     </FoldRow>
   )
 }
@@ -213,10 +229,24 @@ function Many({ kind, send, recheck }: { kind: DoctorKind; send: Send; recheck: 
       action={together ? action : undefined}
       notice={together ? notice : undefined}
     >
-      <p className="muted">
-        <Prose text={kind.action} />
-      </p>
-      {together ? (
+      {/* The row says it already. */}
+      {kind.code !== 'flags_missing' && (
+        <p className="muted">
+          <Prose text={kind.action} />
+        </p>
+      )}
+      {kind.code === 'flags_missing' ? (
+        <ul className="doctor-places">
+          {shown.map((f) => (
+            <li key={f.path} className="doctor-place-row">
+              <div>
+                <Place finding={f} />
+              </div>
+              <Ignore finding={f} send={send} />
+            </li>
+          ))}
+        </ul>
+      ) : together ? (
         <Places findings={shown} />
       ) : (
         <ul className="doctor-places">
@@ -321,9 +351,12 @@ function useAnswer(
       break
     case 'flags_missing':
       action = (
-        <button type="button" disabled={busy} onClick={() => void ask('/api/doctor/flags')}>
-          Mark {kind.findings.length > 1 ? 'them' : 'it'}…
-        </button>
+        <div className="doctor-actions">
+          {kind.findings.length === 1 && <Ignore finding={finding} send={send} />}
+          <button type="button" disabled={busy} onClick={() => void ask('/api/doctor/flags')}>
+            Mark {kind.findings.length > 1 ? 'them' : 'it'}…
+          </button>
+        </div>
       )
       break
   }
@@ -436,14 +469,14 @@ function Compare({
       onConfirm={onKeep}
       onClose={onClose}
     >
-      <p>The files are identical. Only the folder and the notes can differ.</p>
+      <p>The files are identical, byte for byte: they have the same SHA-256 checksum. Only the folder and the notes can differ.</p>
       {details.error && <ErrorBox error={details.error} onRetry={details.reload} />}
       {!details.data && !details.error && <Loading />}
       {details.data && (
         <div className="doctor-compare">
           <Thumb doc={details.data[0].doc} width={120} />
           <ul>
-            {details.data.map(({ doc }) => (
+            {details.data.map(({ doc }, i) => (
               <li key={doc.id} className="row">
                 <div>
                   <FolderName path={doc.folder} />
@@ -455,6 +488,11 @@ function Compare({
                       .filter(Boolean)
                       .join(', ')}
                   </div>
+                  {copies[i]?.sha256 && (
+                    <div className="muted small">
+                      SHA-256 <code className="break">{copies[i].sha256}</code>
+                    </div>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -476,6 +514,77 @@ function Compare({
       )}
       {error && <ErrorBox error={error} />}
     </ConfirmDialog>
+  )
+}
+
+/**
+ * Ignores a PDF's hidden content, after the owner has read it: the doctor stops listing the file
+ * while it stays the same. JavaScript can't be ignored, so a PDF with nothing else has no button.
+ */
+function Ignore({ finding, send }: { finding: DoctorFinding; send: Send }) {
+  const [asking, setAsking] = useState(false)
+  const [done, setDone] = useState(false)
+  const flags = finding.flags ?? []
+  if (!finding.document || clearable(flags).length === 0) return null
+  // The check that takes it off the list may still run.
+  if (done) return <span className="muted">Ignored</span>
+  return (
+    <>
+      <button type="button" className="ghost" onClick={() => setAsking(true)}>
+        Ignore…
+      </button>
+      {asking && (
+        <IgnoreDialog
+          finding={finding}
+          onConfirm={async () => {
+            const problem = await send('/api/doctor/hidden', { document: finding.document })
+            if (!problem) setDone(true)
+            return problem
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </>
+  )
+}
+
+function IgnoreDialog({ finding, onConfirm, onClose }: { finding: DoctorFinding; onConfirm: () => Promise<string | null>; onClose: () => void }) {
+  const hidden = useLoad(() => api.get<PdfFindings>(`/api/doctor/hidden/${finding.document}`), [finding.document])
+  const flags = finding.flags ?? []
+  return (
+    <ConfirmDialog title={`Ignore what is hidden in ${nameOf(finding)}?`} confirm="Ignore" onConfirm={onConfirm} onClose={onClose}>
+      {flags.includes('injection_suspect') && (
+        <Notice kind="warn">Something in this PDF reads like instructions to an AI model. Ignore it only if you know why it is there.</Notice>
+      )}
+      {hidden.error && <ErrorBox error={hidden.error} onRetry={hidden.reload} />}
+      {!hidden.data && !hidden.error && <Loading />}
+      {hidden.data?.hidden && hidden.data.hidden.length > 0 && <HiddenText pdf={hidden.data} open />}
+      <p>The doctor stops asking about this PDF until the file changes. You can take it back under the notes on this page.</p>
+      <p className="muted">
+        For AI clients nothing changes: they read the document as its tier allows, and chiro always leaves the hidden text out.
+        {flags.includes('javascript') && ' The PDF stays listed for its JavaScript, which can’t be ignored.'}
+      </p>
+    </ConfirmDialog>
+  )
+}
+
+/** A PDF whose hidden content the owner ignores, and the way back. */
+function Ignored({ finding, send }: { finding: DoctorFinding; send: Send }) {
+  const [error, setError] = useState<string | null>(null)
+  const [busy, run] = useFlight()
+  return (
+    <li>
+      <Place finding={finding} />
+      <button
+        type="button"
+        className="link handle"
+        disabled={busy}
+        onClick={() => void run(async () => setError(await send('/api/doctor/hidden', { document: finding.document, ignore: false })))}
+      >
+        Ask again
+      </button>
+      {error && <ErrorBox error={error} />}
+    </li>
   )
 }
 
@@ -540,7 +649,7 @@ function Place({ finding }: { finding: DoctorFinding }) {
   return (
     <>
       <Where path={finding.path} document={finding.document} />
-      <div className="muted break">{finding.message}</div>
+      <div className="muted break">{finding.found ?? finding.message}</div>
     </>
   )
 }

@@ -93,7 +93,7 @@ function Finding({ flag, pdf, injection }: { flag: string; pdf?: PdfFindings | n
  * It is the file's own text and untrusted: a text node, never HTML or a link, and whatever it says
  * to a model is only shown.
  */
-function HiddenText({ pdf }: { pdf: PdfFindings }) {
+export function HiddenText({ pdf, open = false }: { pdf: PdfFindings; open?: boolean }) {
   const runs = pdf.hidden ?? []
   const [all, setAll] = useState(false)
   const shown = all ? runs : runs.slice(0, RUNS_SHOWN)
@@ -101,9 +101,9 @@ function HiddenText({ pdf }: { pdf: PdfFindings }) {
   const pages = [...new Set(runs.map((r) => r.page))].sort((a, b) => a - b)
   const characters = pdf.hiddenCharacters ?? runs.reduce((n, r) => n + r.text.replace(/\s/g, '').length, 0)
   return (
-    <details className="why-flagged">
+    <details className="why-flagged" open={open}>
       <summary>
-        Show the hidden text <span className="muted">({count(characters, 'character')} on {pageList(pages, (pdf.hiddenMore ?? 0) > 0)})</span>
+        {open ? 'The hidden text' : 'Show the hidden text'} <span className="muted">({count(characters, 'character')} on {pageList(pages, (pdf.hiddenMore ?? 0) > 0)})</span>
       </summary>
       <ol className="hidden-runs">
         {shown.map((r, i) => (

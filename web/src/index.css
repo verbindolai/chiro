@@ -3960,6 +3960,18 @@ table.providers tr.more td {
   gap: 0.6rem;
 }
 
+/* What is wrong at the left, its button at the right end. */
+.doctor-place-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.doctor-place-row > div {
+  min-width: 0;
+}
+
 .doctor-actions {
   display: flex;
   flex-wrap: wrap;

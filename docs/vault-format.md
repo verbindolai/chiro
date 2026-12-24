@@ -113,7 +113,8 @@ Your own notes. chiro never edits this section.
   into the vault outside chiro), `mirror:<name>` from a mirror's inbox, or `client:<id>` from an
   AI client, for a document it added to the inbox or a note it proposed.
 - `flags` (`hidden_text`, `javascript`, `injection_suspect`) are set by chiro's checks of what a
-  PDF hides from a reader; only you take one out.
+  PDF hides from a reader; only you take one out. `injection_cleared` and `hidden_text_cleared` hold
+  the SHA-256 of the file you decided is harmless: while it matches, no check asks for the flag.
 
 ## Folder notes and tiers
 

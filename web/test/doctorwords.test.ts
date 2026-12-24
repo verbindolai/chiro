@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { asks, nameOf, verdict, wordsFor } from '../src/doctorwords.ts'
+import { asks, covered, nameOf, verdict, wordsFor } from '../src/doctorwords.ts'
 import type { DoctorFinding, DoctorKind } from '../src/types.ts'
 
 const kind = (code: string, findings: Partial<DoctorFinding>[], notice = false): DoctorKind => ({
@@ -17,6 +17,16 @@ test('the verdict counts only what may be lost', () => {
   assert.equal(verdict([kind('duplicate_content', [{}]), kind('number_gap', [{}], true)]).ok, true)
   assert.equal(verdict([kind('hash_mismatch', [{}])]).title, '1 document may be damaged')
   assert.equal(verdict([kind('hash_mismatch', [{}]), kind('bad_frontmatter', [{}])]).title, '2 things to fix')
+})
+
+test('the check says where its documents are, unless all are filed or a report does not know', () => {
+  assert.deepEqual(covered({ documents: 742, filed: 627, inbox: 0, trash: 115 }), {
+    total: '742 documents checked',
+    where: '627 filed and 115 in the trash',
+  })
+  assert.equal(covered({ documents: 6, filed: 3, inbox: 1, trash: 2 }).where, '3 filed, 1 in the inbox and 2 in the trash')
+  assert.equal(covered({ documents: 3, filed: 3, inbox: 0, trash: 0 }).where, null)
+  assert.equal(covered({ documents: 742 }).where, null)
 })
 
 test('a duplicate names its folders, a tier the one that counts', () => {

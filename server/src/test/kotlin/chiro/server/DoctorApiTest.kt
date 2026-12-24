@@ -88,6 +88,18 @@ class DoctorApiTest {
             // The overview shows the last check; the page shows it again without a new run.
             val overview = browser.json("/api/overview").jsonObject["doctor"]!!.jsonObject
             assertEquals(2, overview["problems"]!!.jsonPrimitive.int)
+            // … with what the page asks: the problems, and the PDF that is not marked.
+            assertEquals(3, overview["open"]!!.jsonPrimitive.int)
+            // Every document counts, and the report says where they are.
+            val counts = listOf("filed", "inbox", "trash").map { last[it]!!.jsonPrimitive.int }
+            assertEquals(last["documents"]!!.jsonPrimitive.int, counts.sum())
+            assertEquals(
+                browser
+                    .json("/api/overview")
+                    .jsonObject["filed"]!!
+                    .jsonPrimitive.int,
+                counts[0],
+            )
 
             // The missing flags become one plan, for review.
             val plan = browser.postJson("/api/doctor/flags")
@@ -120,6 +132,15 @@ class DoctorApiTest {
                     .firstOrNull { original.meta.id in it }
             val ids = assertNotNull(copies(browser.settled()))
             assertEquals(2, ids.size)
+            val hashes =
+                kinds(browser.json("/api/doctor"))
+                    .getValue("duplicate_content")
+                    .jsonObject["findings"]!!
+                    .jsonArray
+                    .flatMap { it.jsonObject["copies"]!!.jsonArray }
+                    .filter { it.str("id") in ids }
+                    .map { it.str("sha256") }
+            assertEquals(listOf(original.meta.sha256, original.meta.sha256), hashes)
             val named = ids.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
 
             browser.postJson("/api/doctor/keep", """{"documents":$named}""")
@@ -143,6 +164,48 @@ class DoctorApiTest {
                     .meta.id
             val refused = browser.post("/api/doctor/keep", """{"documents":["${ids[0]}","$other"]}""")
             assertEquals(HttpStatusCode.Conflict, refused.status)
+        }
+
+    @Test
+    fun `the owner reads hidden content, ignores it, and is asked again on request`() =
+        testApplication {
+            start()
+            val browser = signedIn(vault)
+            browser.postJson("/api/doctor/run")
+
+            fun pdfs(state: JsonElement) =
+                kinds(state)["flags_missing"]
+                    ?.jsonObject
+                    ?.get("findings")
+                    ?.jsonArray
+                    .orEmpty()
+
+            fun ignored(state: JsonElement) = state.jsonObject["last"]!!.jsonObject["ignored"]!!.jsonArray
+            val finding = pdfs(browser.settled()).single()
+            assertEquals(2, finding.jsonObject["flags"]!!.jsonArray.size)
+            assertFalse("missing" in finding.str("found")!!)
+            val id = finding.str("document")!!
+            assertTrue(
+                browser
+                    .json("/api/doctor/hidden/$id")
+                    .jsonObject["hidden"]!!
+                    .jsonArray
+                    .isNotEmpty(),
+            )
+
+            browser.postJson("/api/doctor/hidden", """{"document":"$id"}""")
+            val after = browser.settled()
+            assertTrue(pdfs(after).isEmpty())
+            assertEquals(id, ignored(after).single().str("document"))
+            assertEquals(
+                HttpStatusCode.Conflict,
+                browser.post("/api/doctor/hidden", """{"document":"$id"}""").status,
+            )
+
+            browser.postJson("/api/doctor/hidden", """{"document":"$id","ignore":false}""")
+            val again = browser.settled()
+            assertEquals(id, pdfs(again).single().str("document"))
+            assertTrue(ignored(again).isEmpty())
         }
 
     @Test

@@ -208,7 +208,7 @@ data class HiddenRun(
 /** At most this many runs of hidden text go to the app; the rest are counted. */
 const val HIDDEN_RUNS = 50
 
-private fun findings(inspection: PdfInspection): PdfFindings {
+internal fun findings(inspection: PdfInspection): PdfFindings {
     val runs = inspection.hiddenSpans
     return PdfFindings(
         hidden = runs.take(HIDDEN_RUNS).map { HiddenRun(it.page, it.kind.label, it.text) },

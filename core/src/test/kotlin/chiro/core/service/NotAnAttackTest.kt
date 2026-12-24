@@ -157,6 +157,35 @@ class NotAnAttackTest {
     }
 
     @Test
+    fun `hidden content the owner ignores is not asked about until the bytes change, and can be asked again`() {
+        fun fibre() = sample("fibre-invoice-2026-10")
+
+        fun check() = PdfFlags.check(vault, service.snapshot!!)
+        val before = fibre().meta.raw
+        val missing = check().missing.single { it.document.meta.id == fibre().meta.id }
+
+        NotAnAttack.ignore(service, missing)
+        assertEquals(emptyList(), fibre().meta.flags, "no flag comes or goes")
+        assertTrue(check().missing.none { it.document.meta.id == fibre().meta.id })
+        val ignored = check().ignored.single { it.document.meta.id == fibre().meta.id }
+        assertEquals(listOf("injection_suspect", "hidden_text"), ignored.flags)
+        assertEquals(missing.description, ignored.description)
+
+        NotAnAttack.askAgain(service, ignored)
+        assertEquals(before, fibre().meta.raw)
+        assertEquals(missing.flags, check().missing.single { it.document.meta.id == fibre().meta.id }.flags)
+
+        NotAnAttack.ignore(service, check().missing.single { it.document.meta.id == fibre().meta.id })
+        vault.resolve(fibre().path).appendText("%edited\n")
+        service.sync()
+        assertTrue(check().ignored.none { it.document.meta.id == fibre().meta.id }, "new bytes are a new question")
+        assertEquals(listOf("injection_suspect", "hidden_text"), fibre().meta.flags)
+
+        val script = PdfFlags.Missing(fibre(), "a script", listOf(Flags.JAVASCRIPT))
+        assertFailsWith<IllegalArgumentException> { NotAnAttack.ignore(service, script) }
+    }
+
+    @Test
     fun `an unknown document is refused`() {
         assertFailsWith<IllegalArgumentException> { NotAnAttack.decide(service, listOf("01JDX4Q8M3K7R2B6YQ9T0C5W1E")) }
     }
