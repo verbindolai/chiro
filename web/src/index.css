@@ -3775,6 +3775,11 @@ label.check > input {
   opacity: 0.75;
 }
 
+/* Revoked clients, folded away under the list. */
+.clients-revoked {
+  margin-top: 1.5rem;
+}
+
 .client-body {
   margin-top: 0.75rem;
   display: grid;

@@ -646,7 +646,9 @@ private fun byName(
     when {
         by == "user" -> "you"
         by == "chiro" -> "chiro"
-        by.startsWith("client:") -> clients.find(by.removePrefix("client:"))?.name?.let { "$it (client)" }
+        by.startsWith("client:") ->
+            clients.find(by.removePrefix("client:"))?.name?.let { "$it (client)" }
+                ?: "a deleted client"
         // A device's change through a mirror that writes back.
         by.startsWith("mirror:") -> "mirror ${by.removePrefix("mirror:")}"
         else -> null

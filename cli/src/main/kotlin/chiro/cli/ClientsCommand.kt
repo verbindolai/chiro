@@ -22,7 +22,7 @@ import com.github.ajalt.clikt.parameters.types.choice
 /** `chiro clients`: who may connect to the gateway and what they may see. */
 class ClientsCommand : CliktCommand(name = "clients") {
     override fun help(context: Context) =
-        "AI clients: add, list, revoke, set what they see.\n\n" +
+        "AI clients: add, list, revoke, delete, set what they see.\n\n" +
             "An AI client connects to chiro's MCP gateway with a token, which add shows once. Its tier limit " +
             "says which documents it sees; writes says whether it may propose plans."
 
@@ -30,7 +30,14 @@ class ClientsCommand : CliktCommand(name = "clients") {
 }
 
 fun clientsCommand() =
-    ClientsCommand().subcommands(ClientsList(), ClientsAdd(), ClientsRevoke(), ClientsLimit(), ClientsWrites())
+    ClientsCommand().subcommands(
+        ClientsList(),
+        ClientsAdd(),
+        ClientsRevoke(),
+        ClientsDelete(),
+        ClientsLimit(),
+        ClientsWrites(),
+    )
 
 private fun <T> admin(block: () -> T): T =
     try {
@@ -133,6 +140,21 @@ class ClientsRevoke : CliktCommand(name = "revoke") {
         admin {
             val client = ClientAdmin(service(vault), redacts = PiiDetector.fromEnvironment() != null).revoke(id)
             echo("Revoked ${client.name} (${client.short()}). It keeps its entry, so the logs still name it.")
+        }
+}
+
+class ClientsDelete : CliktCommand(name = "delete") {
+    override fun help(context: Context) =
+        "Delete a revoked client's entry for good.\n\n" +
+            "The audit log keeps its requests, but old plans no longer show its name."
+
+    private val vault by vaultArgument()
+    private val id by argument("CLIENT", help = "Its id, or its last characters as chiro clients list shows them")
+
+    override fun run() =
+        admin {
+            val client = ClientAdmin(service(vault), redacts = PiiDetector.fromEnvironment() != null).delete(id)
+            echo("Deleted ${client.name} (${client.short()}).")
         }
 }
 

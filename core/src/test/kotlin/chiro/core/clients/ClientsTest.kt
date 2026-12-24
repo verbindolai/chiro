@@ -108,6 +108,24 @@ class ClientsTest {
         assertNull(ClientRegistry.parse(revoked).authenticate("t"))
         assertEquals(added.lines().size + 1, revoked.lines().size)
 
+        // Only a revoked one can be deleted, and its lines are all that goes.
+        assertFailsWith<IllegalArgumentException> { ClientsFile.delete(limited, client.id) }
+        assertEquals(
+            ClientsFile.setLimit(commented, "01M9GHX1E0VWM8DPPA46AAT04C", "redacted"),
+            ClientsFile.delete(revoked, client.id),
+        )
+        val between = ClientsFile.revoke(limited, "01M9R936E0AWFR7P2M7R1Q0A81", "2026-12-21T09:00:00+01:00")
+        val without = ClientsFile.delete(between, "01M9R936E0AWFR7P2M7R1Q0A81")
+        assertEquals(
+            ClientRegistry.parse(limited).clients.filter { it.id != "01M9R936E0AWFR7P2M7R1Q0A81" },
+            ClientRegistry.parse(without).clients,
+        )
+        val only =
+            "chiro: 0\nclients: # mine\n" + ClientsFile.add(ClientsFile.EMPTY, client).substringAfter("clients:\n")
+        val none = ClientsFile.delete(ClientsFile.revoke(only, client.id, "2026-12-21T09:00:00+01:00"), client.id)
+        assertEquals("chiro: 0\nclients: [] # mine\n", none)
+        assertEquals(listOf(client), ClientRegistry.parse(ClientsFile.add(none, client)).clients)
+
         val first = ClientsFile.add(ClientsFile.EMPTY, client)
         assertEquals("chiro: 0\nclients:\n  - id: ${client.id}", first.lines().take(3).joinToString("\n"))
         assertEquals(listOf(client), ClientRegistry.parse(first).clients)
@@ -116,7 +134,7 @@ class ClientsTest {
     }
 
     @Test
-    fun `the owner adds a client, changes its limit and revokes it, each journalled`() {
+    fun `the owner adds a client, changes its limit, revokes and deletes it, each journalled`() {
         val vault = temp.resolve("vault").also { sample.toFile().copyRecursively(it.toFile()) }
         val service = VaultService(vault).also { it.sync() }
         val admin = ClientAdmin(service)
@@ -151,8 +169,16 @@ class ClientsTest {
         assertFailsWith<IllegalArgumentException> { admin.revoke(created.client.id) }
         assertFailsWith<IllegalArgumentException> { admin.revoke("HZHX62") } // the classifier has no token
 
+        assertFailsWith<IllegalArgumentException> { admin.delete("0A81") } // not revoked
+        admin.delete(created.client.id)
+        assertNull(admin.list().firstOrNull { it.id == created.client.id })
+        assertFailsWith<IllegalArgumentException> { admin.delete(created.client.id) }
+
         val events = service.journal()!!.read().filter { it.type == JournalEvent.CLIENT_CHANGED }
-        assertEquals(listOf("added", "tier_limit redacted -> ask", "revoked"), events.map { it.change })
+        assertEquals(
+            listOf("added", "tier_limit redacted -> ask", "revoked", "deleted Claude Code (Mac)"),
+            events.map { it.change },
+        )
         assertTrue(events.all { it.by == "user" })
     }
 }

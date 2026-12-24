@@ -665,7 +665,7 @@ class CliTest {
     }
 
     @Test
-    fun `clients add prints a token once, limit needs --yes to raise, revoke keeps the entry`() {
+    fun `clients add prints a token once, limit needs --yes to raise, revoke keeps the entry until it is deleted`() {
         val vault = copyOfSampleVault("clients").toString()
         val added = chiro().test(listOf("clients", "add", vault, "--name", "Claude Code (Mac)"))
         assertEquals(0, added.statusCode, added.stderr)
@@ -692,9 +692,12 @@ class CliTest {
         assertEquals(0, raised.statusCode, raised.stderr)
         assertContains(raised.stdout, "Raised Lokaler Agent (Ollama)'s limit from redacted to ask")
 
+        assertEquals(2, chiro().test(listOf("clients", "delete", vault, id)).statusCode)
         assertEquals(0, chiro().test(listOf("clients", "revoke", vault, id)).statusCode)
         assertContains(chiro().test(listOf("clients", "list", vault)).stdout, "Revoked:")
         assertEquals(2, chiro().test(listOf("clients", "revoke", vault, id)).statusCode)
+        assertEquals(0, chiro().test(listOf("clients", "delete", vault, id)).statusCode)
+        assertFalse("Revoked:" in chiro().test(listOf("clients", "list", vault)).stdout)
     }
 
     @Test

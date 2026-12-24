@@ -26,6 +26,18 @@ export default function Clients() {
     if (query.get('add')) navigate('/clients', { replace: true })
   }, [query])
 
+  const revoked = clients.data?.clients.filter((c) => c.revoked) ?? []
+  const current = clients.data?.clients.filter((c) => !c.revoked) ?? []
+  const rowOf = (c: ClientView) => ({
+    c,
+    open: open === c.id,
+    onToggle: () => setOpen(open === c.id ? null : c.id),
+    onChanged: (msg: string) => {
+      setNotice(msg)
+      clients.reload()
+    },
+  })
+
   return (
     <>
       <PageHeader
@@ -95,22 +107,74 @@ export default function Clients() {
       )}
       {clients.error && <ErrorBox error={clients.error} onRetry={clients.reload} />}
       {!clients.data && !clients.error && <Loading />}
-      {clients.data?.clients.length === 0 && <Empty icon="clients">No clients yet.</Empty>}
-      {clients.data?.clients.map((c) => (
-        <ClientCard
-          key={c.id}
-          c={c}
-          tiers={clients.data!.tiers}
-          providers={ai.data?.providers ?? []}
-          open={open === c.id}
-          onToggle={() => setOpen(open === c.id ? null : c.id)}
-          onChanged={(msg) => {
-            setNotice(msg)
-            clients.reload()
-          }}
-        />
+      {clients.data && current.length === 0 && <Empty icon="clients">No clients yet.</Empty>}
+      {current.map((c) => (
+        <ClientCard key={c.id} {...rowOf(c)} tiers={clients.data!.tiers} providers={ai.data?.providers ?? []} />
       ))}
+      {revoked.length > 0 && (
+        <details className="clients-revoked">
+          <summary>{revoked.length} revoked</summary>
+          {revoked.map((c) => (
+            <RevokedClient key={c.id} {...rowOf(c)} />
+          ))}
+        </details>
+      )}
     </>
+  )
+}
+
+/** A client that was revoked: when, what it did, and the way to take it off the list for good. */
+function RevokedClient({
+  c,
+  open,
+  onToggle,
+  onChanged,
+}: {
+  c: ClientView
+  open: boolean
+  onToggle: () => void
+  onChanged: (message: string) => void
+}) {
+  async function remove() {
+    try {
+      const done = await api.post<Done>(`/api/clients/${c.id}/delete`, {})
+      onChanged(done.message ?? 'Deleted.')
+    } catch (e) {
+      // The dialog shows why.
+      return message(e)
+    }
+  }
+
+  return (
+    <article className="row client">
+      <header className="plan-head">
+        <div>
+          <strong>{c.name}</strong> {c.kind && <span className="flag">{c.kind}</span>}
+          <div className="muted">
+            Revoked {formatDate(c.revoked)}
+            {c.created && <> · added {formatDate(c.created)}</>}
+          </div>
+        </div>
+        <button type="button" className="ghost" onClick={onToggle} aria-expanded={open}>
+          {open ? 'Close' : 'Manage'}
+        </button>
+      </header>
+      {open && (
+        <div className="client-body">
+          <ActionBar
+            start={
+              <ConfirmButton label="Delete" title={`Delete ${c.name}?`} confirm="Delete now" onConfirm={remove}>
+                <p>
+                  Its activity is no longer shown here, and old plans no longer show its name. The audit log keeps its
+                  requests. This can’t be undone.
+                </p>
+              </ConfirmButton>
+            }
+          />
+          <Activity id={c.id} />
+        </div>
+      )}
+    </article>
   )
 }
 
@@ -161,13 +225,12 @@ function ClientCard({
 
   // A chat of the Chat page never connects, yet passes the same gate: its limit and what it may change are set here too.
   const chat = c.kind === 'chat'
-  const live = c.connects || (chat && !c.revoked)
+  const live = c.connects || chat
   return (
-    <article className={`row client ${live ? '' : 'inactive'}`}>
+    <article className={`row client ${c.kind === 'classifier' && !c.active ? 'inactive' : ''}`}>
       <header className="plan-head">
         <div>
           <strong>{c.name}</strong> {c.kind && <span className="flag">{c.kind}</span>}
-          {c.revoked && <span className="flag">revoked {formatDate(c.revoked)}</span>}
           {c.kind === 'classifier' ? (
             // It never passes the gate: no tier limit, no writes; it sees its classifier view.
             <div className="muted">

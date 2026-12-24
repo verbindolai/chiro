@@ -202,7 +202,7 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
                         addedBy =
                             d.meta.source?.let { source ->
                                 when {
-                                    source.startsWith("client:") -> clients[source]?.name ?: "a removed client"
+                                    source.startsWith("client:") -> clients[source]?.name ?: "a deleted client"
                                     source.startsWith("mirror:") -> "mirror ${source.removePrefix("mirror:")}"
                                     else -> null
                                 }

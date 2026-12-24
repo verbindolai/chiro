@@ -87,11 +87,17 @@ class OwnerSettingsTest {
                 browser.post("/api/clients/$clientId/limit", """{"tier":"sealed","confirm":true}""").status,
             )
             browser.postJson("/api/clients/$clientId/writes", """{"mode":"approve"}""")
+            // Only a revoked client can be deleted.
+            assertEquals(HttpStatusCode.BadRequest, browser.post("/api/clients/$clientId/delete", "{}").status)
             browser.postJson("/api/clients/$clientId/revoke")
             service.sync()
             val client = ClientRegistry.of(service.snapshot!!).find(clientId)!!
             assertEquals("redacted", client.tierLimit)
             assertTrue(client.revoked != null)
+
+            browser.postJson("/api/clients/$clientId/delete")
+            assertEquals("deleted Test Agent", lastEvent().change)
+            assertFalse(clientId in vault.resolve("00-09 System/01 Chiro/clients.yaml").readText())
         }
 
     @Test

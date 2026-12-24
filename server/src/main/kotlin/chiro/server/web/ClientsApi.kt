@@ -292,6 +292,11 @@ internal fun Route.trashAndClientRoutes(context: OwnerContext) {
         val client = admin.revoke(clientId(call.parameters["id"]))
         call.respond(Done(message = "Revoked ${client.name}."))
     }
+    // A revoked client's entry, gone for good; the audit log keeps its requests.
+    post("/clients/{id}/delete") {
+        val client = admin(context).delete(clientId(call.parameters["id"]))
+        call.respond(Done(message = "Deleted ${client.name}."))
+    }
     post("/clients/{id}/limit/preview") {
         val r = call.receive<LimitRequest>()
         val change = admin(context).previewLimit(clientId(call.parameters["id"]), r.tier)

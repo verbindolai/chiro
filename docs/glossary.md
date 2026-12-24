@@ -35,6 +35,7 @@ a new text, take its words from this table. Names in code (types, functions, com
 | Where a backup goes | **backup target**; **repository** only for restic's store inside it | |
 | Ending a mirror | **retire** | revoke |
 | Ending a client | **revoke** | |
+| Taking a revoked client off the list | **delete** | remove |
 | What signs a client in | **token** | key |
 | What signs a CLI import in | **import key** | CLI key |
 | The one-time link of a new chiro | **setup link**, with its **setup code** | |
