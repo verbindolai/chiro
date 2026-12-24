@@ -58,6 +58,8 @@ data class Overview(
 @Serializable
 data class DoctorSummary(
     val problems: Int,
+    /** What the Doctor page asks the owner about ([DoctorReport.open]). */
+    val open: Int,
     val notices: Int,
     val finished: String,
     val running: Boolean = false,
@@ -159,7 +161,15 @@ internal fun Route.overviewRoutes(context: OwnerContext) {
                 doctor =
                     context.doctor?.let { runs ->
                         val state = runs.state()
-                        state.last?.let { DoctorSummary(it.problems, it.notices, it.finished, state.running != null) }
+                        state.last?.let {
+                            DoctorSummary(
+                                it.problems,
+                                it.open,
+                                it.notices,
+                                it.finished,
+                                state.running != null,
+                            )
+                        }
                     },
                 facts = VaultFacts.of(snapshot, OcrNeeds.of(context.vault.vault)),
                 piiCoverage = workers.piiCoverage?.let { Coverage(it.first, it.second) },

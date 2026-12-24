@@ -36,6 +36,19 @@ object PdfFlags {
             SetMetadata(document.meta.id!!, set = Flags.metadata(Flags.union(document.meta.flags, flags)))
     }
 
+    /** A document whose check found flags you cleared for its present bytes: it is not asked about. */
+    data class Ignored(
+        val document: Document,
+        val description: String,
+        val flags: List<String>,
+    )
+
+    /** What a check of every PDF found: the flags that miss, and those you cleared. */
+    data class Found(
+        val missing: List<Missing>,
+        val ignored: List<Ignored>,
+    )
+
     /** What the check of a PDF with certain bytes found: the flags it calls for and its description. */
     @Serializable
     data class Verdict(
@@ -90,19 +103,27 @@ object PdfFlags {
         val exists: Boolean get() = file.exists()
     }
 
+    /** The PDFs of [check] whose flags miss something. */
+    fun missing(
+        root: Path,
+        snapshot: VaultSnapshot,
+        verdicts: Verdicts? = null,
+    ): List<Missing> = check(root, snapshot, verdicts).missing
+
     /**
-     * Every PDF in [snapshot] (of the vault at [root]) with a notes file whose flags miss something.
+     * Every PDF in [snapshot] (of the vault at [root]) with a notes file whose flags miss something,
+     * and every one that would, had you not cleared it.
      * With [verdicts], a PDF whose bytes were checked before is not opened again. [cancelled] is
      * asked before each PDF; when it says yes, the check stops with a [CancellationException], and
      * what it learnt so far stays in [verdicts]. [progress] hears how many of how many are done.
      */
-    fun missing(
+    fun check(
         root: Path,
         snapshot: VaultSnapshot,
         verdicts: Verdicts? = null,
         cancelled: () -> Boolean = { false },
         progress: (done: Int, total: Int) -> Unit = { _, _ -> },
-    ): List<Missing> {
+    ): Found {
         val pdfs =
             snapshot.documents
                 .filter {
@@ -113,20 +134,25 @@ object PdfFlags {
                         it.path.endsWith(".pdf", ignoreCase = true)
                 }.sortedBy { it.path }
         val found = mutableListOf<Missing>()
+        val ignored = mutableListOf<Ignored>()
         try {
             pdfs.forEachIndexed { i, document ->
                 if (cancelled()) throw CancellationException("cancelled")
                 progress(i, pdfs.size)
                 val verdict = verdict(root, document, snapshot.hashes[document.path], verdicts)
                 // A document you cleared stays without the flags you cleared.
-                val missing = Flags.callFor(verdict.flags, document.meta).filter { it !in document.meta.flags }
-                if (missing.isNotEmpty()) found += Missing(document, verdict.description, missing)
+                val (cleared, open) =
+                    verdict.flags
+                        .filter { it !in document.meta.flags }
+                        .partition { Flags.cleared(document.meta, it) }
+                if (open.isNotEmpty()) found += Missing(document, verdict.description, open)
+                if (cleared.isNotEmpty()) ignored += Ignored(document, verdict.description, cleared)
             }
             progress(pdfs.size, pdfs.size)
         } finally {
             verdicts?.let { v -> runCatching { v.save(snapshot.hashes.values.toSet()) } }
         }
-        return found
+        return Found(found, ignored)
     }
 
     private fun verdict(

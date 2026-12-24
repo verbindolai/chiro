@@ -1,6 +1,6 @@
 import { count, tierName } from './format.ts'
 import type { IconName } from './icons.tsx'
-import type { DoctorFinding, DoctorKind } from './types.ts'
+import type { DoctorFinding, DoctorKind, DoctorReport } from './types.ts'
 
 /** How the Doctor page says a kind of finding: one sentence, and what it means for you. */
 export type Words = {
@@ -114,7 +114,7 @@ const WORDS: Record<string, Words> = {
     icon: 'eye',
     one: (f) => `${nameOf(f)} has hidden content`,
     many: (n) => `${n} PDFs have hidden content`,
-    line: () => 'It isn’t marked yet, so clients get it like any other document.',
+    line: () => 'Ignore what is harmless. Mark the rest, and AI clients need your approval to read it.',
   },
   folder_name: {
     group: 'decide',
@@ -225,6 +225,16 @@ export const noteLine = (kind: DoctorKind) => NOTES[kind.code] ?? kind.label
 
 /** The kinds that ask something of the owner: every problem, and the PDFs one plan can mark. */
 export const asks = (kind: DoctorKind) => !kind.notice || kind.code === 'flags_missing'
+
+/** What the check covered: "742 documents checked", and where they are once more than the filed ones count. */
+export function covered(report: Pick<DoctorReport, 'documents' | 'filed' | 'inbox' | 'trash'>): { total: string; where: string | null } {
+  const { documents, filed = 0, inbox = 0, trash = 0 } = report
+  const parts = [`${filed} filed`]
+  if (inbox > 0) parts.push(`${inbox} in the inbox`)
+  if (trash > 0) parts.push(`${trash} in the trash`)
+  const known = filed + inbox + trash
+  return { total: `${count(documents, 'document')} checked`, where: known === documents && parts.length > 1 ? listed(parts) : null }
+}
 
 /** The page's verdict, in one sentence. */
 export function verdict(kinds: DoctorKind[]): { ok: boolean; title: string } {

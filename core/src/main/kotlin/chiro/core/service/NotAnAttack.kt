@@ -4,6 +4,7 @@ import chiro.core.journal.JournalEvent
 import chiro.core.plan.Op
 import chiro.core.plan.Plan
 import chiro.core.plan.SetMetadata
+import chiro.core.text.PdfFlags
 import chiro.core.vault.Document
 import chiro.core.vault.Flags
 import chiro.core.vault.Location
@@ -89,6 +90,40 @@ object NotAnAttack {
             docs[id] = d
             wanted.getOrPut(id) { linkedSetOf() } += if (plan) listOf(Flags.INJECTION_SUSPECT) else clears(d)
         }
+        return clear(service, docs, wanted)
+    }
+
+    /**
+     * Your decision to ignore what the doctor found in a PDF that is not flagged for it: the same as
+     * [decide], for the flags it lacks. No flag comes or goes, so nothing changes for AI clients.
+     */
+    fun ignore(
+        service: VaultService,
+        missing: PdfFlags.Missing,
+    ): Decided {
+        val flags = missing.flags.filter { it in Flags.CLEARABLE }
+        require(flags.isNotEmpty()) { "JavaScript in a PDF cannot be ignored" }
+        val id = missing.document.meta.id!!
+        return clear(service, mapOf(id to missing.document), mapOf(id to flags))
+    }
+
+    /** Takes [ignore] back, as a plan of yours applied at once: the doctor asks about the PDF again. */
+    fun askAgain(
+        service: VaultService,
+        ignored: PdfFlags.Ignored,
+    ): Plan {
+        val keys = ignored.flags.mapNotNull { Flags.CLEARABLE[it] }
+        val plan = service.propose(listOf(SetMetadata(ignored.document.meta.id!!, unset = keys)), "user")
+        service.apply(plan.id)
+        return plan
+    }
+
+    /** Clears each of [docs] of the flags [wanted] names for it, and drops chiro's plans that would flag it. */
+    private fun clear(
+        service: VaultService,
+        docs: Map<String, Document>,
+        wanted: Map<String, Collection<String>>,
+    ): Decided {
         val plan = service.propose(docs.map { (id, d) -> op(d, wanted.getValue(id)) }, "user")
         val events = service.apply(plan.id)
         val cleared = wanted.filterValues { Flags.INJECTION_SUSPECT in it }.keys

@@ -83,7 +83,7 @@ export type Overview = {
   /** When the last snapshot was made. */
   backupAt?: string | null
   /** The doctor's last check; absent before the first. */
-  doctor?: { problems: number; notices: number; finished: string; running: boolean } | null
+  doctor?: { problems: number; open: number; notices: number; finished: string; running: boolean } | null
   /** Counts, sizes, text, format. */
   facts?: VaultFacts | null
   /** Documents the PII check has analysed, of those that need it. */
@@ -117,7 +117,7 @@ export type VaultFacts = {
 }
 
 /** One finding of the doctor: where, what, and the document it is about. */
-export type DoctorDocument = { id?: string | null; path: string; title: string }
+export type DoctorDocument = { id?: string | null; path: string; title: string; sha256?: string | null }
 
 export type DoctorFinding = {
   path: string
@@ -132,6 +132,9 @@ export type DoctorFinding = {
   byRule?: boolean
   /** The file changed under the same size and time: the owner can say the change was theirs. */
   damaged?: boolean
+  /** A PDF with hidden content: the flags it lacks, or those the owner ignores, and what the check found. */
+  flags?: string[]
+  found?: string | null
 }
 
 /** The findings of one kind, with what it means and what to do. */
@@ -150,6 +153,10 @@ export type DoctorReport = {
   /** `owner` or `schedule`. */
   trigger: string
   documents: number
+  /** Where those are; absent in a report of an earlier version. */
+  filed?: number
+  inbox?: number
+  trash?: number
   folderNotes: number
   tiers: boolean
   problems: number
@@ -158,6 +165,8 @@ export type DoctorReport = {
   repairs: string[]
   /** Duplicates the owner keeps on purpose. */
   kept?: DoctorFinding[]
+  /** PDFs whose hidden content the owner ignores. */
+  ignored?: DoctorFinding[]
 }
 
 export type DoctorRunning = {

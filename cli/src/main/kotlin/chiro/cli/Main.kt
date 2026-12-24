@@ -261,6 +261,10 @@ class DoctorCommand : CliktCommand(name = "doctor") {
             echo("")
             echo("${plural(result.kept.size, "duplicate")} you keep on purpose, not listed.")
         }
+        if (result.pdfs.ignored.isNotEmpty()) {
+            echo("")
+            echo("${plural(result.pdfs.ignored.size, "PDF")} with hidden text you ignore, not listed.")
+        }
         if (result.repairs.isNotEmpty()) {
             echo("")
             echo("chiro repairs these itself at its next sync:")

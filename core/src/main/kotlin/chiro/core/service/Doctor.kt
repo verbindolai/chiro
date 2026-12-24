@@ -64,6 +64,8 @@ class Doctor(
         val took: Duration,
         /** Duplicates the owner keeps on purpose; no problem and no notice. */
         val kept: List<Problem> = emptyList(),
+        /** What the PDFs' check found: the flags that miss, each also a notice, and those the owner ignores. */
+        val pdfs: PdfFlags.Found = PdfFlags.Found(emptyList(), emptyList()),
     )
 
     fun check(): Result {
@@ -88,23 +90,25 @@ class Doctor(
         stop()
         progress(Progress(STEP_NUMBERS))
         found += NumberGaps.problems(root, snapshot)
+        var inPdfs = PdfFlags.Found(emptyList(), emptyList())
         if (pdfs) {
             stop()
+            inPdfs =
+                PdfFlags.check(root, snapshot, verdicts, cancelled) { done, total ->
+                    progress(Progress(STEP_PDFS, done, total))
+                }
             found +=
-                PdfFlags
-                    .missing(root, snapshot, verdicts, cancelled) { done, total ->
-                        progress(Progress(STEP_PDFS, done, total))
-                    }.map {
-                        Problem(
-                            Problem.Code.FLAGS_MISSING,
-                            it.document.path,
-                            "${it.description}; flags ${it.flags.joinToString()} missing, chiro flags adds them",
-                        )
-                    }
+                inPdfs.missing.map {
+                    Problem(
+                        Problem.Code.FLAGS_MISSING,
+                        it.document.path,
+                        "${it.description}; flags ${it.flags.joinToString()} missing, chiro flags adds them",
+                    )
+                }
         }
         val (keptOnes, open) = found.partition { it.code == Problem.Code.DUPLICATE_CONTENT && isKept(it) }
         val (notices, problems) = open.partition { isNotice(it) }
-        return Result(problems, notices, repairs, Duration.between(started, clock.instant()), keptOnes)
+        return Result(problems, notices, repairs, Duration.between(started, clock.instant()), keptOnes, inPdfs)
     }
 
     private fun isKept(problem: Problem): Boolean {
@@ -331,7 +335,8 @@ class Doctor(
                     "A PDF whose check finds hidden text, JavaScript or instructions to a model that its `flags` do " +
                         "not say yet: filed before chiro checked for them, or changed since. Until it " +
                         "has them, clients get it like any other document.",
-                    "Propose the missing flags as one plan, then review and apply it.",
+                    "Ignore what is harmless. Mark the rest: one plan, which you review, puts them in quarantine, " +
+                        "and AI clients then need your approval to read them.",
                 ),
                 Kind(
                     Problem.Code.SCHEMA_VIOLATION,

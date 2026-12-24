@@ -605,7 +605,7 @@ internal inline fun <T> proposing(block: () -> T): T =
  */
 internal fun reasons(e: PlanRejected): String = sentences(e.reasons.map { it.replace(PlanEngine.OPERATION, "") })
 
-private inline fun <T> applying(block: () -> T): T =
+internal inline fun <T> applying(block: () -> T): T =
     try {
         block()
     } catch (e: Exception) {
@@ -613,7 +613,7 @@ private inline fun <T> applying(block: () -> T): T =
     }
 
 /** Why a plan is not applied: it is out of date, it expired, or the engine refuses it; null for anything else. */
-private fun refusal(e: Exception): ApiException? =
+internal fun refusal(e: Exception): ApiException? =
     when (e) {
         is StalePlan ->
             ApiException(

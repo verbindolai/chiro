@@ -46,13 +46,13 @@ export default function Overview() {
                 many="plans to review"
                 note={data.clientPlans > 0 ? `${data.clientPlans} from clients` : undefined}
               />
-              {(data.doctor?.problems ?? 0) > 0 && (
+              {(data.doctor?.open ?? 0) > 0 && (
                 <Need
                   to="/doctor"
                   icon="doctor"
-                  count={data.doctor!.problems}
-                  one="problem the doctor found"
-                  many="problems the doctor found"
+                  count={data.doctor!.open}
+                  one="thing the doctor found"
+                  many="things the doctor found"
                   note={`checked ${relative(data.doctor!.finished)}`}
                 />
               )}

@@ -24,6 +24,7 @@ a new text, take its words from this table. Names in code (types, functions, com
 | Removing for good, which cannot be undone | **delete for good** | purge, for the owner's act |
 | The daily job that deletes old trash | **the daily purge** | |
 | A document a check marked as suspicious | **flagged**, its marks are **flags**; while flagged it is **in quarantine**; the owner's decision that ends it is **not an attack** | cleared, unflagged |
+| The owner's decision that a PDF's hidden content is harmless, before it is flagged | **ignore** (the doctor stops asking), **ask again** | dismiss, mute |
 | New files arriving | **inbox** (the folder and the page); **intake** for the step that gives each its notes file and a suggestion | adopt |
 | The list of the owner's own names and numbers | **known secrets** | secrets, alone |
 | Credentials chiro uses at other services (an AI provider's key, a backup's password or account, an ntfy token) | **keys and passwords** in the web app; **secrets** in the environment and the code | credentials |
