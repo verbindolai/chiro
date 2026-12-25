@@ -258,8 +258,8 @@ without a sign-in. Do this once on each device.
 - They arrive while chiro is closed, and while the phone cannot reach chiro. To open or approve
   something, it has to reach chiro again (Tailscale on, for example).
 - chiro hands each push to the browser maker's push service: Google's for Chrome, Mozilla's, Apple's or
-  Microsoft's. The server needs the internet for that. The text is encrypted for your browser; the service sees when a push
-  goes to which device, and from which address. No push names a document.
+  Microsoft's. The server needs the internet for that. The text is encrypted for your browser; the
+  service sees when a push goes to which device, and from which address. No push names a document.
 - The list shows every browser that gets pushes, with a test and **Remove**. Pushes also end when you
   remove the passkey that turned them on, but not when a session ends or is signed out.
 - When the browser stops taking them (chiro was uninstalled, its data was cleared), the list says so.
@@ -288,7 +288,8 @@ topic `chiro`. On Android:
 4. Allow notifications, and tap **Fix now** when the app asks about battery optimization, or pushes
    may come late.
 
-The app's **Send test notification** fails, as the phone may only read. Send a test under **Pushes** on the Server page. From the shell, a test goes to every browser with pushes on and to ntfy:
+The app's **Send test notification** fails, as the phone may only read. Send a test under **Pushes** on the Server page.
+From the shell, a test goes to every browser with pushes on and to ntfy:
 
 ```bash
 docker compose exec chiro chiro approvals test-push

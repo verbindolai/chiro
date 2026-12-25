@@ -105,19 +105,9 @@ class NtfyNotifier(
         request: ApprovalRequest,
         link: String,
     ) {
-        val why =
-            when {
-                request.reasons.any { it.startsWith("bulk brake") } -> "has read a lot this hour"
-                // Values in clear: how many, never which.
-                request.reveal ->
-                    "asks to see ${request.placeholders?.size ?: 0} redacted value(s) in clear, " +
-                        "from a document at tier ${request.tier}"
-                // Tier ids are the vault's own words: no article in front of one fits them all.
-                else -> "asks for a document at tier ${request.tier}"
-            }
         push(
             title = "chiro: approval waiting",
-            message = "${ascii(request.clientName)} $why. Tap to see exactly what it would get.",
+            message = "${ascii(request.clientName)} ${request.why}. Tap to see exactly what it would get.",
             tag = "lock",
             priority = "high",
             click = link,
@@ -153,13 +143,20 @@ class NtfyNotifier(
         title: String,
         message: String,
         urgent: Boolean,
+    ) = notice(title, message, urgent, "")
+
+    override fun notice(
+        title: String,
+        message: String,
+        urgent: Boolean,
+        page: String,
     ) {
         push(
             title = ascii(title),
             message = message,
             tag = if (urgent) "warning" else "information_source",
             priority = if (urgent) "high" else "default",
-            click = base,
+            click = base?.let { it + page },
         )?.let(log)
     }
 

@@ -146,7 +146,7 @@ class ApprovalsDeny : ApprovalsDecide(approve = false) {
 
 class ApprovalsTestPush : CliktCommand(name = "test-push") {
     override fun help(context: Context) =
-        "Send a test push, to check that your devices get it.\n\n" +
+        "Send a test push, to check that it arrives.\n\n" +
             "It goes to the browsers pushes are turned on in (the web app's Server page) and through the ntfy topic " +
             "in CHIRO_NTFY_URL (with CHIRO_NTFY_TOKEN, if set)."
 
