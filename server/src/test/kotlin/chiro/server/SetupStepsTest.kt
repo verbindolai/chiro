@@ -68,7 +68,7 @@ class SetupStepsTest {
             assertEquals("true", setup["card"]!!.jsonPrimitive.content)
             var steps = owner.steps()
             assertEquals(
-                listOf("passkey", "vault", "policies", "services", "phone", "client", "backup"),
+                listOf("passkey", "vault", "policies", "services", "phone", "pushes", "client", "backup"),
                 steps.keys.toList(),
             )
             assertTrue(steps.done("passkey") && steps.done("vault"))
@@ -93,11 +93,14 @@ class SetupStepsTest {
             assertTrue(steps.done("client"))
             assertEquals("Claude Desktop (Laptop)", steps["client"]!!.str("detail"))
 
-            // A phone's session shows; the step waits for pushes too, or the owner's word.
+            // A phone's session is the phone step; pushes are a step of their own, or the owner's word.
             val store = Passkeys.of(vault)
             store.startSession(store.all().first(), "Chrome on Android")
-            assertContains(owner.steps()["phone"]!!.str("detail")!!, "signed in on Chrome on Android; no pushes")
-            assertFalse(owner.steps().done("phone"))
+            assertEquals("signed in on Chrome on Android", owner.steps()["phone"]!!.str("detail"))
+            assertTrue(owner.steps().done("phone"))
+            assertFalse(owner.steps().done("pushes"))
+            owner.postJson("/api/setup/steps/pushes")
+            assertTrue(owner.steps().done("pushes"))
 
             owner.postJson("/api/setup/card", """{"hidden":true}""")
             setup = owner.json("/api/setup").obj

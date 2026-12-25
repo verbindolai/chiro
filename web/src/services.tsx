@@ -72,7 +72,7 @@ const SERVICES: Record<SetupService['id'], { name: string; does: string; how: Re
     does: 'Tells your phone when something needs your approval.',
     how: (
       <>
-        Open chiro on the phone and turn them on there, under <a href="/server#pushes">Pushes on the Server page</a>.
+        Open chiro on each device that should get them, and turn them on there under <a href="/server#pushes">Pushes on the Server page</a>.
       </>
     ),
   },
@@ -134,7 +134,9 @@ export function ServiceList({ services }: { services: SetupService[] }) {
               <details className="setup-how">
                 <summary>How to turn it on</summary>
                 <p>{about.how}</p>
-                <p className="muted">Variables: {s.variables.map((v, i) => [i > 0 && ', ', <code key={v}>{v}</code>])}</p>
+                {s.variables.length > 0 && (
+                  <p className="muted">Variables: {s.variables.map((v, i) => [i > 0 && ', ', <code key={v}>{v}</code>])}</p>
+                )}
               </details>
             )}
           </li>

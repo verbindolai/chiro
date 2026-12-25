@@ -7,6 +7,7 @@ export const SETUP_STEPS: { id: SetupStep['id']; title: string }[] = [
   { id: 'policies', title: 'Policies' },
   { id: 'services', title: 'Services' },
   { id: 'phone', title: 'Your phone' },
+  { id: 'pushes', title: 'Pushes' },
   { id: 'client', title: 'An AI client' },
   { id: 'backup', title: 'Backups' },
 ]

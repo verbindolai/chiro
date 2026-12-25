@@ -72,7 +72,7 @@ class SetupProgress(
 /** One step of the setup, and whether it is done. */
 @Serializable
 data class StepView(
-    /** `passkey`, `vault`, `policies`, `services`, `phone`, `client` or `backup`. */
+    /** `passkey`, `vault`, `policies`, `services`, `phone`, `pushes`, `client` or `backup`. */
     val id: String,
     val done: Boolean,
     /** What chiro sees of it: "signed in on Android", "Claude Desktop". */
@@ -107,7 +107,7 @@ data class ServiceView(
 )
 
 /** Steps the owner marks done; the rest chiro sees in the vault. */
-private val CONFIRMABLE = setOf("policies", "services", "phone", "client", "backup")
+private val CONFIRMABLE = setOf("policies", "services", "phone", "pushes", "client", "backup")
 
 private val PHONE = Regex("Android|iOS|iPadOS")
 
@@ -145,12 +145,10 @@ internal fun steps(context: OwnerContext): List<StepView> {
         StepView("services", "services" in confirmed, "$on of ${services.size} on"),
         StepView(
             "phone",
-            "phone" in confirmed || (phone != null && context.pushes),
-            listOf(
-                phone?.let { "signed in on ${it.agent}" } ?: "not signed in on a phone yet",
-                if (context.pushes) "pushes set up" else "no pushes",
-            ).joinToString("; "),
+            "phone" in confirmed || phone != null,
+            phone?.let { "signed in on ${it.agent}" } ?: "not signed in on a phone yet",
         ),
+        StepView("pushes", "pushes" in confirmed || context.pushes),
         StepView(
             "client",
             "client" in confirmed || clients.isNotEmpty(),

@@ -4,7 +4,6 @@ import { CONFIGURATION } from '../docs.ts'
 import { useLoad } from '../hooks.ts'
 import { KeyField, KeySource, StoreNotice } from '../keys.tsx'
 import { Pushes } from '../pushes.tsx'
-import { isPushToken } from '../pushtoken.ts'
 import { ServiceList } from '../services.tsx'
 import type { ServerView } from '../types.ts'
 import { ErrorBox, FormPage, Loading, Notice, PageHeader } from '../ui.tsx'
@@ -25,7 +24,7 @@ export default function Server() {
   if (!server.data) return <Loading />
   const s = server.data
   const k = s.keys
-  const secrets = k.secrets.filter((x) => !isPushToken(x.name, s))
+  const secrets = k.secrets
   return (
     <FormPage
       header={
@@ -91,7 +90,7 @@ export default function Server() {
       </section>
       <section className="panel" id="pushes" aria-labelledby="server-pushes">
         <h2 id="server-pushes">Pushes</h2>
-        <Pushes server={s} onChanged={server.reload} />
+        <Pushes onChanged={server.reload} />
       </section>
       <section className="panel" aria-labelledby="server-keys">
         <h2 id="server-keys">Keys and passwords</h2>

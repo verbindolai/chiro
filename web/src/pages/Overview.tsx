@@ -5,6 +5,7 @@ import { bytes, count, formatDate, relative } from '../format.ts'
 import { useLoad } from '../hooks.ts'
 import { Icon, type IconName } from '../icons.tsx'
 import { DocListHead, DocRow, DocsLink, Empty, ErrorBox, Link, Loading, PageHeader, TierBadge } from '../ui.tsx'
+import { PushHint } from '../pushes.tsx'
 import { SETUP_STEPS } from '../setup.ts'
 
 export default function Overview() {
@@ -21,6 +22,7 @@ export default function Overview() {
         <div className="overview">
           <div className="overview-main">
             <SetupCard />
+            <PushHint onChanged={overview.reload} />
             <section className="needs" aria-labelledby="needs-title">
               <h2 id="needs-title">Needs you</h2>
               <Need

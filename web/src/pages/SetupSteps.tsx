@@ -11,13 +11,13 @@ import { Pushes } from '../pushes.tsx'
 import { ServiceList } from '../services.tsx'
 import { SETUP_STEPS } from '../setup.ts'
 import { navigate, useLocation } from '../router.ts'
-import type { ClientView, EnrollLink, PoliciesAnswer, ServerView, SetupService, SetupState, SetupStep } from '../types.ts'
+import type { ClientView, EnrollLink, PoliciesAnswer, SetupService, SetupState, SetupStep } from '../types.ts'
 import { ActionBar, ConfirmDialog, Copy, DocsLink, ErrorBox, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
 import { confirmTouch, passkeyError } from '../webauthn.ts'
 
 
 /**
- * The setup's steps after the vault: policies, services, the phone and an AI client.
+ * The setup's steps after the vault: policies, services, the phone, pushes and an AI client.
  * Each can wait; the Overview keeps the list until every step is done or the owner hides it.
  */
 export default function SetupSteps() {
@@ -90,6 +90,7 @@ export default function SetupSteps() {
             {current === 'phone' && (
               <PhoneStep step={steps.find((s) => s.id === 'phone')} onDone={() => void mark()} onSkip={next} />
             )}
+            {current === 'pushes' && <PushesStep onDone={() => void mark()} onSkip={next} />}
             {current === 'client' && <ClientStep onDone={() => void mark()} onSkip={next} />}
             {current === 'backup' && (
               <BackupStep step={steps.find((s) => s.id === 'backup')} onDone={() => void mark()} onSkip={next} />
@@ -318,7 +319,6 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
   const [link, setLink] = useState<EnrollLink | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, run] = useFlight()
-  const server = useLoad(() => api.get<ServerView>('/api/server'), [])
 
   async function makeLink() {
     setError(null)
@@ -336,7 +336,6 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
   return (
     <>
       {step?.detail && <p className="muted">Now: {step.detail}.</p>}
-      <h3>Sign in on the phone</h3>
       <p>
         Open <code>{window.location.origin}</code> on your phone. If your passkey isn’t synced to it, create a link here and open it there.
       </p>
@@ -376,10 +375,17 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
       )}
       {error && <ErrorBox error={error} />}
 
-      <h3>Pushes</h3>
-      <p>Turn them on in chiro on the phone, here or on the Server page.</p>
-      {server.error && <ErrorBox error={server.error} onRetry={server.reload} />}
-      {server.data && <Pushes server={server.data} onChanged={server.reload} />}
+      <Actions done="Done" onDone={onDone} onSkip={onSkip} />
+    </>
+  )
+}
+
+function PushesStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
+  return (
+    <>
+      <p>chiro can tell you when a client waits for your approval or a backup fails, also while it is closed.</p>
+      <p>Turn pushes on in each browser that should get them. On your phone, the Overview offers it.</p>
+      <Pushes />
       <Actions done="Done" onDone={onDone} onSkip={onSkip} />
     </>
   )

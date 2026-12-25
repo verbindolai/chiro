@@ -1,41 +1,21 @@
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { api, message } from './api.ts'
 import { relative } from './format.ts'
-import { useFlight, useLoad } from './hooks.ts'
-import { KeyField } from './keys.tsx'
-import { isPushToken, NTFY_TOKEN } from './pushtoken.ts'
-import type { PushDevice, PushView, ServerView } from './types.ts'
+import { useFlight, useLoad, useRemembered } from './hooks.ts'
+import type { PushDevice, PushView } from './types.ts'
 import { ConfirmButton, ErrorBox, Loading, Notice } from './ui.tsx'
 import { passkeyError } from './webauthn.ts'
 import { pushHere, turnOff, turnOn } from './webpush.ts'
 
-/** Pushes, on the Server page and in the setup's phone step: to the browsers that have them on, and through ntfy. */
-export function Pushes({ server, onChanged }: { server: ServerView; onChanged: () => void }) {
-  const ntfy = server.services.find((s) => s.id === 'pushes')?.source != null
-  return (
-    <>
-      <Browsers onChanged={onChanged} />
-      {ntfy ? (
-        <>
-          <h3>ntfy</h3>
-          <Ntfy server={server} on onChanged={onChanged} />
-        </>
-      ) : (
-        <details className="setup-how">
-          <summary>Use the ntfy app instead</summary>
-          <Ntfy server={server} on={false} onChanged={onChanged} />
-        </details>
-      )}
-    </>
-  )
-}
+const HINT = 'chiro.pushes.hint'
 
 type Said = { kind: 'ok' | 'error'; text: string }
 
-/** The browsers that get pushes, and turning them on in this one. */
-function Browsers({ onChanged }: { onChanged: () => void }) {
+/** Pushes, on the Server page and in the setup: the browsers that get them, and turning them on in this one. */
+export function Pushes({ onChanged }: { onChanged?: () => void }) {
   const pushes = useLoad(() => api.get<PushView>('/api/push'), [])
   const here = useLoad(pushHere, [])
+  const [, rememberHint] = useRemembered(HINT, 'shown', ['shown', 'hidden'])
   const [said, setSaid] = useState<Said | null>(null)
   const [busy, run] = useFlight()
 
@@ -45,11 +25,11 @@ function Browsers({ onChanged }: { onChanged: () => void }) {
       try {
         setSaid({ kind: 'ok', text: await change() })
       } catch (e) {
-        setSaid({ kind: 'error', text: e instanceof DOMException ? passkeyError(e) : message(e) })
+        setSaid({ kind: 'error', text: problem(e) })
       }
       pushes.reload()
       here.reload()
-      onChanged()
+      onChanged?.()
     })
   }
 
@@ -63,7 +43,11 @@ function Browsers({ onChanged }: { onChanged: () => void }) {
   const remove = (d: PushDevice) =>
     act(async () => {
       const done = await api.del<{ message?: string }>(`/api/push/${d.id}`)
-      if (d.id === id) await turnOff()
+      if (d.id === id) {
+        await turnOff()
+        // Turned off on purpose: the Overview does not offer them here again.
+        rememberHint('hidden')
+      }
       return done.message ?? 'Removed.'
     })
 
@@ -113,78 +97,51 @@ function Browsers({ onChanged }: { onChanged: () => void }) {
   )
 }
 
-/** Pushes through an ntfy server: how to set them up, or a test, and the token. */
-function Ntfy({ server, on, onChanged }: { server: ServerView; on: boolean; onChanged: () => void }) {
-  const store = server.keys.store
-  // The list holds only the keys that are set: an unset token is just its name.
-  const token = server.keys.secrets.find((k) => k.name === NTFY_TOKEN) ?? { name: NTFY_TOKEN }
-  const [pushed, setPushed] = useState<string | null>(null)
+/** On the Overview: offers pushes on a device that gets none, until they are on there or the owner says no. */
+export function PushHint({ onChanged }: { onChanged: () => void }) {
+  const pushes = useLoad(() => api.get<PushView>('/api/push'), [])
+  const here = useLoad(pushHere, [])
+  const [hint, remember] = useRemembered(HINT, 'shown', ['shown', 'hidden'])
+  const [name, setName] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tokenSaid, setTokenSaid] = useState<string | null>(null)
   const [busy, run] = useFlight()
-  // A topic nobody can guess, made here: on ntfy.sh, whoever knows a topic's name can read it.
-  const topic = useMemo(() => {
-    const bytes = crypto.getRandomValues(new Uint8Array(15))
-    return 'chiro-' + Array.from(bytes, (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('')
-  }, [])
 
-  async function test() {
-    setPushed(null)
-    setError(null)
-    await run(async () => {
+  if (name) return <Notice kind="ok">{name} gets pushes now.</Notice>
+  if (hint === 'hidden' || !pushes.data || !here.data) return null
+  const { publicKey, devices } = pushes.data
+  const { id, state } = here.data
+  if ((state !== 'ready' && state !== 'home-screen') || devices.some((d) => d.id === id && !d.ended)) return null
+
+  const on = () =>
+    run(async () => {
+      setError(null)
       try {
-        setPushed((await api.post<{ message?: string }>('/api/setup/test-push')).message ?? 'Sent.')
+        setName((await turnOn(publicKey)).name)
+        onChanged()
       } catch (e) {
-        setError(message(e))
+        setError(problem(e))
       }
     })
-  }
-
   return (
-    <>
-      {on ? (
-        <>
-          <p>
-            <button type="button" disabled={busy} onClick={() => void test()}>
-              Send a test push
-            </button>
-          </p>
-          {pushed && <Notice kind="ok">{pushed}</Notice>}
-          {error && <ErrorBox error={error} />}
-        </>
-      ) : (
-        <ol className="setup-how-list">
-          <li>Install the ntfy app on the phone (Android or iOS).</li>
-          <li>
-            Choose a topic name that nobody can guess, such as <code>{topic}</code>. Anyone who knows it can read your pushes.
-          </li>
-          <li>
-            Set <code>CHIRO_NTFY_URL=https://ntfy.sh/{topic}</code> in <code>.env</code> and run{' '}
-            <code className="nowrap">docker compose up -d</code>.
-          </li>
-          <li>Subscribe to the topic in the app, then come back here to send a test push.</li>
-        </ol>
-      )}
-      {isPushToken(NTFY_TOKEN, server) && (
-        <div className="setup-token">
-          <KeyField
-            secret={token}
-            store={store}
-            label="ntfy token"
-            help="Only needed if your ntfy server uses accounts."
-            onChanged={(said) => {
-              setTokenSaid(said)
-              onChanged()
-            }}
-          />
-          {store.state !== 'ready' && !token.source && <p className="muted small">You need the master key to save it here.</p>}
-          {tokenSaid && (
-            <p className="muted small" role="status">
-              {tokenSaid}
-            </p>
-          )}
-        </div>
-      )}
-    </>
+    <section className="surface push-hint" aria-label="Pushes">
+      <p>
+        {state === 'ready'
+          ? 'Get a push on this device when something needs you.'
+          : 'To get a push on this device when something needs you, add chiro to the home screen and open it from there.'}
+      </p>
+      <div className="push-hint-actions">
+        <button type="button" className="ghost" disabled={busy} onClick={() => remember('hidden')}>
+          Not now
+        </button>
+        {state === 'ready' && (
+          <button type="button" disabled={busy} onClick={() => void on()}>
+            {busy ? 'Turning on…' : 'Turn on'}
+          </button>
+        )}
+      </div>
+      {error && <ErrorBox error={error} />}
+    </section>
   )
 }
+
+const problem = (e: unknown) => (e instanceof DOMException ? passkeyError(e) : message(e))

@@ -45,6 +45,7 @@ So there is no line:
 | Facts, `dl.facts` | properties of one thing | label muted at the left, value at the right, no lines |
 | Surface, `.surface` | what is set apart: an open form, details beside a document, a card with a state and actions of its own | a tinted plane without border or shadow, never inside another surface |
 | Notice, `Notice` | a state the owner should know about | a tinted plane; `warn` and `error` only when something is wrong or missing |
+| Hint, `PushHint` | something useful the owner has not turned on (pushes on this device), on the Overview alone | a surface with one sentence, the button that does it, and **Not now**, which hides it on this device for good. One hint at a time |
 | State, `StateHead` | how the thing a page is about stands, first on the page (encryption is on, nothing is damaged) | a surface with a shape in the state's colour, the state, one muted line, and the one action that fixes it |
 | Row that opens, `FoldRow` in `ul.fold-list` | things with more facts than a row shows (mirrors, devices) | a row with an icon, what matters, and an arrow for the details; what needs an answer stands under the row, open or not |
 | Row that is edited, `EditRow` on the Policies page | things that are read often and changed seldom (tiers, rules, settings) | one line in words that says how it is set, and **Edit**, which opens its fields under it; a "changed" flag until it is saved. Nobody meets a page of open fields |

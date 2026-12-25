@@ -987,7 +987,7 @@ export type Vocabulary = { correspondents: Term[]; types: Term[]; tags: Term[] }
 
 /** One step of the first setup. */
 export type SetupStep = {
-  id: 'passkey' | 'vault' | 'policies' | 'services' | 'phone' | 'client' | 'backup'
+  id: 'passkey' | 'vault' | 'policies' | 'services' | 'phone' | 'pushes' | 'client' | 'backup'
   done: boolean
   detail?: string | null
 }
