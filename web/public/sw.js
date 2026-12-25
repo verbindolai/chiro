@@ -128,7 +128,9 @@ self.addEventListener('push', (event) => {
   }
   event.waitUntil(self.registration.showNotification(push.title ?? 'chiro', {
     body: push.body ?? 'Something needs you.',
-    icon: push.icon ?? '/icon-192.png',
+    // The push says itself that it is chiro's. Chrome on Android draws a letter where a push has no
+    // picture, so there it gets an empty one.
+    ...(/Android/.test(self.navigator?.userAgent ?? '') ? { icon: '/no-icon-96.png' } : {}),
     badge: '/badge-96.png',
     tag: push.tag ?? '',
     data: { page: push.page ?? '/' },

@@ -356,7 +356,6 @@ fun Application.chiroModule(
                 devices,
                 WebPushNotifier(
                     devices,
-                    icon = if (environment["CHIRO_APP_NAME"] == null) "/icon-192.png" else "/icon-named-192.png",
                     log = { LoggerFactory.getLogger("chiro.push").warn(it) },
                 ),
             )

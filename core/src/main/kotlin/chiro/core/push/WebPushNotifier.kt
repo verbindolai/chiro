@@ -22,8 +22,6 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class WebPushNotifier(
     private val devices: PushDevices,
-    /** An instance with a name of its own (`CHIRO_APP_NAME`) has its own icon. */
-    private val icon: String = "/icon-192.png",
     private val log: (String) -> Unit = {},
     private val clock: Clock = Clock.systemUTC(),
     /** The pauses before a push that did not go out is tried again. */
@@ -159,7 +157,6 @@ class WebPushNotifier(
                 put("title", message.title.take(100))
                 put("body", message.body.take(600))
                 put("page", message.page)
-                put("icon", icon)
                 message.tag?.let { put("tag", it) }
             }.toString()
         val sealed =
