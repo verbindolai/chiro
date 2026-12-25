@@ -594,7 +594,10 @@ class ChatApiTest {
             assertTrue(waiting.size >= 2, "$waiting")
             assertEquals("done", events.last().str("status"))
             val kept = owner.finished(conversation)["items"]!!.jsonArray.map { it.obj }
-            assertEquals(waiting.size, kept.count { it.str("decision") == "approved" })
+            // One that chiro came to only once the hour ran did not wait at all.
+            val read = kept.filter { it.str("tool") == "get_document" }
+            assertTrue(read.size >= waiting.size, "$read")
+            assertTrue(read.all { it.str("decision") == "approved" }, "$read")
             // None of them is left among what waits.
             assertTrue(owner.json("/api/approvals").jsonArray.none { it.str("status") == "pending" })
         }
