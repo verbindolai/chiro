@@ -29,6 +29,14 @@ fun interface Notifier {
         urgent: Boolean,
     ) = Unit
 
+    /** As above, with the web app's [page] that shows more of it, for a push that can open one. */
+    fun notice(
+        title: String,
+        message: String,
+        urgent: Boolean,
+        page: String,
+    ) = notice(title, message, urgent)
+
     /** A client proposed [plan]; you review it with `chiro plans`. Never throws. */
     fun planProposed(
         plan: chiro.core.plan.Plan,

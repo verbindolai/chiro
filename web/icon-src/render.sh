@@ -15,3 +15,4 @@ render icon-src/named-any.svg 192 public/icon-named-192.png
 render icon-src/named-any.svg 512 public/icon-named-512.png
 render icon-src/named-maskable.svg 512 public/icon-named-maskable-512.png
 render icon-src/named-square.svg 180 public/apple-touch-icon-named.png
+render icon-src/badge.svg 96 public/badge-96.png

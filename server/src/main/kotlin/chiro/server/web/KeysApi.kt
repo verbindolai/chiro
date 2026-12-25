@@ -194,6 +194,7 @@ internal fun changeSecret(
         "$name was ${change.wire} in the web app. If you did not do this, sign out every browser and check " +
             "the Server page.",
         urgent = change != SecretChange.SET,
+        page = "/server",
     )
     return change
 }

@@ -256,12 +256,19 @@ internal fun services(context: OwnerContext): List<ServiceView> {
                 "pushes",
                 when {
                     problem != null -> "problem"
-                    context.notifier != null -> "on"
+                    context.pushes -> "on"
                     else -> "off"
                 },
-                problem ?: if (context.notifier != null) "configured" else null,
+                problem ?: listOfNotNull(
+                    context.webPush
+                        ?.count()
+                        ?.takeIf { it > 0 }
+                        ?.let { "$it ${if (it == 1) "browser" else "browsers"}" },
+                    "ntfy".takeIf { context.ntfy != null },
+                ).joinToString(" and ").ifEmpty { null },
+                // They are turned on in the web app; ntfy alone is set by variables.
                 listOf("CHIRO_NTFY_URL", "CHIRO_NTFY_TOKEN"),
-                env.source("CHIRO_NTFY_URL").takeIf { context.notifier != null },
+                env.source("CHIRO_NTFY_URL").takeIf { context.ntfy != null },
             )
         },
         context.backups.let { b ->
@@ -324,10 +331,10 @@ internal fun Route.setupStepRoutes(context: OwnerContext) {
     get("/setup/services") { call.respond(services(context)) }
     post("/setup/test-push") {
         val notifier =
-            context.notifier
+            context.ntfy
                 ?: throw ApiException(
                     HttpStatusCode.Conflict,
-                    "No pushes are set up: CHIRO_NTFY_URL is not set.",
+                    "ntfy is not set up: CHIRO_NTFY_URL is not set.",
                 )
         val instance = context.publicUrl?.substringAfter("://")?.substringBefore('/') ?: "chiro"
         if (!notifier.test(instance)) {

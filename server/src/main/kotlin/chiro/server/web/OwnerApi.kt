@@ -44,8 +44,6 @@ class OwnerContext(
     val workers: () -> Workers,
     /** Where browsers reach chiro (`CHIRO_PUBLIC_URL`); null when unset. */
     val publicUrl: String?,
-    /** Whether pushes are configured (`CHIRO_NTFY_URL`). */
-    val pushes: Boolean,
     /** The opt-in cloud classifier for inbox intake, as the watcher uses it; null keeps it local. */
     val classifier: () -> CloudClassifier? = { null },
     /** The inbox's OCR in the background; null while there is none. */
@@ -64,8 +62,12 @@ class OwnerContext(
     val cliKeys: CliKeys = CliKeys.of(vault.vault, data),
     /** First setup: the code a new instance logs, and whether the folder holds a vault yet. */
     val setup: SetupGate = SetupGate(vault.vault, passkeys),
-    /** The pushes to the owner's phone (`CHIRO_NTFY_URL`), for the setup's test push; null without. */
+    /** The pushes to the owner, whatever way they take. */
     val notifier: chiro.core.approval.Notifier? = null,
+    /** … through ntfy (`CHIRO_NTFY_URL`), for its test push; null without. */
+    val ntfy: chiro.core.approval.Notifier? = null,
+    /** … and to the web app, in the browsers the owner turned them on in. */
+    val webPush: WebPush? = null,
     /** Small pictures of documents' first pages, kept in `.chiro/thumbs/`. */
     val thumbnails: Thumbnails = Thumbnails.of(vault.vault),
     /** Scheduled restic backups, as the environment or the Backups page sets them. */
@@ -108,6 +110,9 @@ class OwnerContext(
 
     /** Turning encryption on: the steps that wait for their passkey. */
     val encryptionSetups: EncryptionSetups = EncryptionSetups()
+
+    /** Whether a push reaches the owner anywhere. */
+    val pushes: Boolean get() = ntfy != null || webPush?.notifier?.on == true
 
     /** Where passkeys work, from `CHIRO_PUBLIC_URL` (or localhost for local runs). */
     fun relyingParty(call: ApplicationCall): RelyingParty = RelyingParty.of(publicUrl, call)
@@ -264,6 +269,7 @@ fun Route.ownerApi(context: OwnerContext) {
             keys = context.cliKeys
         }
         sessionRoutes(context)
+        pushRoutes(context)
         setupRoutes(context)
         overviewRoutes(context)
         documentRoutes(context)

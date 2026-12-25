@@ -364,6 +364,7 @@ class DoctorRuns(
             "chiro doctor: $count new problem${if (count == 1) "" else "s"}",
             fresh.joinToString(", ") { (k, n) -> "${k.label} $n" } + ". The Doctor page in the web app lists them.",
             urgent = false,
+            page = "/doctor",
         )
     }
 

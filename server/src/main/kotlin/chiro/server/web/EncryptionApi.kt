@@ -530,6 +530,7 @@ private fun change(
         "Encryption of documents: $change, in the web app. If you did not do this, sign out every browser " +
             "and check the Encryption page.",
         urgent = urgent,
+        page = "/encryption",
     )
 }
 

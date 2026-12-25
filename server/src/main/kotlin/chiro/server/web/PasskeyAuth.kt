@@ -199,6 +199,9 @@ class WebAuthn(
         /** A one-time link that makes a passkey on another device. */
         PASSKEY_LINK("link"),
 
+        /** Pushes to this browser: each opens the approval it is about without signing in. */
+        PUSHES_ON("pushes"),
+
         /** Turning encryption on. */
         ENCRYPTION_ON("encryption.on"),
 
@@ -207,8 +210,12 @@ class WebAuthn(
         ;
 
         companion object {
-            /** The purposes the Passkeys page asks a touch for, by their name in the API. */
-            fun ofPasskeys(wire: String): Purpose? = listOf(PASSKEY_ADD, PASSKEY_LINK).firstOrNull { it.wire == wire }
+            /** The purposes `/api/passkeys/confirm/options` asks a touch for, by their name in the API. */
+            fun ofPasskeys(wire: String): Purpose? =
+                listOf(PASSKEY_ADD, PASSKEY_LINK, PUSHES_ON).firstOrNull {
+                    it.wire ==
+                        wire
+                }
         }
     }
 

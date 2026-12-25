@@ -140,6 +140,7 @@ class BackupControl(
                 "chiro: backups go elsewhere now",
                 "Backups now also go to ${config.target}. If you did not set this, sign out every browser and check Backups.",
                 urgent = true,
+                page = "/backups",
             )
         }
         return target
@@ -185,6 +186,7 @@ class BackupControl(
                 "chiro: backups go elsewhere now",
                 "Backups now go to ${config.target} $how. If you did not set this, sign out every browser and check Backups.",
                 urgent = true,
+                page = "/backups",
             )
         }
         if (target.enabled != before.enabled) {
@@ -337,6 +339,7 @@ class BackupControl(
             "The backup target $target $how on the Backups page; its snapshots stay there. If you did not do " +
                 "this, sign out every browser and check Backups.",
             urgent = true,
+            page = "/backups",
         )
     }
 

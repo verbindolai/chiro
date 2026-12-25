@@ -1053,6 +1053,17 @@ export type ServerView = {
   services: SetupService[]
 }
 
+/** The browsers that get pushes, and the key a browser subscribes with. */
+export type PushView = { publicKey: string; devices: PushDevice[] }
+
+export type PushDevice = {
+  id: string
+  name: string
+  added: string
+  /** When the browser stopped taking pushes. */
+  ended?: string | null
+}
+
 /** A one-time link that enrolls a passkey on another device. */
 export type EnrollLink = { link: string; name: string; minutes: number }
 
