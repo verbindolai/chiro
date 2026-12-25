@@ -143,17 +143,7 @@ class SetupStepsTest {
             assertEquals("off", services["pushes"]!!.str("state"))
             assertEquals("off", services["ocr"]!!.str("state"))
             assertEquals("off", services["backup"]!!.str("state"))
-            assertEquals(
-                listOf(
-                    "CHIRO_NTFY_URL",
-                    "CHIRO_NTFY_TOKEN",
-                ),
-                services["pushes"]!!["variables"]!!.jsonArray.map {
-                    it.jsonPrimitive.content
-                },
-            )
-            // Without pushes there is nothing to test.
-            assertEquals(HttpStatusCode.Conflict, owner.post("/api/setup/test-push").status)
+            assertEquals(0, services["pushes"]!!["variables"]!!.jsonArray.size)
         }
 
     @Test

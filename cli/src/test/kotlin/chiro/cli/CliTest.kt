@@ -779,10 +779,8 @@ class CliTest {
         assertTrue(store.all().isEmpty())
         assertTrue(store.sessions().isEmpty())
 
-        if (System.getenv("CHIRO_NTFY_URL").isNullOrBlank()) {
-            val push = chiro().test(listOf("approvals", "test-push"))
-            assertEquals(2, push.statusCode)
-            assertContains(push.stderr, "No push is set up")
-        }
+        val push = chiro().test(listOf("approvals", "test-push"))
+        assertEquals(2, push.statusCode)
+        assertContains(push.stderr, "No push is set up")
     }
 }

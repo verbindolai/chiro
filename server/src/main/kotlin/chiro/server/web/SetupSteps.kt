@@ -249,24 +249,13 @@ internal fun services(context: OwnerContext): List<ServiceView> {
             listOf("CHIRO_OLLAMA_URL", "CHIRO_EMBED_MODEL"),
             env.source("CHIRO_OLLAMA_URL"),
         ),
-        keys.problems["CHIRO_NTFY_TOKEN"].let { problem ->
+        (context.webPush?.count() ?: 0).let { browsers ->
+            // Turned on in the web app, in each browser: no variable sets them.
             ServiceView(
                 "pushes",
-                when {
-                    problem != null -> "problem"
-                    context.pushes -> "on"
-                    else -> "off"
-                },
-                problem ?: listOfNotNull(
-                    context.webPush
-                        ?.count()
-                        ?.takeIf { it > 0 }
-                        ?.let { "$it ${if (it == 1) "browser" else "browsers"}" },
-                    "ntfy".takeIf { context.ntfy != null },
-                ).joinToString(" and ").ifEmpty { null },
-                // They are turned on in the web app; ntfy alone is set by variables.
-                listOf("CHIRO_NTFY_URL", "CHIRO_NTFY_TOKEN"),
-                env.source("CHIRO_NTFY_URL").takeIf { context.ntfy != null },
+                if (browsers > 0) "on" else "off",
+                "$browsers ${if (browsers == 1) "browser" else "browsers"}".takeIf { browsers > 0 },
+                emptyList(),
             )
         },
         context.backups.let { b ->
@@ -310,7 +299,7 @@ internal fun services(context: OwnerContext): List<ServiceView> {
     )
 }
 
-/** The steps after the vault: what is done, the services, a test push. */
+/** The steps after the vault: what is done, and the services. */
 internal fun Route.setupStepRoutes(context: OwnerContext) {
     post("/setup/steps/{id}") {
         val id = call.parameters["id"].orEmpty()
@@ -327,23 +316,6 @@ internal fun Route.setupStepRoutes(context: OwnerContext) {
         call.respond(setupView(context))
     }
     get("/setup/services") { call.respond(services(context)) }
-    post("/setup/test-push") {
-        val notifier =
-            context.ntfy
-                ?: throw ApiException(
-                    HttpStatusCode.Conflict,
-                    "ntfy is not set up: CHIRO_NTFY_URL is not set.",
-                )
-        val instance = context.publicUrl?.substringAfter("://")?.substringBefore('/') ?: "chiro"
-        if (!notifier.test(instance)) {
-            throw ApiException(
-                HttpStatusCode.BadGateway,
-                "The push did not go out: ntfy did not take it. chiro's log has the reason.",
-            )
-        }
-        log.info("Session {} ({}) sent a test push", call.owner.device, call.owner.name)
-        call.respond(Done(message = "Sent. It should be on your phone within seconds."))
-    }
 }
 
 /** `/api/setup`: where the vault stands, the starter structures, the steps and the checklist. */

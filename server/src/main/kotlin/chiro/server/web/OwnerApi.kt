@@ -62,11 +62,9 @@ class OwnerContext(
     val cliKeys: CliKeys = CliKeys.of(vault.vault, data),
     /** First setup: the code a new instance logs, and whether the folder holds a vault yet. */
     val setup: SetupGate = SetupGate(vault.vault, passkeys),
-    /** The pushes to the owner, whatever way they take. */
+    /** The pushes to the owner. */
     val notifier: chiro.core.approval.Notifier? = null,
-    /** … through ntfy (`CHIRO_NTFY_URL`), for its test push; null without. */
-    val ntfy: chiro.core.approval.Notifier? = null,
-    /** … and to the web app, in the browsers the owner turned them on in. */
+    /** The browsers they go to, and turning them on; null without a vault. */
     val webPush: WebPush? = null,
     /** Small pictures of documents' first pages, kept in `.chiro/thumbs/`. */
     val thumbnails: Thumbnails = Thumbnails.of(vault.vault),
@@ -112,7 +110,7 @@ class OwnerContext(
     val encryptionSetups: EncryptionSetups = EncryptionSetups()
 
     /** Whether a push reaches the owner anywhere. */
-    val pushes: Boolean get() = ntfy != null || webPush?.notifier?.on == true
+    val pushes: Boolean get() = webPush?.notifier?.on == true
 
     /** Where passkeys work, from `CHIRO_PUBLIC_URL` (or localhost for local runs). */
     fun relyingParty(call: ApplicationCall): RelyingParty = RelyingParty.of(publicUrl, call)
@@ -215,7 +213,7 @@ internal fun sentence(text: String): String {
 internal fun sentences(texts: List<String>): String = texts.map(::sentence).distinct().joinToString(" ")
 
 /** Names that are written small, also at the start of a sentence. */
-private val NAMES = setOf("chiro", "restic", "rclone", "ntfy", "tailscale")
+private val NAMES = setOf("chiro", "restic", "rclone", "tailscale")
 
 /** What the API and the gateway answer while this chiro has no vault. */
 internal const val NO_VAULT = "This chiro has no vault yet. Set CHIRO_VAULT to the vault's folder and restart chiro."

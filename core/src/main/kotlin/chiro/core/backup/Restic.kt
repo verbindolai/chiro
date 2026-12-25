@@ -360,7 +360,8 @@ open class Restic(
             env.remove(name)
         }
         val secrets =
-            Environment.SECRETS + BackupConfig.CREDENTIALS_NAMES + BackupConfig.DROPPED_B2 + BackupConfig.REGION
+            Environment.SECRETS + Environment.DROPPED_NTFY + BackupConfig.CREDENTIALS_NAMES +
+                BackupConfig.DROPPED_B2 + BackupConfig.REGION
         for (name in secrets.distinct()) {
             env.remove(name)
             env.remove("${name}_FILE")

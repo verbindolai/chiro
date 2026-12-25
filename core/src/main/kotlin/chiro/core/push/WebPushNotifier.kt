@@ -101,7 +101,7 @@ class WebPushNotifier(
     }
 
     /** A test push to every browser, once each; true when a push service took one. */
-    override fun test(instance: String): Boolean = devices.active().map { test(it, instance) }.any { it == null }
+    fun test(instance: String): Boolean = devices.active().map { test(it, instance) }.any { it == null }
 
     /** A test push to [device]; null when its push service took it, else what went wrong. */
     fun test(

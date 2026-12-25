@@ -189,7 +189,6 @@ class SecretResolverTest {
             "CHIRO_AI_OPEN_ROUTER_KEY",
             "CHIRO_BACKUP_PASSWORD",
             "AWS_SECRET_ACCESS_KEY",
-            "CHIRO_NTFY_TOKEN",
             "RCLONE_CONFIG_PCLOUD_TOKEN",
             "RCLONE_CONFIG_PCLOUD_TYPE",
         )) {
@@ -198,7 +197,7 @@ class SecretResolverTest {
         for (name in listOf(
             "CHIRO_SECRETS_KEY",
             "CHIRO_PUBLIC_URL",
-            "CHIRO_NTFY_URL",
+            "CHIRO_OLLAMA_URL",
             "ANTHROPIC_API_KEY_FILE",
             "RCLONE_CONFIG_PASS",
             "PATH",

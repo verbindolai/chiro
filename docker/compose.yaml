@@ -8,7 +8,7 @@
 #   docker compose logs chiro | grep -A5 Setup:
 #
 # Every other key and password is set in the web app, encrypted with the master key.
-# The companions are profiles, switched on in .env with one line: COMPOSE_PROFILES=ollama,pii,ntfy.
+# The companions are profiles, switched on in .env with one line: COMPOSE_PROFILES=ollama,pii.
 # chiro finds them by their names here. Every setting is in docs/configuration.md.
 name: chiro
 
@@ -70,40 +70,6 @@ services:
     volumes:
       - pii-models:/models
 
-  # Pushes to your phone: approvals, failed backups, paused mirrors. Every topic is
-  # closed: chiro may only write to the topic `chiro`, with its token; your phone may only read it,
-  # with the account `phone`. Phones reach it at NTFY_BASE_URL.
-  ntfy:
-    image: binwiederhier/ntfy:v2.38.4
-    profiles: [ntfy]
-    command: serve
-    restart: unless-stopped
-    mem_limit: 128m
-    ports:
-      - "${NTFY_PORT:-8095}:80"
-    environment:
-      NTFY_BASE_URL: ${NTFY_BASE_URL:-}
-      NTFY_LISTEN_HTTP: ":80"
-      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
-      NTFY_CACHE_DURATION: 12h
-      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
-      NTFY_AUTH_DEFAULT_ACCESS: deny-all
-      NTFY_ENABLE_SIGNUP: "false"
-      NTFY_WEB_ROOT: disable
-      # iPhones wake only for pushes Apple delivers: ntfy.sh forwards a "poll now" for a hash of
-      # the topic's address, never the message.
-      NTFY_UPSTREAM_BASE_URL: https://ntfy.sh
-      # chiro's account signs in with its token only: the hash is of a random password nobody has.
-      NTFY_AUTH_USERS: "chiro:$$2y$$10$$e0idD/pT4RdRmosFRoSovetXMHmqFnbgI9PRpVB7d2MljVuMdM1WO:user,phone:${NTFY_PHONE_HASH:-}:user"
-      NTFY_AUTH_ACCESS: "chiro:chiro:wo,phone:chiro:ro"
-      # chiro's token, which therefore stays in .env: ntfy reads its tokens only from here.
-      NTFY_AUTH_TOKENS: "chiro:${CHIRO_NTFY_TOKEN:-}:chiro"
-    volumes:
-      - ntfy-cache:/var/cache/ntfy
-      - ntfy-lib:/var/lib/ntfy
-
 volumes:
   ollama:
   pii-models:
-  ntfy-cache:
-  ntfy-lib:

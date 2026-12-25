@@ -3,29 +3,21 @@ package chiro.core.push
 import chiro.core.approval.ApprovalRequest
 import chiro.core.owner.Passkey
 import chiro.core.owner.Passkeys
-import com.sun.net.httpserver.HttpServer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.math.BigInteger
-import java.net.InetSocketAddress
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.Signature
-import java.security.interfaces.ECPublicKey
 import java.security.spec.ECPrivateKeySpec
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
-import javax.crypto.Cipher
-import javax.crypto.KeyAgreement
-import javax.crypto.Mac
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -37,29 +29,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WebPushTest {
-    private class Push(
-        val headers: Map<String, String>,
-        val body: ByteArray,
-    )
-
-    /** A push service, and a browser that subscribed with it. */
-    private val pushes = LinkedBlockingQueue<Push>()
-    private val answers = ArrayDeque<Int>()
-    private val server =
-        HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-            createContext("/") { ex ->
-                pushes +=
-                    Push(
-                        ex.requestHeaders.entries.associate { it.key.lowercase() to it.value.first() },
-                        ex.requestBody.readAllBytes(),
-                    )
-                ex.sendResponseHeaders(synchronized(answers) { answers.removeFirstOrNull() } ?: 201, -1)
-                ex.close()
-            }
-            start()
-        }
-    private val browser = WebPushCrypto.keyPair()
-    private val auth = ByteArray(16) { it.toByte() }
+    private val browser = PushReceiver()
+    private val pushes get() = browser.pushes
+    private val answers get() = browser.answers
 
     private val root = createTempDirectory("chiro-push")
     private val passkeys =
@@ -70,51 +42,15 @@ class WebPushTest {
 
     @AfterTest
     fun cleanUp() {
-        server.stop(0)
+        browser.close()
         root.toFile().deleteRecursively()
     }
 
-    private fun subscribe(name: String = "Chrome on Android") =
-        devices.add(
-            name,
-            "http://127.0.0.1:${server.address.port}/$name".replace(" ", "-"),
-            WebPushCrypto.encode(WebPushCrypto.point(browser.public as ECPublicKey)),
-            WebPushCrypto.encode(auth),
-            "passkey-one",
-        )
+    private fun subscribe(name: String = "Chrome on Android") = browser.subscribe(devices, name, "passkey-one")
 
-    private fun next(): Push = assertNotNull(pushes.poll(5, TimeUnit.SECONDS), "a push arrives")
+    private fun next() = browser.next()
 
-    private fun hmac(
-        key: ByteArray,
-        data: ByteArray,
-    ) = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }.doFinal(data)
-
-    /** What the browser reads, written from RFC 8291's receiving side. */
-    private fun read(push: Push): Map<String, String> {
-        val salt = push.body.copyOfRange(0, 16)
-        val sender = push.body.copyOfRange(21, 86)
-        val shared =
-            KeyAgreement.getInstance("ECDH").run {
-                init(browser.private)
-                doPhase(WebPushCrypto.publicKey(sender), true)
-                generateSecret()
-            }
-        val info = "WebPush: info\u0000".toByteArray() + WebPushCrypto.point(browser.public as ECPublicKey) + sender
-        val prk = hmac(salt, hmac(hmac(auth, shared), info + 1))
-        val key = hmac(prk, "Content-Encoding: aes128gcm\u0000".toByteArray() + 1).copyOf(16)
-        val nonce = hmac(prk, "Content-Encoding: nonce\u0000".toByteArray() + 1).copyOf(12)
-        val plain =
-            Cipher.getInstance("AES/GCM/NoPadding").run {
-                init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
-                doFinal(push.body, 86, push.body.size - 86)
-            }
-        assertEquals(2, plain.last())
-        return Json
-            .parseToJsonElement(plain.dropLast(1).toByteArray().decodeToString())
-            .jsonObject
-            .mapValues { it.value.jsonPrimitive.content }
-    }
+    private fun read(push: PushReceiver.Push) = browser.read(push)
 
     private fun request() =
         ApprovalRequest(
@@ -184,7 +120,7 @@ class WebPushTest {
             }
         assertTrue(valid)
         val said = Json.parseToJsonElement(WebPushCrypto.decode(claims).decodeToString()).jsonObject
-        assertEquals("http://127.0.0.1:${server.address.port}", said["aud"]!!.jsonPrimitive.content)
+        assertEquals("http://127.0.0.1:${browser.port}", said["aud"]!!.jsonPrimitive.content)
         assertFalse("example.test" in said.toString())
     }
 
@@ -269,7 +205,7 @@ class WebPushTest {
             assertFalse(PushDevices.isPushService(URI(other)), other)
         }
         val off = WebPushCrypto.encode(byteArrayOf(4) + ByteArray(64) { 1 })
-        for ((key, secret) in listOf(off to auth, devices.publicKey to ByteArray(3), "?" to auth)) {
+        for ((key, secret) in listOf(off to browser.auth, devices.publicKey to ByteArray(3), "?" to browser.auth)) {
             assertFailsWith<IllegalArgumentException> {
                 devices.add("x", "https://push.example.test/", key, WebPushCrypto.encode(secret), "passkey-one")
             }

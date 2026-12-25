@@ -106,8 +106,9 @@ docker compose logs chiro | grep -A5 Setup:
 ```
 
 Open the setup link at your https address: it makes your passkey and the vault, empty from a
-starter structure in German or English, or from a folder you already have. Search by meaning,
-redaction for cloud clients and pushes through ntfy are companions you switch on in `.env`.
+starter structure in German or English, or from a folder you already have. Search by meaning
+and redaction for cloud clients are companions you switch on in `.env`. Pushes you turn on in the web app,
+on each device that should get them.
 
 ## Documentation
 
