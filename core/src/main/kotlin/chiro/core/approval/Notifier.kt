@@ -43,7 +43,7 @@ fun interface Notifier {
          * ntfy (https://ntfy.sh, or your own server) when `CHIRO_NTFY_URL` names a topic URL (or the `ntfy` companion
          * runs), with `CHIRO_NTFY_TOKEN` as its access token if the topic needs one; null otherwise. The
          * token comes from [secrets], read again for every push, so one set in the web app counts at once;
-         * by default from [env] alone. A token variable that cannot be read means no pushes, said in [log].
+         * by default from [env] alone. With `CHIRO_PUBLIC_URL` a push shows chiro's icon and opens chiro. A token variable that cannot be read means no pushes, said in [log].
          */
         fun fromEnvironment(
             env: Map<String, String> = System.getenv(),
@@ -57,7 +57,9 @@ fun interface Notifier {
                 log("Pushes: off: $it")
                 return null
             }
-            return NtfyNotifier(url, { tokens()[TOKEN] }, log)
+            // An instance with a name of its own has its own icon, on the phone's home screen and here.
+            val icon = if (e["CHIRO_APP_NAME"] == null) "icon-192.png" else "icon-named-192.png"
+            return NtfyNotifier(url, { tokens()[TOKEN] }, e["CHIRO_PUBLIC_URL"], icon, log)
         }
     }
 }
@@ -71,11 +73,25 @@ class NtfyNotifier(
     private val topicUrl: String,
     /** The topic's access token, asked for every push; null for a topic that needs none. */
     private val tokenOf: () -> String? = { null },
+    /** Where the phone reaches chiro (`CHIRO_PUBLIC_URL`): pushes open it, and show its icon. */
+    publicUrl: String? = null,
+    /** The icon's file in the web app. A PNG: ntfy takes no SVG. */
+    icon: String = "icon-192.png",
     private val log: (String) -> Unit = {},
 ) : Notifier {
-    constructor(topicUrl: String, token: String?, log: (String) -> Unit = {}) : this(topicUrl, { token }, log)
+    constructor(topicUrl: String, token: String?, log: (String) -> Unit = {}) : this(topicUrl, { token }, log = log)
 
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+
+    /** chiro's address; null when it is no web address: ntfy refuses a whole push over a bad icon address. */
+    private val base =
+        publicUrl?.trim()?.trimEnd('/')?.takeIf { url ->
+            val uri = runCatching { URI(url) }.getOrNull()
+            uri?.scheme?.lowercase() in setOf("http", "https") && uri?.host != null && url.all { it.code in 33..126 }
+        }
+
+    /** The phone fetches it from chiro itself, without signing in; when it cannot, the push comes without. */
+    private val iconUrl = base?.let { "$it/$icon" }
 
     override fun approvalWaiting(
         request: ApprovalRequest,
@@ -91,75 +107,38 @@ class NtfyNotifier(
                 // Tier ids are the vault's own words: no article in front of one fits them all.
                 else -> "asks for a document at tier ${request.tier}"
             }
-        val builder =
-            HttpRequest
-                .newBuilder(URI.create(topicUrl))
-                .timeout(Duration.ofSeconds(10))
-                .header("Title", "chiro: approval waiting")
-                .header("Priority", "high")
-                .header("Tags", "lock")
-                .header("Click", link)
-                .POST(
-                    HttpRequest.BodyPublishers.ofString(
-                        "${ascii(request.clientName)} $why. Tap to see exactly what it would get.",
-                    ),
-                )
-        tokenOf()?.let { builder.header("Authorization", "Bearer $it") }
-        try {
-            val status = http.send(builder.build(), HttpResponse.BodyHandlers.discarding()).statusCode()
-            if (status !in
-                200..299
-            ) {
-                log("Approvals: ntfy answered HTTP $status; the request waits in chiro approvals list")
-            }
-        } catch (e: Exception) {
-            if (e is InterruptedException) Thread.currentThread().interrupt()
-            log("Approvals: ntfy not reachable (${e.javaClass.simpleName}); the request waits in chiro approvals list")
-        }
+        push(
+            title = "chiro: approval waiting",
+            message = "${ascii(request.clientName)} $why. Tap to see exactly what it would get.",
+            tag = "lock",
+            priority = "high",
+            click = link,
+        )?.let { log("Approvals: $it; the request waits in chiro approvals list") }
     }
 
     override fun planProposed(
         plan: chiro.core.plan.Plan,
         clientName: String,
     ) {
-        val builder =
-            HttpRequest
-                .newBuilder(URI.create(topicUrl))
-                .timeout(Duration.ofSeconds(10))
-                .header("Title", "chiro: plan to review")
-                .header("Tags", "pencil")
-                .POST(
-                    HttpRequest.BodyPublishers.ofString(
-                        "${ascii(clientName)} proposes ${plan.ops.size} change(s). Review: chiro plans",
-                    ),
-                )
-        tokenOf()?.let { builder.header("Authorization", "Bearer $it") }
-        try {
-            http.send(builder.build(), HttpResponse.BodyHandlers.discarding())
-        } catch (e: Exception) {
-            if (e is InterruptedException) Thread.currentThread().interrupt()
-            log("Plans: ntfy not reachable (${e.javaClass.simpleName})")
-        }
+        val review = if (base == null) "Review: chiro plans" else "Tap to review."
+        push(
+            title = "chiro: plan to review",
+            message = "${ascii(clientName)} proposes ${plan.ops.size} change(s). $review",
+            tag = "pencil",
+            click = base?.let { "$it/plans" },
+        )?.let { log("Plans: $it") }
     }
 
     override fun test(instance: String): Boolean {
-        val builder =
-            HttpRequest
-                .newBuilder(URI.create(topicUrl))
-                .timeout(Duration.ofSeconds(10))
-                .header("Title", "chiro: test push")
-                .header("Tags", "white_check_mark")
-                .POST(HttpRequest.BodyPublishers.ofString("Pushes from ${ascii(instance)} reach you."))
-        tokenOf()?.let { builder.header("Authorization", "Bearer $it") }
-        return try {
-            val status = http.send(builder.build(), HttpResponse.BodyHandlers.discarding()).statusCode()
-            if (status !in 200..299) log("ntfy answered HTTP $status")
-            status in 200..299
-        } catch (e: Exception) {
-            if (e is InterruptedException) Thread.currentThread().interrupt()
-            log("ntfy not reachable (${e.javaClass.simpleName})")
-            false
-        }
+        val problem =
+            push(
+                title = "chiro: test push",
+                message = "Pushes from ${ascii(instance)} reach you.",
+                tag = "white_check_mark",
+                click = base,
+            )
+        problem?.let(log)
+        return problem == null
     }
 
     override fun notice(
@@ -167,21 +146,40 @@ class NtfyNotifier(
         message: String,
         urgent: Boolean,
     ) {
+        push(
+            title = ascii(title),
+            message = message,
+            tag = if (urgent) "warning" else "information_source",
+            priority = if (urgent) "high" else "default",
+            click = base,
+        )?.let(log)
+    }
+
+    /** Sends one push; null when ntfy took it, else what went wrong. */
+    private fun push(
+        title: String,
+        message: String,
+        tag: String,
+        priority: String = "default",
+        click: String? = null,
+    ): String? {
         val builder =
             HttpRequest
                 .newBuilder(URI.create(topicUrl))
                 .timeout(Duration.ofSeconds(10))
-                .header("Title", ascii(title))
-                .header("Priority", if (urgent) "high" else "default")
-                .header("Tags", if (urgent) "warning" else "information_source")
+                .header("Title", title)
+                .header("Priority", priority)
+                .header("Tags", tag)
                 .POST(HttpRequest.BodyPublishers.ofString(message))
+        click?.let { builder.header("Click", it) }
+        iconUrl?.let { builder.header("Icon", it) }
         tokenOf()?.let { builder.header("Authorization", "Bearer $it") }
-        try {
+        return try {
             val status = http.send(builder.build(), HttpResponse.BodyHandlers.discarding()).statusCode()
-            if (status !in 200..299) log("ntfy answered HTTP $status")
+            if (status in 200..299) null else "ntfy answered HTTP $status"
         } catch (e: Exception) {
             if (e is InterruptedException) Thread.currentThread().interrupt()
-            log("ntfy not reachable (${e.javaClass.simpleName})")
+            "ntfy not reachable (${e.javaClass.simpleName})"
         }
     }
 
