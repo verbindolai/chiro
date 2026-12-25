@@ -737,7 +737,7 @@ class Gateway(
         val doc = document.meta.id!!
         val payloadSha = Tokens.sha256(part.text)
         val flagged = reasons.any { it.startsWith("flag ") }
-        val granted =
+        val once =
             approvals
                 .approvedOnce(
                     client.id,
@@ -746,8 +746,20 @@ class Gateway(
                     part.pages,
                     payloadSha,
                 )?.also { approvals.use(it.id) }
-                ?.id
-                ?: approvals.hourGrant(client.id, client.tokenSha256)?.takeIf { !flagged }?.approval
+        if (once == null) {
+            // Before the hour's grant: an hour you give the client later does not undo a denial.
+            approvals.denied(client.id, doc, part.pages, payloadSha)?.let {
+                return Outcome(
+                    ToolOutput(DENIED_MESSAGE, isError = true),
+                    DENIED,
+                    doc = doc,
+                    tier = tier,
+                    approval = it.id,
+                )
+            }
+        }
+        val granted =
+            once?.id ?: approvals.hourGrantFor(client.id, client.tokenSha256, doc)?.takeIf { !flagged }?.approval
         if (granted != null) {
             return Outcome(
                 ToolOutput(text),
@@ -758,9 +770,6 @@ class Gateway(
                 approval = granted,
                 redacted = redacted,
             )
-        }
-        approvals.denied(client.id, doc, part.pages, payloadSha)?.let {
-            return Outcome(ToolOutput(DENIED_MESSAGE, isError = true), DENIED, doc = doc, tier = tier, approval = it.id)
         }
         val request =
             approvals.waiting(client.id, doc, part.pages, payloadSha)
