@@ -139,7 +139,7 @@ class NotAnAttackTest {
     @Test
     fun `only you clear a document, never a client, a mirror or chiro, and the value must be the file SHA-256`() {
         val fibre = sample("fibre-invoice-2026-10")
-        for (key in listOf(Flags.INJECTION_CLEARED, Flags.HIDDEN_TEXT_CLEARED)) {
+        for (key in Flags.CLEARED_KEYS) {
             val clear = SetMetadata(fibre.meta.id!!, set = mapOf(key to JsonPrimitive(fibre.meta.sha256!!)))
             for (by in listOf("client:01JDX4Q8M3K7R2B6YQ9T0C5W1E", "mirror:laptop", "chiro")) {
                 val e = assertFailsWith<PlanRejected>("$key by $by") { service.propose(listOf(clear), by) }
@@ -180,9 +180,27 @@ class NotAnAttackTest {
         service.sync()
         assertTrue(check().ignored.none { it.document.meta.id == fibre().meta.id }, "new bytes are a new question")
         assertEquals(listOf("injection_suspect", "hidden_text"), fibre().meta.flags)
+    }
 
-        val script = PdfFlags.Missing(fibre(), "a script", listOf(Flags.JAVASCRIPT))
-        assertFailsWith<IllegalArgumentException> { NotAnAttack.ignore(service, script) }
+    @Test
+    fun `JavaScript is ignored while the bytes stay the same, and asked again`() {
+        fun customs() = sample("inbox-customs-javascript")
+
+        fun check() = PdfFlags.check(vault, service.snapshot!!)
+        // As a document filed before the check: it lacks the flag.
+        service.apply(service.propose(listOf(SetMetadata(customs().meta.id!!, unset = listOf("flags"))), "user").id)
+        val missing = check().missing.single { it.document.meta.id == customs().meta.id }
+        assertEquals(listOf(Flags.JAVASCRIPT), missing.flags)
+
+        NotAnAttack.ignore(service, missing)
+        assertEquals(emptyList(), customs().meta.flags)
+        assertEquals(customs().meta.sha256, customs().meta.raw[Flags.JAVASCRIPT_CLEARED])
+        assertEquals(emptyList<String>(), SchemaCheck().check(SchemaCheck.Schema.NOTES, customs().meta.raw))
+        assertTrue(check().missing.none { it.document.meta.id == customs().meta.id })
+
+        NotAnAttack.askAgain(service, check().ignored.single { it.document.meta.id == customs().meta.id })
+        assertFalse(Flags.JAVASCRIPT_CLEARED in customs().meta.raw)
+        assertTrue(check().missing.any { it.document.meta.id == customs().meta.id })
     }
 
     @Test

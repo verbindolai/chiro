@@ -2,10 +2,10 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { api, CHANGED, message } from '../api.ts'
 import { DOCTOR, RESTORING } from '../docs.ts'
 import { asks, covered, folderName, nameOf, noteLine, verdict, wordsFor } from '../doctorwords.ts'
-import { clearable, count, formatDate, relative } from '../format.ts'
+import { count, formatDate, relative } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { PlanCard } from '../planview.tsx'
-import { HiddenText } from '../quarantine.tsx'
+import { HiddenText, Scripts } from '../quarantine.tsx'
 import { navigate } from '../router.ts'
 import { Thumb } from '../thumbs.tsx'
 import type { DocDetail, DoctorDocument, DoctorFinding, DoctorKind, DoctorReport, DoctorRunning, DoctorState, PdfFindings, PlanView } from '../types.ts'
@@ -519,13 +519,13 @@ function Compare({
 
 /**
  * Ignores a PDF's hidden content, after the owner has read it: the doctor stops listing the file
- * while it stays the same. JavaScript can't be ignored, so a PDF with nothing else has no button.
+ * while it stays the same.
  */
 function Ignore({ finding, send }: { finding: DoctorFinding; send: Send }) {
   const [asking, setAsking] = useState(false)
   const [done, setDone] = useState(false)
   const flags = finding.flags ?? []
-  if (!finding.document || clearable(flags).length === 0) return null
+  if (!finding.document || flags.length === 0) return null
   // The check that takes it off the list may still run.
   if (done) return <span className="muted">Ignored</span>
   return (
@@ -551,18 +551,22 @@ function Ignore({ finding, send }: { finding: DoctorFinding; send: Send }) {
 function IgnoreDialog({ finding, onConfirm, onClose }: { finding: DoctorFinding; onConfirm: () => Promise<string | null>; onClose: () => void }) {
   const hidden = useLoad(() => api.get<PdfFindings>(`/api/doctor/hidden/${finding.document}`), [finding.document])
   const flags = finding.flags ?? []
+  const script = flags.includes('javascript')
+  const text = flags.some((f) => f !== 'javascript')
   return (
-    <ConfirmDialog title={`Ignore what is hidden in ${nameOf(finding)}?`} confirm="Ignore" onConfirm={onConfirm} onClose={onClose}>
+    <ConfirmDialog title={`Ignore ${text ? 'what is hidden' : 'the JavaScript'} in ${nameOf(finding)}?`} confirm="Ignore" onConfirm={onConfirm} onClose={onClose}>
       {flags.includes('injection_suspect') && (
         <Notice kind="warn">Something in this PDF reads like instructions to an AI model. Ignore it only if you know why it is there.</Notice>
       )}
       {hidden.error && <ErrorBox error={hidden.error} onRetry={hidden.reload} />}
       {!hidden.data && !hidden.error && <Loading />}
-      {hidden.data?.hidden && hidden.data.hidden.length > 0 && <HiddenText pdf={hidden.data} open />}
+      {text && hidden.data?.hidden && hidden.data.hidden.length > 0 && <HiddenText pdf={hidden.data} open />}
+      {script && hidden.data && <Scripts pdf={hidden.data} open />}
+      {script && <p>chiro never runs scripts in a PDF. Another PDF viewer might, so ignore them only if they look harmless.</p>}
       <p>The doctor stops asking about this PDF until the file changes. You can take it back under the notes on this page.</p>
       <p className="muted">
-        For AI clients nothing changes: they read the document as its tier allows, and chiro always leaves the hidden text out.
-        {flags.includes('javascript') && ' The PDF stays listed for its JavaScript, which can’t be ignored.'}
+        For AI clients nothing changes: they read the document as its tier allows
+        {text ? ', and chiro always leaves the hidden text out.' : '.'}
       </p>
     </ConfirmDialog>
   )

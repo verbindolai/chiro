@@ -31,21 +31,32 @@ object Flags {
     const val HIDDEN_TEXT_CLEARED = "hidden_text_cleared"
 
     /**
-     * The flags you can clear, each with the notes key that keeps your decision. [JAVASCRIPT] is
-     * not among them: a script is a risk to PDF viewers, which no reading of it settles.
+     * The notes key that holds your decision to ignore a PDF's JavaScript: the SHA-256 of the bytes
+     * whose scripts you read. Only you set it; while it matches `sha256`, no check adds
+     * [JAVASCRIPT].
+     */
+    const val JAVASCRIPT_CLEARED = "javascript_cleared"
+
+    /**
+     * The flags "not an attack" clears, each with the notes key that keeps your decision.
+     * [JAVASCRIPT] is not among them: a script is a risk to PDF viewers, not to a model. You can
+     * ignore it on the Doctor page, where you read the scripts first ([IGNORABLE]).
      */
     val CLEARABLE: Map<String, String> =
         linkedMapOf(INJECTION_SUSPECT to INJECTION_CLEARED, HIDDEN_TEXT to HIDDEN_TEXT_CLEARED)
 
+    /** The flags you can ignore while a document does not have them yet: every one a check of a PDF finds. */
+    val IGNORABLE: Map<String, String> = CLEARABLE + (JAVASCRIPT to JAVASCRIPT_CLEARED)
+
     /** The notes keys of your decisions: only you set or remove them. */
-    val CLEARED_KEYS: Set<String> = CLEARABLE.values.toSet()
+    val CLEARED_KEYS: Set<String> = IGNORABLE.values.toSet()
 
     /** Whether you decided that the document's present bytes are no attack, as far as [flag] goes. */
     fun cleared(
         meta: NotesMeta,
         flag: String = INJECTION_SUSPECT,
     ): Boolean {
-        val key = CLEARABLE[flag] ?: return false
+        val key = IGNORABLE[flag] ?: return false
         val sha = meta.raw[key] as? String
         return sha != null && sha == meta.sha256
     }

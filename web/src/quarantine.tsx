@@ -1,6 +1,6 @@
 import { GUIDE } from './docs.ts'
 import { useId, useState, type ReactNode } from 'react'
-import { count, FLAG_NAMES, FLAG_WORDS } from './format.ts'
+import { count, FLAG_NAMES, FLAG_WORDS, scriptLine, scriptsLine } from './format.ts'
 import { Icon } from './icons.tsx'
 import { WhyFlagged } from './planview.tsx'
 import type { InjectionWhy, PdfFindings } from './types.ts'
@@ -83,6 +83,7 @@ function Finding({ flag, pdf, injection }: { flag: string; pdf?: PdfFindings | n
         {flag === 'javascript' && ' You can’t clear this flag.'}
       </p>
       {flag === 'hidden_text' && pdf?.hidden && pdf.hidden.length > 0 && <HiddenText pdf={pdf} />}
+      {flag === 'javascript' && pdf && <Scripts pdf={pdf} />}
       {flag === 'injection_suspect' && (injection ? <WhyFlagged why={injection} /> : pdf && <Patterns pdf={pdf} />)}
     </>
   )
@@ -128,6 +129,55 @@ export function HiddenText({ pdf, open = false }: { pdf: PdfFindings; open?: boo
           )}
         </p>
       )}
+    </details>
+  )
+}
+
+/**
+ * The scripts of a PDF, for the owner to judge. As untrusted as the hidden text, and shown the same
+ * way: text nodes, nothing runs. Scripts that differ only in numbers are one entry that opens.
+ */
+export function Scripts({ pdf, open = false }: { pdf: PdfFindings; open?: boolean }) {
+  const groups = pdf.scripts ?? []
+  const [all, setAll] = useState(false)
+  if (groups.length === 0) return null
+  const shown = all ? groups : groups.slice(0, RUNS_SHOWN)
+  const more = pdf.scriptsMore ?? 0
+  return (
+    <details className="why-flagged" open={open}>
+      <summary>
+        {open ? 'The JavaScript' : 'Show the JavaScript'} <span className="muted">({scriptsLine(groups, more)})</span>
+      </summary>
+      <ol className="hidden-runs">
+        {shown.map((g, i) => (
+          <li key={i}>
+            <span className="muted">
+              {scriptLine(g)}
+              {g.automatic && (
+                <>
+                  . <strong>Runs without a click.</strong>
+                </>
+              )}
+            </span>
+            <blockquote className="flag-passage script-text">{g.text || 'chiro can’t read this script.'}</blockquote>
+            {(g.cut ?? 0) > 0 && <p className="muted">{count(g.cut!, 'more character')} left out</p>}
+            {g.alike && g.alike.length > 0 && (
+              <details>
+                <summary className="muted">
+                  {count(g.alike.length, 'more script')} that {g.alike.length === 1 ? 'differs' : 'differ'} only in numbers
+                </summary>
+                <blockquote className="flag-passage script-text">{g.alike.join('\n')}</blockquote>
+              </details>
+            )}
+          </li>
+        ))}
+      </ol>
+      {groups.length > shown.length && (
+        <button type="button" className="link" onClick={() => setAll(true)}>
+          show {groups.length - shown.length} more
+        </button>
+      )}
+      {more > 0 && <p className="muted">{count(more, 'more script')} not shown</p>}
     </details>
   )
 }

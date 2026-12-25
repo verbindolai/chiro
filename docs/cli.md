@@ -146,6 +146,9 @@ comes in, at intake, on import and after OCR, glyph by glyph against what the pa
 - Much hidden text is harmless: a printer's mark beside the page, a field name under a box.
   **Ignore…** on the Doctor page shows it and stops the doctor from asking about that PDF until
   the file changes. It is the same decision as `chiro not-an-attack`, kept in the notes file.
+- **Ignore…** covers JavaScript too, and lists the scripts and what would run them. chiro never
+  runs them, but another PDF viewer might. A document that already has the `javascript` flag keeps
+  it: `chiro not-an-attack` does not clear that one.
 
 ## Moving an existing Johnny.Decimal folder in
 

@@ -18,9 +18,7 @@ import org.apache.pdfbox.contentstream.operator.color.SetStrokingDeviceCMYKColor
 import org.apache.pdfbox.contentstream.operator.color.SetStrokingDeviceGrayColor
 import org.apache.pdfbox.contentstream.operator.color.SetStrokingDeviceRGBColor
 import org.apache.pdfbox.contentstream.operator.state.SetLineWidth
-import org.apache.pdfbox.cos.COSArray
 import org.apache.pdfbox.cos.COSBase
-import org.apache.pdfbox.cos.COSDictionary
 import org.apache.pdfbox.cos.COSName
 import org.apache.pdfbox.cos.COSNumber
 import org.apache.pdfbox.cos.COSString
@@ -86,6 +84,39 @@ data class HiddenSpan(
     val text: String,
 )
 
+/** What runs a script in a PDF, in a viewer that runs scripts. */
+enum class ScriptTrigger(
+    val label: String,
+    /** It runs without a click of the reader's. */
+    val automatic: Boolean,
+) {
+    /** The document's open action, or a document script. */
+    OPEN("when the PDF opens", true),
+
+    /** A page's or an annotation's action for a page that comes into view or leaves it. */
+    PAGE("when a page is shown", true),
+
+    /** The document's own further actions. */
+    FILE("when the PDF is closed, saved or printed", true),
+    FIELD("when you use a form field", false),
+    LINK("when you click a link", false),
+}
+
+/**
+ * A script a PDF carries, once for all the places that have it. Untrusted content from the file:
+ * chiro shows it to the owner as plain text and never runs it.
+ */
+data class PdfScript(
+    /** Its source, cut at [PdfInspector.MAX_SCRIPT] characters; empty when it could not be read. */
+    val text: String,
+    /** How often the PDF has it. */
+    val uses: Int,
+    /** What runs it; empty when nothing chiro knows points to it. */
+    val triggers: Set<ScriptTrigger>,
+    /** How many characters of it [text] leaves out. */
+    val cut: Int = 0,
+)
+
 /**
  * What chiro finds in a PDF beyond what its pages show: the text a
  * reader sees, what it left out and why, JavaScript, and instructions for a model in the
@@ -106,6 +137,10 @@ data class PdfInspection(
     val hiddenSpansLeft: Int = 0,
     /** How many JavaScript actions and document scripts the PDF carries. */
     val javascript: Int = 0,
+    /** The distinct scripts, those that run by themselves first, up to [PdfInspector.MAX_SCRIPTS] characters. */
+    val scripts: List<PdfScript> = emptyList(),
+    /** How many more distinct scripts there are than [scripts] keeps. */
+    val scriptsLeft: Int = 0,
     /** The metadata entries (document information keys, `XMP`) that read like instructions. */
     val metadataInstructions: List<String> = emptyList(),
     /** Why the visible text reads like an attack on a model ([InjectionScanner]); empty when it does not. */
@@ -234,6 +269,7 @@ object PdfInspector {
     fun inspect(document: PDDocument): PdfInspection {
         val stripper = VisibleText(document)
         val text = stripper.getText(document)
+        val scripts = runCatching { PdfScripts.of(document) }.getOrDefault(PdfScripts.NONE)
         return PdfInspection(
             text = text,
             hidden = stripper.hidden.toMap(),
@@ -241,49 +277,13 @@ object PdfInspector {
             hiddenInstructions = Instructions.found(stripper.hiddenText.toString()),
             hiddenSpans = stripper.spans.toList(),
             hiddenSpansLeft = stripper.spansLeft,
-            javascript = runCatching { javascript(document) }.getOrDefault(0),
+            javascript = scripts.count,
+            scripts = scripts.distinct,
+            scriptsLeft = scripts.left,
             metadataInstructions = runCatching { metadataInstructions(document) }.getOrDefault(emptyList()),
             visibleInjection = InjectionScanner.scan(text),
         )
     }
-
-    /**
-     * JavaScript actions (`/S /JavaScript`, a `/JS` entry, in an open action, a page's or a
-     * field's actions, a link) and document scripts (the `/JavaScript` name tree), counted over
-     * every object of the file.
-     */
-    private fun javascript(document: PDDocument): Int {
-        val cos = document.document
-        var count = 0
-        for (key in cos.xrefTable.keys.toList()) {
-            val base = runCatching { cos.getObjectFromPool(key)?.`object` }.getOrNull() ?: continue
-            count += scripts(base, 0)
-        }
-        val names = document.documentCatalog.cosObject.getCOSDictionary(COSName.NAMES)
-        if (names?.containsKey(COSName.JAVA_SCRIPT) == true) count++
-        return count
-    }
-
-    /** Scripts in [base] and the direct objects inside it; indirect ones are counted on their own. */
-    private fun scripts(
-        base: COSBase,
-        depth: Int,
-    ): Int {
-        if (depth > 32) return 0
-        return when (base) {
-            is COSDictionary -> {
-                val script = base.containsKey(COSName.JS) || base.getCOSName(COSName.S) == COSName.JAVA_SCRIPT
-                (if (script) 1 else 0) + base.entrySet().sumOf { (_, value) -> nested(value, depth) }
-            }
-            is COSArray -> base.sumOf { nested(it, depth) }
-            else -> 0
-        }
-    }
-
-    private fun nested(
-        value: COSBase,
-        depth: Int,
-    ) = if (value is COSDictionary || value is COSArray) scripts(value, depth + 1) else 0
 
     /** The document information keys, and `XMP`, whose text reads like instructions to a model. */
     private fun metadataInstructions(document: PDDocument): List<String> {
@@ -303,6 +303,12 @@ object PdfInspector {
     }
 
     private const val MAX_XMP = 1 shl 20
+
+    /** Characters of scripts an inspection keeps in all: the server remembers inspections. */
+    const val MAX_SCRIPTS = 200_000
+
+    /** Characters it keeps of each. */
+    const val MAX_SCRIPT = 10_000
 
     /** What a glyph looked like when it was shown: the state the text stripper does not keep. */
     private class Glyph(

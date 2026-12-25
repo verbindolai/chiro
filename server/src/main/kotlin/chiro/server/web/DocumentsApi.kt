@@ -9,6 +9,7 @@ import chiro.core.redaction.Placeholders
 import chiro.core.search.SearchIndex
 import chiro.core.text.PdfInspection
 import chiro.core.text.PdfPages
+import chiro.core.text.PdfScript
 import chiro.core.text.Thumbnails
 import chiro.core.vault.Document
 import chiro.core.vault.Filed
@@ -190,6 +191,10 @@ data class PdfFindings(
     val hiddenInstructions: Boolean = false,
     /** JavaScript actions and document scripts. */
     val javascript: Int = 0,
+    /** The scripts, those that differ only in numbers as one; what runs by itself first, then the rarest. */
+    val scripts: List<ScriptGroup> = emptyList(),
+    /** How many more distinct scripts there are than [scripts] shows. */
+    val scriptsMore: Int = 0,
     /** The metadata entries that read like instructions to a model. */
     val metadata: List<String> = emptyList(),
     /** Why the visible text reads like an attack on a model, by chiro's patterns. */
@@ -204,17 +209,69 @@ data class HiddenRun(
     val text: String,
 )
 
+/** A script of a PDF and those like it: untrusted text of the file, shown and never run. */
+@Serializable
+data class ScriptGroup(
+    val text: String,
+    /** How many characters of it [text] leaves out. */
+    val cut: Int = 0,
+    /** How often the PDF has it or one like it. */
+    val uses: Int,
+    /** What runs it: "when you click a link"; empty when chiro cannot tell. */
+    val runs: List<String> = emptyList(),
+    /** Whether one of [runs] needs no click. */
+    val automatic: Boolean = false,
+    /** The scripts that differ from [text] only in their numbers. */
+    val alike: List<String> = emptyList(),
+)
+
+/** At most this many groups of scripts go to the app. */
+const val SCRIPT_GROUPS = 50
+
+/** At most this many scripts of one group go to the app beside its first; the rest are counted. */
+const val SCRIPTS_ALIKE = 500
+
+private val NUMBER = Regex("\\d+")
+
+/**
+ * [scripts] for the owner to read: an index has hundreds that jump to one page each, so those that
+ * differ only in numbers, and are run alike, are one group. Every script stays readable in it.
+ */
+internal fun scriptGroups(scripts: List<PdfScript>): Pair<List<ScriptGroup>, Int> {
+    val groups = scripts.groupBy { it.triggers to it.text.replace(NUMBER, "0") }.values
+    val shown =
+        groups
+            .sortedWith(
+                compareBy({ g -> g.first().triggers.none { it.automatic } }, { g -> g.sumOf { it.uses } }),
+            ).take(SCRIPT_GROUPS)
+            .map { group ->
+                val first = group.first()
+                ScriptGroup(
+                    text = first.text,
+                    cut = group.maxOf { it.cut },
+                    uses = group.sumOf { it.uses },
+                    runs = first.triggers.map { it.label },
+                    automatic = first.triggers.any { it.automatic },
+                    alike = group.drop(1).take(SCRIPTS_ALIKE).map { it.text },
+                )
+            }
+    return shown to scripts.size - shown.sumOf { 1 + it.alike.size }
+}
+
 /** At most this many runs of hidden text go to the app; the rest are counted. */
 const val HIDDEN_RUNS = 50
 
 internal fun findings(inspection: PdfInspection): PdfFindings {
     val runs = inspection.hiddenSpans
+    val (scripts, scriptsMore) = scriptGroups(inspection.scripts)
     return PdfFindings(
         hidden = runs.take(HIDDEN_RUNS).map { HiddenRun(it.page, it.kind.label, it.text) },
         hiddenMore = (runs.size - HIDDEN_RUNS).coerceAtLeast(0) + inspection.hiddenSpansLeft,
         hiddenCharacters = inspection.hiddenCharacters,
         hiddenInstructions = inspection.hiddenInstructions,
         javascript = inspection.javascript,
+        scripts = scripts,
+        scriptsMore = scriptsMore + inspection.scriptsLeft,
         metadata = inspection.metadataInstructions,
         visible = inspection.visibleInjection,
     )
