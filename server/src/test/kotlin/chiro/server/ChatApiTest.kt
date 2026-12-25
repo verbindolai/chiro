@@ -93,14 +93,24 @@ class ChatApiTest {
                                     .takeLastWhile { it["role"]!!.jsonPrimitive.content != "user" }
                                     .filter { it["role"]!!.jsonPrimitive.content == "tool" }
                             if (answers.size == 1) {
-                                val hit =
+                                val hits =
                                     Regex("\"id\":\"([0-9A-HJKMNP-TV-Z]{26})\"")
-                                        .find(answers.single()["content"]!!.jsonPrimitive.content)!!
-                                        .groupValues[1]
+                                        .findAll(answers.single()["content"]!!.jsonPrimitive.content)
+                                        .map { it.groupValues[1] }
+                                        .distinct()
+                                        .take(if ("alle" in asked) 20 else 1)
+                                        .toList()
+                                val calls =
+                                    hits.mapIndexed { i, hit ->
+                                        """{"index":$i,"id":"call_${i + 2}","type":"function","function":{""" +
+                                            """"name":"get_document","arguments":"{\"id\":\"$hit\"}"}}"""
+                                    }
                                 send(
-                                    """{"choices":[{"delta":{"role":"assistant","tool_calls":[{"index":0,""" +
-                                        """"id":"call_2","type":"function","function":{"name":"get_document",""" +
-                                        """"arguments":"{\"id\":\"$hit\"}"}}]}}]}""",
+                                    """{"choices":[{"delta":{"role":"assistant","tool_calls":${calls.joinToString(
+                                        ",",
+                                        "[",
+                                        "]",
+                                    )}}}]}""",
                                     """{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}""",
                                     "[DONE]",
                                 )
@@ -128,7 +138,11 @@ class ChatApiTest {
                                 """{"choices":[{"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_1",""" +
                                     """"type":"function","function":{"name":"search","arguments":""}}]}}]}""",
                                 """{"choices":[{"delta":{"tool_calls":[{"index":0,"function":""" +
-                                    """{"arguments":"{\"query\":\"Arbeitsvertrag\"}"}}]}}]}""",
+                                    """{"arguments":"{\"query\":\"${if ("alle" in asked) {
+                                        "Gehaltsabrechnung"
+                                    } else {
+                                        "Arbeitsvertrag"
+                                    }}\"}"}}]}}]}""",
                                 """{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}""",
                                 """{"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":12}}""",
                                 "[DONE]",
@@ -556,6 +570,36 @@ class ChatApiTest {
                         """{"approval":"$asked"}""",
                     ).str("message"),
             )
+        }
+
+    @Test
+    fun `an hour given at one of several waiting documents lets the others pass`() =
+        testApplication {
+            chiro()
+            startApplication()
+            val owner = signedIn(vault, data)
+            val chat = owner.chatAtHome()
+            val conversation = owner.postJson("/api/chat/conversations", """{"client":"$chat"}""").str("id")!!
+
+            val waiting = mutableListOf<String>()
+            var given = false
+            val events =
+                owner.turn(conversation, "Bitte lies alle Gehaltsabrechnungen.") { event ->
+                    val item = event["item"]?.obj ?: return@turn
+                    if (item.str("waits") == "true") waiting += item.str("approval")!!
+                    if (waiting.size < 2 || given) return@turn
+                    given = true
+                    owner.postJson("/api/approvals/${waiting.first()}", """{"action":"hour"}""")
+                }
+            assertTrue(waiting.size >= 2, "$waiting")
+            assertEquals("done", events.last().str("status"))
+            val kept = owner.finished(conversation)["items"]!!.jsonArray.map { it.obj }
+            // One that chiro came to only once the hour ran did not wait at all.
+            val read = kept.filter { it.str("tool") == "get_document" }
+            assertTrue(read.size >= waiting.size, "$read")
+            assertTrue(read.all { it.str("decision") == "approved" }, "$read")
+            // None of them is left among what waits.
+            assertTrue(owner.json("/api/approvals").jsonArray.none { it.str("status") == "pending" })
         }
 
     @Test

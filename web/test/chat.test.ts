@@ -20,10 +20,11 @@ import {
   sources,
   streaming,
   thread,
+  together,
   tokenCount,
   turns,
 } from '../src/chat.ts'
-import type { AttachedView, ChatEvent, ChatItemView, ConversationView } from '../src/types.ts'
+import type { ApprovalView, AttachedView, ChatEvent, ChatItemView, ConversationView } from '../src/types.ts'
 
 const DOC = '01M9XDWME09KXDHGC3NE687D5M'
 
@@ -242,6 +243,38 @@ test('a call that waits for your answer is asked in the conversation, until the 
   // What a conversation keeps never asks: only a running turn does.
   assert.equal(asks(tool({ ...reading, decision: 'approval_required', approval: 'a1', waits: false })), false)
   assert.equal(asks({ kind: 'answer', text: 'Gelesen.' }), false)
+})
+
+test('documents asked for in one step are decided together; values in clear and quarantine are not', () => {
+  const wait = (approval: string, name = 'get_document') =>
+    tool({ call: `c-${approval}`, tool: name, decision: 'approval_required', approval, waits: true })
+  const request = (id: string, more: Partial<ApprovalView> = {}): ApprovalView => ({
+    id,
+    client: 'C',
+    clientName: 'Home chat',
+    doc: DOC,
+    tier: 'ask',
+    reasons: ['tier ask'],
+    redacted: false,
+    created: '',
+    expires: '',
+    status: 'pending',
+    flagged: false,
+    kind: 'read',
+    ...more,
+  })
+  const items = [wait('a'), wait('b'), wait('f'), wait('v', 'reveal'), { ...wait('a'), call: 'again' }]
+  const requests = [request('v', { kind: 'reveal' }), request('f', { flagged: true }), request('b'), request('a')]
+  const ids = (all: ReturnType<typeof together>) => [all.group.map((g) => g.request.id), all.alone.map((i) => i.approval)]
+
+  // In the order the model asked, and a request two calls wait for only once.
+  assert.deepEqual(ids(together(items, requests)), [['a', 'b'], ['f', 'v']])
+  // One document alone keeps its own card, in its place.
+  assert.deepEqual(ids(together([wait('f'), wait('a')], requests)), [[], ['f', 'a']])
+  // … unless it is the last of several you just answered: its card does not change meanwhile.
+  assert.deepEqual(ids(together([wait('a')], requests, new Set(['a', 'b']))), [['a'], []])
+  // Nothing is known of the requests yet: nothing is grouped.
+  assert.deepEqual(ids(together([wait('a'), wait('b')], undefined)), [[], ['a', 'b']])
 })
 
 test('a proposed plan waits, was applied, or is gone', () => {

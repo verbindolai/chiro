@@ -298,6 +298,18 @@ class Approvals(
             get(grant.approval)?.doc == doc || all().none { it.deniesReading(client, doc) }
         }
 
+    /** Whether [request], still waiting, needs no answer any more: an hour you gave its client covers it. */
+    fun covered(request: ApprovalRequest): Boolean =
+        request.hourAllowed && hourGrantFor(request.client, request.tokenSha256, request.doc) != null
+
+    /** The waiting request [id] was read within the client's hour: it waits no longer, and its text is deleted. */
+    @Synchronized
+    fun passed(id: String) {
+        val r = get(id)?.takeIf { it.status == ApprovalRequest.PENDING } ?: return
+        save(r.copy(status = ApprovalRequest.USED, scope = ApprovalRequest.HOUR, decided = clock.instant().toString()))
+        requests.resolve("$id.txt").deleteIfExists()
+    }
+
     private fun ApprovalRequest.deniesReading(
         client: String,
         doc: String,

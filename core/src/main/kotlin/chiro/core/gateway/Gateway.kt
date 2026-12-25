@@ -761,6 +761,8 @@ class Gateway(
         val granted =
             once?.id ?: approvals.hourGrantFor(client.id, client.tokenSha256, doc)?.takeIf { !flagged }?.approval
         if (granted != null) {
+            // Asked for before the hour was given, it waits for nothing any more.
+            if (once == null) approvals.waiting(client.id, doc, part.pages, payloadSha)?.let { approvals.passed(it.id) }
             return Outcome(
                 ToolOutput(text),
                 APPROVED,
