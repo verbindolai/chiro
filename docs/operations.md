@@ -238,6 +238,11 @@ Documents at Ask, flagged documents and a client past the bulk brake wait for yo
 The approval page is `/approvals/<id>` on chiro's own port; a
 push's link opens that one request, and the web app opens all of them on its Approvals page.
 
+Several documents one client asks for stand there in one card, each with a tick and its text to look
+at: Approve and Deny count for those that are ticked, and the others go on waiting. A document that is
+asked for while you look at the card is marked New and is not ticked. A document in quarantine and
+values in clear are always decided on their own.
+
 Pushes go through [ntfy](https://ntfy.sh). The `ntfy` profile of `docker/compose.yaml` runs your
 own, with every topic closed: chiro may only write to its topic, your phone may only read it
 (`docker/.env.example` says how to set the token and the phone's password; that token stays in

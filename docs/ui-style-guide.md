@@ -65,14 +65,18 @@ A list beside a form (the inbox) has one line above it: its views as tabs with t
 other filters behind a filter icon. A filter that is on is named under that line. An entry has two
 lines: what it is, and the one thing to know next. An action for a view stands in that view only.
 
+Several requests with one answer (approvals, in the chat and on their page) are one surface with a ticked
+row each (`ApprovalDocs`); its buttons say how many they answer for. What comes in while the owner looks at
+it is marked "New" and not ticked, and new surfaces go below: nothing is approved that was not seen. An
+action that covers more than the ticks (an hour) stands apart, below the buttons, and says so.
+
 ## Chat
 
 - The conversation is a centred column of 760 px. A new one starts in the middle of the page: a
   question, the field, and the last conversations.
 - The field is one box: the text, and under it attaching, who answers, and Send as a round icon button.
 - Its head is one line: back, the title, and icon buttons. It has no `PageHeader`.
-- What waits for the owner's answer stands below the lines of the step that asked. Several documents
-  are one card with a ticked row each; its buttons say how many they answer for.
+- What waits for the owner's answer stands below the lines of the step that asked.
 
 ## Type
 
