@@ -256,6 +256,10 @@ own, with every topic closed: chiro may only write to its topic, your phone may 
 `CHIRO_NTFY_URL`, as long as the topic is private: whoever can read a public topic reads the links.
 For a server with accounts, set its token under **Pushes** on the Server page.
 
+With `CHIRO_PUBLIC_URL` set, a tap on a push opens chiro, and on Android the push shows chiro's icon
+(the orange one with `CHIRO_APP_NAME`). The phone fetches the icon from chiro's address; when it
+cannot reach it, the push arrives without the icon. The ntfy app on iOS shows no icons.
+
 In the ntfy app (iOS or Android), add your server at the address in `NTFY_BASE_URL` (iOS: exactly
 that address, or the instant pushes do not match), with the account `phone`, and subscribe to the
 topic `chiro`. On Android:
