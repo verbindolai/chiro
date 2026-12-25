@@ -3184,6 +3184,10 @@ a.button.primary:hover {
   min-width: 0;
 }
 
+.setup-body > .action-bar {
+  margin-top: 1.25rem;
+}
+
 .setup-body h3 {
   margin-top: 1.5rem;
 }
@@ -3314,7 +3318,6 @@ a.button.primary:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
-  margin-bottom: 1.75rem;
 }
 
 .push-hint > p {

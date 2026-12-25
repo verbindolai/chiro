@@ -123,7 +123,7 @@ export function PushHint({ onChanged }: { onChanged: () => void }) {
       }
     })
   return (
-    <section className="surface push-hint" aria-label="Pushes">
+    <div className="surface push-hint" role="group" aria-label="Pushes">
       <p>
         {state === 'ready'
           ? 'Get a push on this device when something needs you.'
@@ -140,7 +140,7 @@ export function PushHint({ onChanged }: { onChanged: () => void }) {
         )}
       </div>
       {error && <ErrorBox error={error} />}
-    </section>
+    </div>
   )
 }
 

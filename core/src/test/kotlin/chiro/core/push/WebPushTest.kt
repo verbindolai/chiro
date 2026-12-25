@@ -14,6 +14,7 @@ import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.Signature
 import java.security.spec.ECPrivateKeySpec
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.LinkedBlockingQueue
@@ -36,7 +37,8 @@ class WebPushTest {
     private val root = createTempDirectory("chiro-push")
     private val passkeys =
         Passkeys(root).also { it.add(Passkey("passkey-one", "Laptop", "", created = "2026-01-02T03:04:05Z")) }
-    private val devices = PushDevices(root, passkeys, service = { true })
+    private val anHourAgo = Clock.offset(Clock.systemUTC(), Duration.ofHours(-1))
+    private val devices = PushDevices(root, passkeys, anHourAgo, service = { true })
     private val said = LinkedBlockingQueue<String>()
     private val notifier = WebPushNotifier(devices, log = { said += it }, pauses = List(2) { Duration.ofMillis(5) })
 
@@ -173,6 +175,16 @@ class WebPushTest {
         notifier.test(phone, "chiro")
         next()
         assertEquals("Pushes to Chrome on Android ended", read(next())["title"])
+    }
+
+    @Test
+    fun `a browser its push service does not know yet is asked again, not ended`() {
+        browser.subscribe(PushDevices(root, passkeys, service = { true }), "Chrome on Android", "passkey-one")
+        answers += listOf(410, 201)
+        notifier.notice("chiro: inbox", "One.", urgent = false)
+        next()
+        assertEquals("One.", read(next())["body"])
+        assertTrue(notifier.on)
     }
 
     @Test

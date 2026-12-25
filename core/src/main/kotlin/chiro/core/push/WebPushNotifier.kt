@@ -186,7 +186,12 @@ class WebPushNotifier(
             }
         return when (status) {
             in 200..299 -> Sent(null)
-            404, 410 -> Sent("the browser takes no pushes any more (HTTP $status)", ended = true)
+            404, 410 ->
+                if (Instant.parse(device.added).plus(SETTLING).isAfter(clock.instant())) {
+                    Sent("its push service does not know the browser yet (HTTP $status)", again = true)
+                } else {
+                    Sent("the browser takes no pushes any more (HTTP $status)", ended = true)
+                }
             else -> Sent("${uri.host} answered HTTP $status", again = status == 429 || status >= 500)
         }
     }
@@ -209,6 +214,8 @@ class WebPushNotifier(
     }
 
     private companion object {
+        /** Google's push service may answer that a browser is gone in the first seconds after it subscribed. */
+        val SETTLING: Duration = Duration.ofMinutes(2)
         const val CONTACT = "https://github.com/verbindolai/chiro"
     }
 }
