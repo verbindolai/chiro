@@ -74,7 +74,7 @@ data class ApprovalRequest(
     }
 }
 
-/** An hour in which a client's requests need no approval, flagged documents excepted. */
+/** An hour in which a client's requests need no approval, flagged and denied documents excepted. */
 @Serializable
 data class HourGrant(
     val client: String,
@@ -283,6 +283,30 @@ class Approvals(
             runCatching { JSON.decodeFromString(HourGrant.serializer(), file.readText()) }.getOrNull() ?: return null
         return grant.takeIf { it.tokenSha256 == tokenSha256 && Instant.parse(it.until).isAfter(clock.instant()) }
     }
+
+    /**
+     * The hour grant that lets [client] read [doc] without asking, or null. It does not undo a denial: a
+     * document whose text you denied this client in the last hour stays out of it, whichever pages
+     * are asked for, unless the hour was given with that very document.
+     */
+    fun hourGrantFor(
+        client: String,
+        tokenSha256: String?,
+        doc: String,
+    ): HourGrant? =
+        hourGrant(client, tokenSha256)?.takeIf { grant ->
+            get(grant.approval)?.doc == doc || all().none { it.deniesReading(client, doc) }
+        }
+
+    private fun ApprovalRequest.deniesReading(
+        client: String,
+        doc: String,
+    ): Boolean =
+        status == ApprovalRequest.DENIED &&
+            kind == ApprovalRequest.READ &&
+            this.client == client &&
+            this.doc == doc &&
+            live(this)
 
     /**
      * Whether [key] is the key of request [id] from its push, and the request still waits. The key

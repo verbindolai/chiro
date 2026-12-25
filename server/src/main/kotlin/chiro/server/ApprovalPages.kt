@@ -114,7 +114,7 @@ internal fun nextStep(r: ApprovalRequest): String {
         r.status == ApprovalRequest.USED -> "$client has had this document's text, once."
         r.scope == ApprovalRequest.HOUR ->
             "$client gets this document on its next try. For the next hour its other reads that wait for " +
-                "you pass too, without asking; documents in quarantine still ask."
+                "you pass too, without asking; documents in quarantine still ask, and what you denied stays denied."
         r.reveal -> "$client gets these values in clear in its next answer, once. For more it asks you again."
         else -> "$client gets this document on its next try, once. A later request asks you again."
     }
@@ -253,7 +253,7 @@ private fun choices(
                     "",
                     "Allow this client for an hour",
                     "This text, and its other reads that wait for you, pass without asking for the next hour. " +
-                        "Documents in quarantine still ask.",
+                        "Documents in quarantine still ask, and what you denied stays denied.",
                 )
             }
         }

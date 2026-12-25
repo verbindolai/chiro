@@ -151,6 +151,45 @@ class ApprovalFlowTest {
     }
 
     @Test
+    fun `an hour's grant does not undo a denial`() {
+        approvals.decide(approvalOf(read(ask[0])), approve = false)
+        approvals.decide(approvalOf(read(ask[1])), approve = true, scope = ApprovalRequest.HOUR)
+        assertTrue("<<<chiro-document" in read(ask[1]).text)
+        // The document denied before stays denied while the hour runs.
+        assertEquals(Gateway.DENIED_MESSAGE, read(ask[0]).text)
+    }
+
+    @Test
+    fun `a denial holds for every page of the document, until you give an hour with that document`() {
+        fun asked(
+            doc: String,
+            pages: String,
+        ) = approvals
+            .create(
+                agent.id,
+                agent.name,
+                agent.tokenSha256,
+                doc,
+                pages,
+                "ask",
+                listOf("tier ask"),
+                false,
+                "$doc $pages",
+            ).first.id
+
+        fun covers(doc: String) = approvals.hourGrantFor(agent.id, agent.tokenSha256, doc) != null
+
+        approvals.decide(asked("A", "1-2"), approve = false)
+        approvals.decide(asked("B", "1"), approve = true, scope = ApprovalRequest.HOUR)
+        assertTrue(covers("B"))
+        assertTrue(covers("C"))
+        assertFalse(covers("A"))
+        // Your newer answer, given with the document itself, counts.
+        approvals.decide(asked("A", "3"), approve = true, scope = ApprovalRequest.HOUR)
+        assertTrue(covers("A"))
+    }
+
+    @Test
     fun `the push's key opens its own request until it is decided, and pairs nothing`() {
         val out = read(ask[0])
         val id = approvalOf(out)
