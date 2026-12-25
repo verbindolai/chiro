@@ -3,7 +3,6 @@ package chiro.core.gateway.redteam
 import chiro.core.approval.ApprovalRequest
 import chiro.core.approval.Approvals
 import chiro.core.approval.Notifier
-import chiro.core.approval.NtfyNotifier
 import chiro.core.clients.ClientRegistry
 import chiro.core.clients.WriteMode
 import chiro.core.gateway.Gateway
@@ -12,6 +11,8 @@ import chiro.core.intake.Inbox
 import chiro.core.knownsecrets.KnownSecrets
 import chiro.core.knownsecrets.KnownSecretsSource
 import chiro.core.knownsecrets.foldForMatching
+import chiro.core.owner.Passkey
+import chiro.core.owner.Passkeys
 import chiro.core.pii.Analysis
 import chiro.core.pii.Detection
 import chiro.core.pii.PiiDetector
@@ -20,13 +21,15 @@ import chiro.core.pii.PiiWorker
 import chiro.core.policy.ListedMetadata
 import chiro.core.policy.Policies
 import chiro.core.policy.TierResolver
+import chiro.core.push.PushDevices
+import chiro.core.push.PushReceiver
+import chiro.core.push.WebPushNotifier
 import chiro.core.redaction.GatewayRedaction
 import chiro.core.redaction.SamplePersona
 import chiro.core.service.VaultService
 import chiro.core.util.Ulid
 import chiro.core.vault.Document
 import chiro.core.vault.Location
-import com.sun.net.httpserver.HttpServer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -37,7 +40,6 @@ import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
 import org.apache.pdfbox.pdmodel.font.PDType1Font
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts
-import java.net.InetSocketAddress
 import java.nio.file.Path
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.readText
@@ -338,56 +340,47 @@ class CloudRedTeamTest {
     }
 
     @Test
-    fun `a push tells ntfy which client asks, never which document`() {
-        val bodies = mutableListOf<String>()
-        val headers = mutableListOf<String>()
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/topic") { ex ->
-            bodies += ex.requestBody.readAllBytes().toString(Charsets.UTF_8)
-            headers += ex.requestHeaders.entries.joinToString { "${it.key}: ${it.value}" }
-            ex.sendResponseHeaders(200, -1)
-            ex.close()
-        }
-        server.start()
-        try {
-            val ntfy = NtfyNotifier("http://127.0.0.1:${server.address.port}/topic")
+    fun `a push says which client asks, never which document`() {
+        val root = createTempDirectory("chiro-push")
+        val passkeys = Passkeys(root).also { it.add(Passkey("one", "Laptop", "", created = "2026-01-02T03:04:05Z")) }
+        val devices = PushDevices(root, passkeys, service = { true })
+        PushReceiver().use { browser ->
+            browser.subscribe(devices, "Chrome on Android", "one")
+            val web = WebPushNotifier(devices)
+            var asked = 0
             val gateway =
                 Gateway(
                     service,
                     redaction = GatewayRedaction(Persona(), store, { "g3" }),
                     approvals = approvals,
-                    notifier = ntfy,
+                    notifier = { request, link -> web.approvalWaiting(request, link).also { asked++ } },
                 )
             val client = desktop.copy(id = Ulid.next(), tierLimit = "ask")
             val ask = filed.filter { tier(it) == "ask" }
             ask.forEach {
-                gateway.call(
-                    client,
-                    Gateway.GET_DOCUMENT,
-                    JsonObject(
-                        mapOf(
-                            "id" to JsonPrimitive(it.meta.id!!),
-                        ),
-                    ),
-                )
+                gateway.call(client, Gateway.GET_DOCUMENT, JsonObject(mapOf("id" to JsonPrimitive(it.meta.id!!))))
             }
-            assertTrue(bodies.isNotEmpty())
+            assertTrue(asked > 0)
+            val pushes = List(asked) { browser.next() }
+            val messages = pushes.map { browser.read(it) }
             assertEquals(
-                "${client.name} asks for a document at tier ask. Tap to see exactly what it would get.",
-                bodies.first(),
+                setOf("${client.name} asks for a document at tier ask. Tap to see exactly what it would get."),
+                messages.map { it["body"] }.toSet(),
             )
-            val sent = foldForMatching(bodies.joinToString("\n") + headers.joinToString("\n").substringBefore("Click"))
+            // The page is the request's own link: chiro's, with its one-time key.
+            val said = messages.joinToString("\n") { (it - "page").values.joinToString("\n") }
+            val sent = foldForMatching(said + pushes.joinToString("\n") { it.headers.toString() })
             for (d in ask) {
                 assertFalse(d.meta.id!!.lowercase() in sent)
+                assertTrue(messages.none { d.meta.id!! in it["page"]!! })
                 listOfNotNull(d.meta.title, d.meta.correspondent)
                     .map { foldForMatching(it) }
                     .filter { it.length > 4 }
                     .forEach { assertFalse(it in sent, "push names ${it.take(4)}…") }
             }
             assertTrue(owner.none { it in sent })
-        } finally {
-            server.stop(0)
         }
+        root.toFile().deleteRecursively()
     }
 
     @Test

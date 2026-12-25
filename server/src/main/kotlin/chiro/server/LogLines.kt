@@ -90,28 +90,24 @@ internal object LogLines {
         }
     }
 
-    /**
-     * Whether approval requests and notices are pushed; null when the notifier has said why not
-     * already (a token it cannot read). [browsers] is how many the web app sends pushes to. Only the ntfy server's name, never the topic: on a public
-     * server the topic is what keeps the pushes private.
-     */
-    fun pushes(
-        on: Boolean,
-        ntfyUrl: String?,
-        browsers: Int = 0,
-    ): Line? =
-        when {
-            on || browsers > 0 -> {
-                val web = if (browsers > 0) "$browsers ${if (browsers == 1) "browser" else "browsers"}" else null
-                val ntfy =
-                    if (on) "ntfy topic at ${runCatching { URI(ntfyUrl!!).host }.getOrNull() ?: "?"}" else null
-                Line("Pushes: on (${listOfNotNull(web, ntfy).joinToString(" and ")})")
-            }
-            ntfyUrl == null ->
-                Line(
-                    "Pushes: off (turn them on in the web app, on the Server page); approvals wait on the Approvals page",
-                )
-            else -> null
+    /** Whether approval requests and notices are pushed: [browsers] is how many get them. */
+    fun pushes(browsers: Int): Line =
+        if (browsers > 0) {
+            Line("Pushes: on ($browsers ${if (browsers == 1) "browser" else "browsers"})")
+        } else {
+            Line("Pushes: off (turn them on in the web app, on the Server page); approvals wait on the Approvals page")
+        }
+
+    /** ntfy's variables that are still [set], which chiro reads no more; null when none is. */
+    fun ntfy(set: List<String>): Line? =
+        if (set.isEmpty()) {
+            null
+        } else {
+            Line(
+                "Pushes: chiro no longer reads ${set.joinToString(" and ")}. Pushes go to the web app: " +
+                    "turn them on there, on the Server page",
+                warn = true,
+            )
         }
 
     /**

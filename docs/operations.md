@@ -19,7 +19,7 @@ address (`CHIRO_PUBLIC_URL`).
 
 A server without swap can stall as a whole when a process runs out of memory, so chiro and each
 companion have a hard cap: `CHIRO_MEMORY` for chiro (`2g` by default), and `mem_limit` in
-`docker/compose.yaml` for the companions (Ollama `2g`, the PII service 3500 MB, ntfy 128 MB).
+`docker/compose.yaml` for the companions (Ollama `2g`, the PII service 3500 MB).
 chiro's JVM takes half of its cap as heap (`CHIRO_SERVER_OPTS`); OCR and `chiro …` commands in the
 container share the rest. A one-off `docker run` of the image (an import, a doctor check, an eval)
 gets its own cap too: add `-m 1500m` to it.
@@ -250,8 +250,8 @@ next read that needs your approval asks again, and what it had already asked for
 more. Both are in the audit log.
 
 **Pushes to the web app** need no other app and no other service on your server. Open chiro in the
-browser or the installed app that should get them, and choose **Turn on in this browser** under
-**Pushes** on the Server page. chiro asks for a passkey, since a push's link decides its request
+browser or the installed app that should get them, and choose **Turn on** on the Overview, or **Turn on in
+this browser** under **Pushes** on the Server page. chiro asks for a passkey, since a push's link decides its request
 without a sign-in. Do this once on each device.
 
 - On an iPhone or iPad, add chiro to the home screen first and turn pushes on in that app.
@@ -265,31 +265,7 @@ without a sign-in. Do this once on each device.
 - When the browser stops taking them (chiro was uninstalled, its data was cleared), the list says so.
   Turn them on there again.
 
-**Pushes through ntfy** are the other way; both can run side by side. They go through
-[ntfy](https://ntfy.sh). The `ntfy` profile of `docker/compose.yaml` runs your
-own, with every topic closed: chiro may only write to its topic, your phone may only read it
-(`docker/.env.example` says how to set the token and the phone's password; that token stays in
-`.env`, since the ntfy container reads it from there too). Any other ntfy works with
-`CHIRO_NTFY_URL`, as long as the topic is private: whoever can read a public topic reads the links.
-For a server with accounts, set its token under **Pushes** on the Server page.
-
-With `CHIRO_PUBLIC_URL` set, a tap on a push opens chiro, and on Android the push shows chiro's icon
-(the orange one with `CHIRO_APP_NAME`). The phone fetches the icon from chiro's address; when it
-cannot reach it, the push arrives without the icon. The ntfy app on iOS shows no icons.
-
-In the ntfy app (iOS or Android), add your server at the address in `NTFY_BASE_URL` (iOS: exactly
-that address, or the instant pushes do not match), with the account `phone`, and subscribe to the
-topic `chiro`. On Android:
-
-1. Settings → **Default server**: that address.
-2. Settings → **Manage users** → add a user: the same address as **Service URL**, `phone` and its
-   password.
-3. **+**: topic `chiro`, then **Subscribe**.
-4. Allow notifications, and tap **Fix now** when the app asks about battery optimization, or pushes
-   may come late.
-
-The app's **Send test notification** fails, as the phone may only read. Send a test under **Pushes** on the Server page.
-From the shell, a test goes to every browser with pushes on and to ntfy:
+From the shell, a test goes to every browser with pushes on:
 
 ```bash
 docker compose exec chiro chiro approvals test-push
@@ -545,7 +521,7 @@ server's responsiveness meanwhile.
 chiro's environment holds one secret, its master key `CHIRO_SECRETS_KEY`
 ([install.md](install.md#the-master-key) makes it). Every other key and password is set in the web
 app where it is used: an AI provider's key on its card, the backups' password and a target's
-account on the Backups page, an ntfy token under **Pushes** on the Server page. The Server page lists those
+account on the Backups page. The Server page lists those
 that are set, with where each comes from and when it changed. chiro keeps them in `/data/secrets.age`,
 encrypted with the master key, and never shows one again: to change one, set it anew.
 

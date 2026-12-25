@@ -36,13 +36,13 @@ class ServerApiTest {
                     System.getProperty("chiro.sampleVault") ?: "../sample-vault",
                 ).toFile()
                 .copyRecursively(vault.toFile())
-            val tokenFile = root.resolve("ntfy-token").also { it.writeText("tk_neverontheserverpage1234567\n") }
+            val tokenFile = root.resolve("rest-password").also { it.writeText("never-on-the-server-page\n") }
             val environment =
                 Environment.of(
                     mapOf(
                         "CHIRO_COMPANIONS" to "ollama,pii",
                         "ANTHROPIC_API_KEY" to "sk-ant-never-on-the-page",
-                        "CHIRO_NTFY_TOKEN_FILE" to "$tokenFile",
+                        "RESTIC_REST_PASSWORD_FILE" to "$tokenFile",
                         "CHIRO_SECRETS_KEY" to "AGE-SECRET-KEY-NEVER-ON-THE-PAGE",
                         "CHIRO_SECRETS_KEY_FILE" to "$tokenFile",
                     ),
@@ -64,7 +64,7 @@ class ServerApiTest {
 
             val owner = signedIn(vault)
             val body = owner.get("/api/server").bodyAsText()
-            for (value in listOf("sk-ant-never", "tk_neveron", "AGE-SECRET-KEY-NEVER")) {
+            for (value in listOf("sk-ant-never", "never-on-the-server", "AGE-SECRET-KEY-NEVER")) {
                 assertFalse(value in body, "a secret's value on the page: $value")
             }
             val page = owner.json("/api/server").obj
@@ -74,7 +74,7 @@ class ServerApiTest {
             )
             val secrets = page["secrets"]!!.jsonArray.associate { it.str("name")!! to it.obj }
             assertEquals("ANTHROPIC_API_KEY", secrets["ANTHROPIC_API_KEY"]!!.str("source"))
-            assertEquals("CHIRO_NTFY_TOKEN_FILE", secrets["CHIRO_NTFY_TOKEN"]!!.str("source"))
+            assertEquals("RESTIC_REST_PASSWORD_FILE", secrets["RESTIC_REST_PASSWORD"]!!.str("source"))
             assertEquals(null, secrets["CHIRO_SECRETS_KEY"]!!.str("source"))
             assertTrue(secrets["CHIRO_SECRETS_KEY"]!!.str("problem")!!.contains("both set"))
             assertEquals(1, page["problems"]!!.jsonArray.size)

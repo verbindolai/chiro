@@ -1,6 +1,5 @@
 package chiro.core.config
 
-import chiro.core.approval.Notifier
 import chiro.core.knownsecrets.Age
 import chiro.core.knownsecrets.KnownSecretsSource
 import chiro.core.knownsecrets.KnownSecretsStore
@@ -24,34 +23,45 @@ class EnvironmentTest {
 
     @Test
     fun `a secret comes from NAME or from the file NAME_FILE names, without its line break`() {
-        val file = secretFile("tk_fromafile\n")
-        val env = Environment.of(mapOf("CHIRO_NTFY_TOKEN_FILE" to file.toString(), "ANTHROPIC_API_KEY" to " sk-plain "))
-        assertEquals("tk_fromafile", env["CHIRO_NTFY_TOKEN"])
+        val file = secretFile("key_fromafile\n")
+        val env =
+            Environment.of(
+                mapOf(
+                    "AWS_SECRET_ACCESS_KEY_FILE" to file.toString(),
+                    "ANTHROPIC_API_KEY" to " sk-plain ",
+                ),
+            )
+        assertEquals("key_fromafile", env["AWS_SECRET_ACCESS_KEY"])
         assertEquals("sk-plain", env["ANTHROPIC_API_KEY"])
-        assertNull(env["CHIRO_NTFY_TOKEN_FILE"], "the file's name is consumed, so nothing reads it twice")
+        assertNull(env["AWS_SECRET_ACCESS_KEY_FILE"], "the file's name is consumed, so nothing reads it twice")
         assertEquals(emptyMap(), env.problems)
-        assertEquals(listOf("CHIRO_NTFY_TOKEN", "ANTHROPIC_API_KEY"), env.secretsSet)
+        assertEquals(listOf("ANTHROPIC_API_KEY", "AWS_SECRET_ACCESS_KEY"), env.secretsSet)
         // Which variable gave it, and from which file: what the Backups page shows, never the value.
-        assertEquals("CHIRO_NTFY_TOKEN_FILE", env.via("CHIRO_NTFY_TOKEN"))
-        assertEquals(file, env.file("CHIRO_NTFY_TOKEN"))
+        assertEquals("AWS_SECRET_ACCESS_KEY_FILE", env.via("AWS_SECRET_ACCESS_KEY"))
+        assertEquals(file, env.file("AWS_SECRET_ACCESS_KEY"))
         assertEquals("ANTHROPIC_API_KEY", env.via("ANTHROPIC_API_KEY"))
         assertNull(env.file("ANTHROPIC_API_KEY"))
         assertNull(env.via("CHIRO_SECRETS_KEY"), "unset")
         // The Server page's source is via for a secret.
-        assertEquals("CHIRO_NTFY_TOKEN_FILE", env.source("CHIRO_NTFY_TOKEN"))
+        assertEquals("AWS_SECRET_ACCESS_KEY_FILE", env.source("AWS_SECRET_ACCESS_KEY"))
         // Blank counts as unset, so a compose file's empty `NAME=` beside a NAME_FILE is fine.
         assertEquals(
-            "tk_fromafile",
-            Environment.of(mapOf("CHIRO_NTFY_TOKEN" to "", "CHIRO_NTFY_TOKEN_FILE" to "$file"))["CHIRO_NTFY_TOKEN"],
+            "key_fromafile",
+            Environment.of(
+                mapOf("AWS_SECRET_ACCESS_KEY" to "", "AWS_SECRET_ACCESS_KEY_FILE" to "$file"),
+            )["AWS_SECRET_ACCESS_KEY"],
         )
     }
 
     @Test
     fun `both at once, an unreadable file and an empty one are problems, and the secret stays unset`() {
-        val file = secretFile("tk_fromafile")
-        val both = Environment.of(mapOf("CHIRO_NTFY_TOKEN" to "tk_plain", "CHIRO_NTFY_TOKEN_FILE" to "$file"))
-        assertNull(both["CHIRO_NTFY_TOKEN"])
-        assertTrue(both.problems.getValue("CHIRO_NTFY_TOKEN").contains("both set"))
+        val file = secretFile("key_fromafile")
+        val both =
+            Environment.of(
+                mapOf("AWS_SECRET_ACCESS_KEY" to "key_plain", "AWS_SECRET_ACCESS_KEY_FILE" to "$file"),
+            )
+        assertNull(both["AWS_SECRET_ACCESS_KEY"])
+        assertTrue(both.problems.getValue("AWS_SECRET_ACCESS_KEY").contains("both set"))
 
         val missing = Environment.of(mapOf("ANTHROPIC_API_KEY_FILE" to "$dir/nothing-here"))
         assertNull(missing["ANTHROPIC_API_KEY"])
@@ -64,7 +74,7 @@ class EnvironmentTest {
         assertNull(empty["CHIRO_SECRETS_KEY"])
         assertTrue(empty.problems.getValue("CHIRO_SECRETS_KEY").endsWith("is empty"))
         // A problem names the variable and the file, never what is in it.
-        assertFalse((both.problems.values + missing.problems.values).any { "tk_" in it })
+        assertFalse((both.problems.values + missing.problems.values).any { "key_" in it })
     }
 
     @Test
@@ -78,29 +88,23 @@ class EnvironmentTest {
             )
         assertEquals("http://ollama:11434", env["CHIRO_OLLAMA_URL"])
         assertEquals("http://shared-pii:3000", env["CHIRO_PII_URL"])
-        assertNull(env["CHIRO_NTFY_URL"], "ntfy is not among them")
         assertEquals(mapOf("ollama" to "http://ollama:11434", "pii" to "http://shared-pii:3000"), env.companions)
         assertEquals("the ollama companion", env.source("CHIRO_OLLAMA_URL"))
         assertEquals("CHIRO_PII_URL", env.source("CHIRO_PII_URL"))
-        assertNull(env.source("CHIRO_NTFY_URL"))
+        assertNull(env.source("CHIRO_EMBED_MODEL"))
 
         assertNotNull(Embedder.fromEnvironment(mapOf("CHIRO_COMPANIONS" to "ollama")))
         assertNotNull(PiiDetector.fromEnvironment(mapOf("CHIRO_COMPANIONS" to "pii")))
         assertNull(PiiDetector.fromEnvironment(mapOf("CHIRO_COMPANIONS" to "")))
-        assertNotNull(Notifier.fromEnvironment(mapOf("CHIRO_COMPANIONS" to "ntfy")))
     }
 
     @Test
-    fun `a push token that cannot be read means no pushes, said once`() {
-        val said = mutableListOf<String>()
-        val notifier =
-            Notifier.fromEnvironment(
-                mapOf("CHIRO_NTFY_URL" to "http://ntfy/chiro", "CHIRO_NTFY_TOKEN_FILE" to "$dir/none"),
-                log = { said += it },
-            )
-        assertNull(notifier)
-        assertEquals(1, said.size)
-        assertTrue(said.single().startsWith("Pushes: off: CHIRO_NTFY_TOKEN_FILE: "), said.single())
+    fun `ntfy's variables are named while they are still set, and are read no more`() {
+        val env = mapOf("CHIRO_NTFY_URL" to "http://ntfy/chiro", "CHIRO_NTFY_TOKEN_FILE" to "$dir/none")
+        assertEquals(listOf("CHIRO_NTFY_URL", "CHIRO_NTFY_TOKEN_FILE"), Environment.ntfy(env))
+        assertEquals(emptyMap(), Environment.of(env).problems)
+        assertEquals(emptyList(), Environment.ntfy(mapOf("CHIRO_NTFY_TOKEN" to "")))
+        assertEquals(emptyMap(), Environment.of(mapOf("CHIRO_COMPANIONS" to "ntfy")).companions)
     }
 
     @Test

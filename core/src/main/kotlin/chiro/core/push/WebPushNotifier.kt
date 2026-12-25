@@ -22,8 +22,6 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class WebPushNotifier(
     private val devices: PushDevices,
-    /** An instance with a name of its own (`CHIRO_APP_NAME`) has its own icon. */
-    private val icon: String = "/icon-192.png",
     private val log: (String) -> Unit = {},
     private val clock: Clock = Clock.systemUTC(),
     /** The pauses before a push that did not go out is tried again. */
@@ -103,7 +101,7 @@ class WebPushNotifier(
     }
 
     /** A test push to every browser, once each; true when a push service took one. */
-    override fun test(instance: String): Boolean = devices.active().map { test(it, instance) }.any { it == null }
+    fun test(instance: String): Boolean = devices.active().map { test(it, instance) }.any { it == null }
 
     /** A test push to [device]; null when its push service took it, else what went wrong. */
     fun test(
@@ -159,7 +157,6 @@ class WebPushNotifier(
                 put("title", message.title.take(100))
                 put("body", message.body.take(600))
                 put("page", message.page)
-                put("icon", icon)
                 message.tag?.let { put("tag", it) }
             }.toString()
         val sealed =
@@ -189,7 +186,12 @@ class WebPushNotifier(
             }
         return when (status) {
             in 200..299 -> Sent(null)
-            404, 410 -> Sent("the browser takes no pushes any more (HTTP $status)", ended = true)
+            404, 410 ->
+                if (Instant.parse(device.added).plus(SETTLING).isAfter(clock.instant())) {
+                    Sent("its push service does not know the browser yet (HTTP $status)", again = true)
+                } else {
+                    Sent("the browser takes no pushes any more (HTTP $status)", ended = true)
+                }
             else -> Sent("${uri.host} answered HTTP $status", again = status == 429 || status >= 500)
         }
     }
@@ -212,6 +214,8 @@ class WebPushNotifier(
     }
 
     private companion object {
+        /** Google's push service may answer that a browser is gone in the first seconds after it subscribed. */
+        val SETTLING: Duration = Duration.ofMinutes(2)
         const val CONTACT = "https://github.com/verbindolai/chiro"
     }
 }

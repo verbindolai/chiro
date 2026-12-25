@@ -115,7 +115,6 @@ class Environment private constructor(
         val SECRETS =
             listOf(
                 "CHIRO_SECRETS_KEY",
-                "CHIRO_NTFY_TOKEN",
                 "ANTHROPIC_API_KEY",
                 "ANTHROPIC_AUTH_TOKEN",
                 "CHIRO_BACKUP_PASSWORD",
@@ -124,6 +123,13 @@ class Environment private constructor(
                 "AWS_ACCESS_KEY_ID",
                 "AWS_SECRET_ACCESS_KEY",
             )
+
+        /** Pushes went through an ntfy server once. Not read, and kept out of restic's runs. */
+        val DROPPED_NTFY = listOf("CHIRO_NTFY_URL", "CHIRO_NTFY_TOKEN")
+
+        /** Those of [DROPPED_NTFY] that [env] still sets, `_FILE` forms too, for a warning at start. */
+        fun ntfy(env: Map<String, String> = System.getenv()): List<String> =
+            DROPPED_NTFY.flatMap { listOf(it, "${it}_FILE") }.filter { !env[it].isNullOrBlank() }
 
         /**
          * An AI provider's key: `CHIRO_AI_<ID>_KEY`, the provider's id in capitals with `_` for `-`.
@@ -142,7 +148,6 @@ class Environment private constructor(
             mapOf(
                 "ollama" to ("CHIRO_OLLAMA_URL" to "http://ollama:11434"),
                 "pii" to ("CHIRO_PII_URL" to "http://pii:3000"),
-                "ntfy" to ("CHIRO_NTFY_URL" to "http://ntfy/chiro"),
             )
 
         /** The process's environment, read once: a change needs a restart, as with any variable. */

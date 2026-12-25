@@ -2,8 +2,6 @@ package chiro.cli
 
 import chiro.core.approval.ApprovalRequest
 import chiro.core.approval.Approvals
-import chiro.core.approval.Notifier
-import chiro.core.approval.Notifiers
 import chiro.core.config.DataDir
 import chiro.core.journal.AuditRecord
 import chiro.core.owner.Passkeys
@@ -147,30 +145,20 @@ class ApprovalsDeny : ApprovalsDecide(approve = false) {
 class ApprovalsTestPush : CliktCommand(name = "test-push") {
     override fun help(context: Context) =
         "Send a test push, to check that it arrives.\n\n" +
-            "It goes to the browsers pushes are turned on in (the web app's Server page) and through the ntfy topic " +
-            "in CHIRO_NTFY_URL (with CHIRO_NTFY_TOKEN, if set)."
+            "It goes to every browser pushes are turned on in (the web app's Server page)."
 
     override fun run() {
         val problems = mutableListOf<String>()
-        val ntfy =
-            Notifier.fromEnvironment(
-                log = { problems += it },
-                secrets = {
-                    chiro.core.config.SecretResolver.current
-                        .environment()
-                },
-            )
         val browsers =
             DataDir.locate()?.let { WebPushNotifier(PushDevices(it, Passkeys(it)), log = { p -> problems += p }) }
-        val ways = listOfNotNull(ntfy, browsers?.takeIf { it.on })
-        if (ways.isEmpty()) {
+        if (browsers == null || !browsers.on) {
             throw CliktError(
                 "No push is set up: turn them on in the web app, under Pushes on the Server page.",
                 statusCode = 2,
             )
         }
         val instance = System.getenv("HOSTNAME")?.ifBlank { null } ?: "chiro"
-        if (!Notifiers(ways).test(instance)) {
+        if (!browsers.test(instance)) {
             throw CliktError(
                 "The push did not go out: ${problems.joinToString().ifEmpty { "unknown" }}",
                 statusCode = 1,

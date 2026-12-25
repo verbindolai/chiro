@@ -32,9 +32,7 @@ ignores them.
 | `CHIRO_ENV_FILE` | `.env` | The file chiro reads its settings from. Several instances beside one `compose.yaml` each name their own. |
 | `CHIRO_OLLAMA_MEMORY` | `2g` | The `ollama` companion's memory cap. |
 | `CHIRO_PII_IDLE_MINUTES` | `5` | Minutes without a text after which the `pii` companion unloads its models. `0` keeps them loaded. A PII service you run yourself reads it as `PII_IDLE_MINUTES`. |
-| `COMPOSE_PROFILES` | – | The companions to run: `ollama`, `pii`, `ntfy`. |
-| `NTFY_BASE_URL`, `NTFY_PORT` | –, `8095` | The `ntfy` companion's address for phones, and its port. |
-| `NTFY_PHONE_HASH` | – | The bcrypt hash of the phone's ntfy password, in single quotes. |
+| `COMPOSE_PROFILES` | – | The companions to run: `ollama`, `pii`. |
 | `TZ` | `UTC` | The time zone for backup times, trash days and holds, and the dates chiro writes. |
 
 ### Wiring
@@ -43,12 +41,11 @@ ignores them.
 |---|---|---|
 | `CHIRO_PUBLIC_URL` | – | Where browsers reach chiro: https with a name. Passkeys need it, and so do the links in pushes and `/connect`. Clients' upload links use it too; without it, the address the client reached chiro at. |
 | `CHIRO_APP_NAME` | `chiro` | The name of the installed app on a phone or computer. Set it, for example to `chiro-test`, on a second instance: its app then also gets an orange icon, so you can tell the two apart. [Installed apps](operations.md#two-instances-on-one-phone) change some time later. |
-| `CHIRO_COMPANIONS` | compose sets it from `COMPOSE_PROFILES` | The companions that run beside chiro. chiro then uses `http://ollama:11434`, `http://pii:3000` and `http://ntfy/chiro`, unless the variable below names another address. |
+| `CHIRO_COMPANIONS` | compose sets it from `COMPOSE_PROFILES` | The companions that run beside chiro. chiro then uses `http://ollama:11434` and `http://pii:3000`, unless the variable below names another address. |
 | `CHIRO_OLLAMA_URL` | the `ollama` companion, else off | Ollama, for search by meaning. chiro pulls its model into it. |
 | `CHIRO_EMBED_MODEL` | `embeddinggemma` | The embedding model. Changing it embeds the vault again. |
 | `CHIRO_EMBED_MIN_SIMILARITY` | the model's own | Advanced: below this similarity, a vector match alone is not a hit. |
 | `CHIRO_PII_URL` | the `pii` companion, else off | The PII service (`ghcr.io/verbindolai/chiro-pii`), for redaction and the injection scanner. Without it, cloud clients get Open documents only. Built and measured for German documents; other languages are found less reliably, and the known-secrets list catches your own names and numbers in any language. |
-| `CHIRO_NTFY_URL` | the `ntfy` companion, else off | An ntfy topic URL for pushes: approvals, failed backups, paused mirrors. Pushes to the web app need no variable: turn them on [in each browser](operations.md#approvals-and-pushes). |
 | `CHIRO_OCR` | `on` | `off` turns OCR off everywhere: the inbox's background OCR, imports, the OCR page and `chiro ocr`. |
 | `CHIRO_OCR_JOBS` | `1` | How many pages OCR reads at a time. |
 | `CHIRO_OCR_LANGUAGES` | `deu+eng` | Tesseract's languages, joined with `+`. The image has German (`deu`) and English (`eng`). For another language, build a small image on top: `FROM ghcr.io/verbindolai/chiro:release`, `USER root`, `RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr-fra && rm -rf /var/lib/apt/lists/*`, `USER 99:100`; then set `CHIRO_OCR_LANGUAGES=fra+eng`. |
@@ -58,7 +55,7 @@ ignores them.
 
 chiro's environment needs one secret: `CHIRO_SECRETS_KEY`, the master key. Every other key and
 password below is set in the web app where it is used (AI providers, the Backups page and its
-wizard, Pushes on the Server page). The Server page lists those that are set. chiro keeps them in
+wizard). The Server page lists those that are set. chiro keeps them in
 `/data/secrets.age`, encrypted with the master key. They are write-only: the web app shows where
 each comes from and when it changed, never a value. Every change is a record in the audit log
 (`tool: secret`, without the value) and a push to your phone.
@@ -74,7 +71,6 @@ push.
 | Variable | What |
 |---|---|
 | `CHIRO_SECRETS_KEY` (`_FILE`) | chiro's master key, an age identity. It encrypts the keys and passwords set in the web app and the known-secrets list, and only the environment sets it. Make it with `chiro keygen`: `docker compose exec -T chiro chiro keygen >> .env`, then `docker compose up -d`. Keep a copy offline, and never put it in the vault or the data folder. Without it nothing can be set in the web app; when it does not open `secrets.age` (another key, a damaged file), chiro uses none of the file's values, refuses to change it, and the Server page says what to do. Nothing that needs the known-secrets list is sent while the key cannot be used. |
-| `CHIRO_NTFY_TOKEN` (`_FILE`) | The access token for the ntfy topic, for a server with accounts. With the `ntfy` companion it stays in `.env` (`tk_` and 29 letters or digits), since the ntfy container reads it from there too. |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` (`_FILE`) | The key of the built-in AI provider, Anthropic's API. The cloud classifier, which you turn on in Clients, uses it unless you give it another provider, and so does a chat at Anthropic. |
 | `CHIRO_AI_<ID>_KEY` (`_FILE`) | The key of an AI provider you added on the AI providers page: its id in capitals, with `_` for `-`. For the provider `openrouter` it is `CHIRO_AI_OPENROUTER_KEY`, for `lm-studio` `CHIRO_AI_LM_STUDIO_KEY`. A model on your own machine, such as Ollama, usually needs none. Pointing a provider at another address clears the key set for it in the web app. |
 | `CHIRO_BACKUP_PASSWORD` (`_FILE`) | The password of every backup repository. Set it before the first backup; without it, backups are not encrypted. Keep a copy offline: no backup can be restored without it. restic opens a repository only with a password it knows: to change it, give each repository the new one with `restic key passwd` first. |
@@ -142,7 +138,7 @@ own settings open the repository.
 | AI providers: name, kind, address, trust, monthly budget in tokens, prices for an estimate | AI providers | the `ai` part of `/data/settings.json` (never a key) |
 | How many days a chat's conversations are kept (7 unless you say otherwise; 0: until you remove them) | Chat | `chatRetentionDays` in the `ai` part of `/data/settings.json` |
 | Your names, IBANs, addresses | Known secrets | `/data/known-secrets.age`, encrypted with `CHIRO_SECRETS_KEY` |
-| Keys and passwords: AI providers' keys, the backups' password and accounts, rclone remotes, an ntfy token | AI providers, Backups, Server | `/data/secrets.age`, encrypted with `CHIRO_SECRETS_KEY` (write-only: never shown again) |
+| Keys and passwords: AI providers' keys, the backups' password and accounts, rclone remotes | AI providers, Backups | `/data/secrets.age`, encrypted with `CHIRO_SECRETS_KEY` (write-only: never shown again) |
 | Passkeys and signed-in browsers | Passkeys | `/data/passkeys/`, `/data/sessions/` |
 | How far the first setup has come | Setup | `/data/setup.json` |
 | The browsers that get pushes | Server | `/data/push.json`, with the key chiro signs their pushes with |
@@ -175,6 +171,16 @@ is missing, not writable, or, in a container, not mounted: for example with the 
 you out. Mirrors are off, and imports and test restores use the temporary folder. chiro says
 which case it is in at start, and the Server page shows the data folder. Each instance needs a
 data folder of its own; two instances must never share one.
+
+## Coming from a version with ntfy
+
+Pushes went through the ntfy app once. Now the web app takes them itself, and chiro no longer reads
+`CHIRO_NTFY_URL` or `CHIRO_NTFY_TOKEN`; while one is still set, it warns at start.
+
+1. Turn pushes on [in each browser](operations.md#approvals-and-pushes) that should get them, and send a test.
+2. Remove both variables from `.env`, and `ntfy` from `COMPOSE_PROFILES` with the `NTFY_` lines.
+3. `docker compose up -d --remove-orphans` removes the ntfy companion. Its two volumes, `chiro_ntfy-cache` and
+   `chiro_ntfy-lib`, hold nothing of chiro's: `docker volume rm` deletes them.
 
 ## Coming from a version before 1.0
 

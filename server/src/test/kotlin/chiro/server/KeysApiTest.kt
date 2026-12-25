@@ -140,7 +140,7 @@ class KeysApiTest {
     @Test
     fun `only secrets are taken, the master key never, and the environment's value comes first`() =
         testApplication {
-            chiro(mapOf("CHIRO_SECRETS_KEY" to key, "CHIRO_NTFY_TOKEN" to "tk_inventedfromtheenvironment01"))
+            chiro(mapOf("CHIRO_SECRETS_KEY" to key, "AWS_SECRET_ACCESS_KEY" to "inventedfromtheenvironment01"))
             startApplication()
             val owner = signedIn(vault, data)
             for (name in listOf("CHIRO_SECRETS_KEY", "CHIRO_PUBLIC_URL", "PATH")) {
@@ -150,18 +150,22 @@ class KeysApiTest {
             }
             assertEquals(
                 HttpStatusCode.BadRequest,
-                owner.post("/api/keys/CHIRO_NTFY_TOKEN", """{"value":" "}""").status,
+                owner.post("/api/keys/AWS_SECRET_ACCESS_KEY", """{"value":" "}""").status,
             )
 
-            val waits = owner.postJson("/api/keys/CHIRO_NTFY_TOKEN", """{"value":"tk_inventedfromthewebapp0000001"}""")
+            val waits =
+                owner.postJson(
+                    "/api/keys/AWS_SECRET_ACCESS_KEY",
+                    """{"value":"inventedfromthewebapp0000001"}""",
+                )
             assertContains(waits.str("message")!!, "The environment sets it too")
-            val token = owner.keys().getValue("CHIRO_NTFY_TOKEN")
+            val token = owner.keys().getValue("AWS_SECRET_ACCESS_KEY")
             assertEquals("environment", token.str("source"))
-            assertEquals("CHIRO_NTFY_TOKEN", token.str("via"))
+            assertEquals("AWS_SECRET_ACCESS_KEY", token.str("via"))
             assertEquals("true", token.str("shadowed"))
             assertEquals(
-                "CHIRO_NTFY_TOKEN is cleared here; the environment's value is used.",
-                owner.parsedDelete("/api/keys/CHIRO_NTFY_TOKEN"),
+                "AWS_SECRET_ACCESS_KEY is cleared here; the environment's value is used.",
+                owner.parsedDelete("/api/keys/AWS_SECRET_ACCESS_KEY"),
             )
             // An rclone remote's type is one of rclone's backends.
             assertEquals(
@@ -199,7 +203,6 @@ class KeysApiTest {
                 "ANTHROPIC_API_KEY",
                 "ANTHROPIC_AUTH_TOKEN",
                 "RESTIC_REST_USERNAME",
-                "CHIRO_NTFY_TOKEN",
             )) {
                 assertFalse(unset in listed, "$unset is not set")
             }

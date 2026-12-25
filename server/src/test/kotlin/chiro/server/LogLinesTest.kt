@@ -59,19 +59,15 @@ class LogLinesTest {
     }
 
     @Test
-    fun `pushes name the ntfy server, never the topic`() {
-        val on = assertNotNull(LogLines.pushes(true, "https://push.example.org/secret-topic-name"))
-        assertEquals("Pushes: on (ntfy topic at push.example.org)", on.text)
-        assertFalse("secret-topic-name" in on.text)
-        assertEquals("Pushes: on (1 browser)", LogLines.pushes(false, null, browsers = 1)?.text)
-        val both = LogLines.pushes(true, "https://push.example.org/secret-topic-name", browsers = 2)
-        assertEquals("Pushes: on (2 browsers and ntfy topic at push.example.org)", both?.text)
+    fun `pushes say how many browsers get them, and what is left of ntfy`() {
+        assertEquals("Pushes: on (1 browser)", LogLines.pushes(1).text)
+        assertEquals("Pushes: on (2 browsers)", LogLines.pushes(2).text)
+        assertContains(LogLines.pushes(0).text, "Pushes: off (turn them on in the web app")
 
-        val off = assertNotNull(LogLines.pushes(false, null))
-        assertContains(off.text, "Pushes: off (turn them on in the web app")
-
-        // A token it cannot read: the notifier has said so itself.
-        assertNull(LogLines.pushes(false, "https://push.example.org/topic"))
+        assertNull(LogLines.ntfy(emptyList()))
+        val left = assertNotNull(LogLines.ntfy(listOf("CHIRO_NTFY_URL", "CHIRO_NTFY_TOKEN")))
+        assertTrue(left.warn)
+        assertContains(left.text, "no longer reads CHIRO_NTFY_URL and CHIRO_NTFY_TOKEN")
     }
 
     @Test

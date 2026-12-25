@@ -3184,6 +3184,10 @@ a.button.primary:hover {
   min-width: 0;
 }
 
+.setup-body > .action-bar {
+  margin-top: 1.25rem;
+}
+
 .setup-body h3 {
   margin-top: 1.5rem;
 }
@@ -3306,6 +3310,30 @@ a.button.primary:hover {
 /* The Overview's checklist. */
 .setup-card {
   margin-bottom: 1.75rem;
+}
+
+/* The Overview's offer of pushes: one line and its two answers, beside each other where there is room. */
+.push-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.push-hint > p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.push-hint-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.push-hint > .notice {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .setup-checklist {
@@ -7233,12 +7261,6 @@ button.chat-send {
 
 .server-keys {
   margin-top: 1rem;
-}
-
-.setup-token {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0.75rem 0;
 }
 
 /* Files shared with chiro from another app (Shared.tsx): a picture or the file's kind, its name and

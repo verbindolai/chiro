@@ -7,7 +7,6 @@ import chiro.core.ai.AiUsage
 import chiro.core.ai.Providers
 import chiro.core.approval.Approvals
 import chiro.core.approval.Notifier
-import chiro.core.approval.Notifiers
 import chiro.core.backup.BackupControl
 import chiro.core.backup.BackupSettingsStore
 import chiro.core.backup.Mounts
@@ -208,7 +207,7 @@ fun Application.chiroModule(
     onSetupLink: ((String) -> Unit)? = null,
     /** The port the server listens on, for the addresses the log names. */
     port: Int = LogLines.port(),
-    /** Where pushes go; by default the ntfy topic of the environment or the web app. Tests take them as they are sent. */
+    /** Where pushes go; by default the web app. Tests take them as they are sent. */
     pushes: Notifier? = null,
     /** A folder on the server to import from without an upload: `/import`, read-only. */
     importFolder: java.nio.file.Path? =
@@ -342,12 +341,6 @@ fun Application.chiroModule(
     val cloud = AtomicReference<ClassifierSource?>()
 
     val publicUrl = System.getenv("CHIRO_PUBLIC_URL")?.trim()?.ifEmpty { null }
-    val ntfy =
-        pushes
-            ?: Notifier.fromEnvironment(
-                log = { LoggerFactory.getLogger("chiro.approvals").warn(it) },
-                secrets = { secretResolver.environment() },
-            )
     // Pushes to the web app itself, in the browsers the owner turns them on in.
     val webPush =
         vault?.let { v ->
@@ -356,22 +349,29 @@ fun Application.chiroModule(
                 devices,
                 WebPushNotifier(
                     devices,
-                    icon = if (environment["CHIRO_APP_NAME"] == null) "/icon-192.png" else "/icon-named-192.png",
                     log = { LoggerFactory.getLogger("chiro.push").warn(it) },
                 ),
             )
         }
-    val notifier = Notifiers(listOfNotNull(ntfy, webPush?.notifier))
+    val notifier = pushes ?: webPush?.notifier
     // encryption.yaml is not the file encryption was turned on with, or chiro noted a key it did
     // not see turned on: the owner hears of it at once, whatever page they have open.
-    vault?.onEncryptionAlert { notifier.notice("chiro: encryption needs you", it, urgent = true, page = "/encryption") }
+    vault?.onEncryptionAlert {
+        notifier?.notice(
+            "chiro: encryption needs you",
+            it,
+            urgent = true,
+            page = "/encryption",
+        )
+    }
     // Where passkeys work, and whether approval requests reach the owner's phone.
     if (vault != null) {
         val log = LoggerFactory.getLogger("chiro.setup")
         val lines =
             listOfNotNull(
                 LogLines.address(publicUrl, port),
-                LogLines.pushes(ntfy != null, Environment.current["CHIRO_NTFY_URL"], webPush?.count() ?: 0),
+                LogLines.pushes(webPush?.count() ?: 0),
+                LogLines.ntfy(Environment.ntfy(environment.asMap)),
             )
         lines.forEach { if (it.warn) log.warn(it.text) else log.info(it.text) }
     }
@@ -571,7 +571,7 @@ fun Application.chiroModule(
                 pii?.let { worker ->
                     GatewayRedaction(secrets, PiiStore.of(vault.vault), { worker.version })
                 }
-            // Approvals: a page here, a push to the web app and, with CHIRO_NTFY_URL, through ntfy.
+            // Approvals: a page here, and a push to the web app.
             val approvals = Approvals.of(vault.vault)
             val imports = ImportSessions(importsRoot, importFolder)
             // Documents clients add to the inbox, for those allowed to: as the web app's capture takes them.
@@ -663,7 +663,6 @@ fun Application.chiroModule(
                     imports = imports,
                     setup = setup,
                     notifier = notifier,
-                    ntfy = ntfy,
                     webPush = webPush,
                     backups = backups,
                     mirrors = mirrors,
