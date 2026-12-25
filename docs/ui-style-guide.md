@@ -71,6 +71,8 @@ lines: what it is, and the one thing to know next. An action for a view stands i
   question, the field, and the last conversations.
 - The field is one box: the text, and under it attaching, who answers, and Send as a round icon button.
 - Its head is one line: back, the title, and icon buttons. It has no `PageHeader`.
+- What waits for the owner's answer stands below the lines of the step that asked. Several documents
+  are one card with a ticked row each; its buttons say how many they answer for.
 
 ## Type
 

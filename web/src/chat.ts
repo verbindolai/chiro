@@ -1,6 +1,6 @@
 // The Chat page's logic, apart from its components: how a running turn's events become what the
 // page shows, and what a conversation's items say about sources and tokens.
-import type { AttachedView, ChatEvent, ChatItemView, ConversationView, Reference } from './types.ts'
+import type { ApprovalView, AttachedView, ChatEvent, ChatItemView, ConversationView, Reference } from './types.ts'
 
 /** A turn while it comes in. */
 export type LiveTurn = {
@@ -178,6 +178,28 @@ export function seenAs(one: AttachedView, chat: string): SeenAs | null {
 /** Whether the running turn waits at [item] for your answer: the page asks you there. */
 export function asks(item: ChatItemView): boolean {
   return item.kind === 'tool' && item.waits === true && !!item.approval
+}
+
+/**
+ * Of the calls [items] that wait for your answer, those you decide on together, and those that are
+ * asked [alone]: values in clear, and documents in quarantine, each on its own. One request asked for by two
+ * calls stands once, and one document is no group, unless it is the last of one: an [answered] one is still on its way. Nothing is grouped before [requests] says what
+ * each is.
+ */
+export function together(
+  items: ChatItemView[],
+  requests: ApprovalView[] | undefined,
+  answered: ReadonlySet<string> = new Set(),
+): { group: { item: ChatItemView; request: ApprovalView }[]; alone: ChatItemView[] } {
+  const once = items.filter((item, i) => items.findIndex((other) => other.approval === item.approval) === i)
+  const group: { item: ChatItemView; request: ApprovalView }[] = []
+  const alone: ChatItemView[] = []
+  for (const item of once) {
+    const request = requests?.find((r) => r.id === item.approval)
+    if (request && item.tool === 'get_document' && request.kind !== 'reveal' && !request.flagged) group.push({ item, request })
+    else alone.push(item)
+  }
+  return group.length > 1 || group.some((g) => answered.has(g.request.id)) ? { group, alone } : { group: [], alone: once }
 }
 
 /** The plans the model proposed in [items] and chiro took, each once, in the order they came. */

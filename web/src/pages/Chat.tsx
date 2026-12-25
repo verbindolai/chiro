@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { api, ApiError, CHANGED, message } from '../api.ts'
 import { fresh as unsent, handed, remember, remembered, take, watch, type Asked } from '../ask.ts'
 import {
@@ -19,6 +19,7 @@ import {
   streaming,
   thread,
   tokenCount,
+  together,
   turns,
   type PlanState,
   type Turn,
@@ -789,6 +790,11 @@ function TurnView({
   // What is left after the question, in the order it happened; tool calls in a row stand as one list.
   const blocks: ReactNode[] = []
   let tools: ChatItemView[] = []
+  // What waits for you is no line among the others: it stands below them, with your answer. Only the
+  // running turn's last step can wait, so nothing comes after it.
+  const asked = running && conversation ? turn.parts.filter(asks) : []
+  // The step's calls are all there before the first asks: the cards come once chiro has looked at each.
+  const looking = turn.parts.some((p) => p.kind === 'tool' && p.decision === 'running')
   const flush = () => {
     if (tools.length === 0) return
     const row = tools
@@ -803,12 +809,7 @@ function TurnView({
   }
   for (const item of turn.parts) {
     if (item.kind === 'tool') {
-      // What waits for you is no line among the others: it stands on its own, with your answer.
-      if (running && conversation && asks(item)) {
-        flush()
-        blocks.push(<ApprovalCard key={`ask-${item.approval}`} item={item} conversation={conversation} />)
-        continue
-      }
+      if (asked.includes(item)) continue
       const proposal = item.tool === 'plan_changes' && item.decision === 'proposed' && item.plan ? plans.of(item.plan) : null
       if (proposal?.plan && item.plan) {
         const id = item.plan
@@ -839,6 +840,7 @@ function TurnView({
     }
   }
   flush()
+  if (asked.length > 0 && !looking && conversation) blocks.push(<WaitingRequests key="asked" items={asked} conversation={conversation} />)
   const waiting =
     running && !streamed && !turn.parts.some((p) => p.kind === 'tool' && (p.decision === 'running' || asks(p)))
   return (
@@ -890,6 +892,178 @@ function TurnView({
         </div>
       )}
     </li>
+  )
+}
+
+/** What this chat's turn waits for: the documents you decide on together in one card, and a card for each other request. */
+function WaitingRequests({ items, conversation }: { items: ChatItemView[]; conversation: string }) {
+  const ids = items.map((i) => i.approval).join(' ')
+  const requests = useLoad(() => api.get<ApprovalView[]>('/api/approvals'), [ids])
+  const [sent, setSent] = useState<Set<string>>(new Set())
+  // What a request is, its list says: until then it has no card, which would change under your finger.
+  const known = items.filter((i) => !requests.loading || requests.data?.some((r) => r.id === i.approval))
+  if (known.length === 0) return <Loading />
+  const { group, alone } = together(known, requests.data, sent)
+  return (
+    <>
+      {group.length > 0 && <ApprovalGroup asked={group} conversation={conversation} sent={sent} setSent={setSent} />}
+      {alone.map((item) => (
+        <ApprovalCard key={item.approval} item={item} conversation={conversation} />
+      ))}
+    </>
+  )
+}
+
+/**
+ * Several documents the model asked for in one step: one answer for those that are ticked, all of them at
+ * first. What is not ticked goes on waiting here. Each is a request of its own, as on Approvals: it is
+ * approved for this one answer, and leaves the card once the turn says what became of it.
+ */
+function ApprovalGroup({
+  asked,
+  conversation,
+  sent,
+  setSent,
+}: {
+  asked: ReturnType<typeof together>['group']
+  conversation: string
+  /** The requests you answered here, until the turn takes them off the card. */
+  sent: Set<string>
+  setSent: Dispatch<SetStateAction<Set<string>>>
+}) {
+  /** Those you unticked. */
+  const [left, setLeft] = useState<Set<string>>(new Set())
+  const [open, setOpen] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const ids = asked.map((a) => a.request.id)
+  const waiting = ids.filter((id) => !sent.has(id))
+  const ticked = waiting.filter((id) => !left.has(id))
+  const busy = ids.some((id) => sent.has(id))
+
+  const key = ids.join(' ')
+  // Requests came, or were decided, while the page was open: the count on Approvals should know.
+  useEffect(() => {
+    window.dispatchEvent(new Event(CHANGED))
+  }, [key])
+
+  async function answer(action: 'once' | 'deny' | 'skip') {
+    const chosen = ticked
+    setSent(new Set(chosen))
+    setError(null)
+    const failed: string[] = []
+    let why = ''
+    for (const id of chosen) {
+      try {
+        if (action === 'skip') await api.post(`/api/chat/conversations/${conversation}/skip`, { approval: id })
+        else await api.post(`/api/approvals/${id}`, { action })
+      } catch (e) {
+        failed.push(id)
+        why = message(e)
+      }
+    }
+    if (failed.length === 0) return
+    setSent((before) => new Set([...before].filter((id) => !failed.includes(id))))
+    setError(`${count(failed.length, 'document')} could not be answered for: ${why}`)
+  }
+
+  const n = count(ticked.length, 'document')
+  return (
+    <article className="surface chat-ask">
+      <p className="chat-ask-label">
+        <Icon name="approvals" size={15} /> Needs your approval
+      </p>
+      <div className="chat-ask-head">
+        <h2>{count(asked.length, 'document')}</h2>
+        <span className="small">
+          <button type="button" className="link" disabled={busy} onClick={() => setLeft(new Set())}>
+            All
+          </button>{' '}
+          ·{' '}
+          <button type="button" className="link" disabled={busy} onClick={() => setLeft(new Set(ids))}>
+            None
+          </button>
+        </span>
+      </div>
+      <ul className="chat-ask-docs" aria-label="Documents that need your approval">
+        {asked.map(({ item, request }) => {
+          const { id } = request
+          const name = item.docTitle ?? 'a document no longer in the vault'
+          const why = request.reasons.filter((reason) => reason !== `tier ${request.tier}`)
+          return (
+            <li key={id}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={sent.has(id) || !left.has(id)}
+                  disabled={busy}
+                  onChange={() =>
+                    setLeft((before) => {
+                      const next = new Set(before)
+                      if (!next.delete(id)) next.add(id)
+                      return next
+                    })
+                  }
+                />
+                <span>{name}</span>
+              </label>
+              <p className="chat-ask-facts muted">
+                <TierBadge tier={request.tier} />
+                {request.pages ? ` · pages ${request.pages}` : ''}
+                {request.redacted ? ' · sent redacted' : ' · sent in clear'}
+                {why.length > 0 ? ` · waits because: ${why.join('; ')}` : ''}
+                {' · '}
+                <button
+                  type="button"
+                  className="link"
+                  aria-expanded={open === id}
+                  aria-label={`${open === id ? 'Hide' : 'Show'} what would be sent of ${name}`}
+                  onClick={() => setOpen(open === id ? null : id)}
+                >
+                  {open === id ? 'Hide text' : 'Show text'}
+                </button>
+                {item.doc && (
+                  <>
+                    {' · '}
+                    <Link to={`/documents/${item.doc}`} aria-label={`Open ${name}`}>
+                      Open
+                    </Link>
+                  </>
+                )}
+              </p>
+              {open === id && (
+                <Payload
+                  text={request.payload ?? '(no text)'}
+                  label={`Exactly what the model would get${request.redacted ? ', redacted' : ''}`}
+                />
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {error && <ErrorBox error={error} />}
+      <div className="request-actions">
+        <ActionBar
+          start={
+            <button type="button" disabled={busy || ticked.length === 0} onClick={() => void answer('deny')}>
+              Deny {n}
+            </button>
+          }
+        >
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy || ticked.length === 0}
+            title="The chat answers without the ticked documents. Their requests stay under Approvals."
+            onClick={() => void answer('skip')}
+          >
+            Not now
+          </button>
+          <button type="button" className="primary" disabled={busy || ticked.length === 0} onClick={() => void answer('once')}>
+            Approve {n}
+          </button>
+        </ActionBar>
+      </div>
+    </article>
   )
 }
 

@@ -332,38 +332,50 @@ class ChatTurns(
     }
 
     /**
-     * Waits for your decision on a request [turn] caused, looking every [POLL] milliseconds: you
-     * decide it on the Chat page or on Approvals, and either way the store says so. It ends
-     * undecided when you say "not now", the turn is stopped, [patience] is over, or the request is
-     * gone.
+     * Waits for your decision on the requests [turn] caused, looking every [POLL] milliseconds: you
+     * decide them on the Chat page or on Approvals, and either way the store says so. An hour you
+     * give the chat meanwhile settles all it covers. A request ends undecided when you say "not
+     * now", the turn is stopped or the request is gone, and all of them when no decision came for
+     * as long as [patience].
      */
     private fun waiter(turn: RunningTurn): ApprovalWait? {
         val requests = approvals ?: return null
-        return ApprovalWait { approval, stopped ->
+        return ApprovalWait { waiting, stopped ->
             val until = System.nanoTime() + patience.toNanos()
-            var decided: Boolean? = null
-            while (decided == null) {
-                decided =
-                    when {
-                        stopped() || turn.skips(approval) -> false
-                        else ->
-                            when (requests.get(approval)?.status) {
-                                ApprovalRequest.PENDING -> if (System.nanoTime() >= until) false else null
-                                ApprovalRequest.APPROVED, ApprovalRequest.DENIED -> true
-                                else -> false
-                            }
+            var settled = emptyMap<String, Boolean>()
+            while (settled.isEmpty()) {
+                settled =
+                    if (stopped() || System.nanoTime() >= until) {
+                        waiting.associateWith { false }
+                    } else {
+                        waiting.mapNotNull { id -> settled(requests, turn, id)?.let { id to it } }.toMap()
                     }
-                if (decided == null) {
+                if (settled.isEmpty()) {
                     try {
                         Thread.sleep(POLL)
                     } catch (_: InterruptedException) {
                         // chiro is shutting down: the turn ends as a stopped one does.
                         Thread.currentThread().interrupt()
-                        decided = false
+                        settled = waiting.associateWith { false }
                     }
                 }
             }
-            decided
+            settled
+        }
+    }
+
+    /** Whether you decided the request [id] of [turn]; false when it is skipped or gone, null while it waits. */
+    private fun settled(
+        requests: Approvals,
+        turn: RunningTurn,
+        id: String,
+    ): Boolean? {
+        if (turn.skips(id)) return false
+        val request = requests.get(id) ?: return false
+        return when (request.status) {
+            ApprovalRequest.PENDING -> if (requests.covered(request)) true else null
+            ApprovalRequest.APPROVED, ApprovalRequest.DENIED -> true
+            else -> false
         }
     }
 

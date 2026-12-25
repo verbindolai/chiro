@@ -70,8 +70,12 @@ class ChatAgentTest {
                 it.meta.id != null
         }
 
-    private fun idOf(tier: String): String =
-        filed.first { TierResolver(policies, service.snapshot!!.folderNotes).resolve(it).effective == tier }.meta.id!!
+    private fun idsOf(tier: String): List<String> =
+        filed
+            .filter { TierResolver(policies, service.snapshot!!.folderNotes).resolve(it).effective == tier }
+            .map { it.meta.id!! }
+
+    private fun idOf(tier: String): String = idsOf(tier).first()
 
     @AfterTest
     fun cleanUp() {
@@ -219,13 +223,13 @@ class ChatAgentTest {
         assertEquals("get_document" to open, read.tool to read.doc)
         assertEquals(Gateway.RELEASED, read.decision)
         assertNotNull(result.items[2].results)
-        // A tool call shows while it runs, then with what chiro decided.
+        // A reply's tool calls show at once, running, then each with what chiro decided.
         assertEquals(
             listOf(
                 "user:",
                 "tool:running",
-                "tool:released",
                 "tool:running",
+                "tool:released",
                 "tool:released",
                 "tool:running",
                 "tool:released",
@@ -542,7 +546,7 @@ class ChatAgentTest {
                                 seen += item
                             }
                         },
-                    wait = ApprovalWait { approval, _ -> decide(approval) },
+                    wait = ApprovalWait { waiting, _ -> waiting.associateWith { decide(it) } },
                 )
             return Triple(result, seen.filter { it.kind == ChatItem.TOOL }, model)
         }
@@ -603,6 +607,74 @@ class ChatAgentTest {
     }
 
     @Test
+    fun `the documents one reply asks for wait together, and each is decided on its own`() {
+        val approvals = Approvals.of(vault)
+        val asking = ChatAgent(Gateway(service, approvals = approvals), { service.audit() })
+        val chat = chat(Trust.LOCAL)
+        val (first, second, third) = idsOf("ask").take(3)
+        val model =
+            Scripted(
+                asks(
+                    call("c1", "get_document", "id" to first),
+                    call("c2", "vault_info"),
+                    call("c3", "get_document", "id" to second),
+                    call("c4", "get_document", "id" to third),
+                ),
+                says("Soweit."),
+            )
+        val seen = mutableListOf<ChatItem>()
+        val rounds = mutableListOf<List<String>>()
+
+        fun docs(waiting: List<String>) = waiting.map { approvals.get(it)!!.doc }
+
+        val result =
+            asking.turn(
+                chat,
+                chat.effective(home),
+                model,
+                emptyList(),
+                "Lies alle drei",
+                listener =
+                    object : TurnListener {
+                        override fun item(item: ChatItem) {
+                            seen += item
+                        }
+                    },
+                wait =
+                    ApprovalWait { waiting, _ ->
+                        rounds += docs(waiting)
+                        when (rounds.size) {
+                            // The last one first: the others go on waiting.
+                            1 -> mapOf(waiting[2] to true).also { approvals.decide(waiting[2], approve = true) }
+                            else -> {
+                                approvals.decide(waiting[0], approve = false)
+                                mapOf(waiting[0] to true, waiting[1] to false)
+                            }
+                        }
+                    },
+            )
+
+        assertEquals(listOf(listOf(first, second, third), listOf(first, second)), rounds)
+        // All three stood in the conversation before the first was decided.
+        assertEquals(listOf("c1", "c3", "c4"), seen.filter { it.waits }.map { it.call })
+        // What is kept, and what the model gets, is in the order it asked.
+        val kept = result.items.filter { it.kind == ChatItem.TOOL }
+        assertEquals(listOf("c1", "c2", "c3", "c4"), kept.map { it.call })
+        assertEquals(listOf("denied", "released", "approval_required", "approved"), kept.map { it.decision })
+        assertTrue(kept.none { it.waits })
+        val given =
+            model.requests
+                .last()
+                .messages
+                .last()
+                .results
+        assertEquals(listOf("c1", "c2", "c3", "c4"), given.map { it.id })
+        assertEquals(listOf(false, false, false, true), given.map { "<<<chiro-document" in it.text })
+        // The one left undecided still waits on Approvals.
+        assertEquals(listOf(second), approvals.pending().map { it.doc })
+    }
+
+    @Test
     fun `a turn that is stopped does not wait for a decision`() {
         val approvals = Approvals.of(vault)
         val asking = ChatAgent(Gateway(service, approvals = approvals), { service.audit() })
@@ -623,13 +695,13 @@ class ChatAgentTest {
                 "Lies es",
                 stopped = { stop },
                 wait =
-                    ApprovalWait { _, _ ->
+                    ApprovalWait { waiting, _ ->
                         waited++
                         stop = true
-                        false
+                        waiting.associateWith { false }
                     },
             )
-        // The first call waited and was stopped there; the second found the turn stopped and did not wait.
+        // Both calls waited at the same request and were stopped there; nothing waited again.
         assertEquals(1, waited)
         assertEquals(ChatItem.STOPPED, result.status)
         assertEquals(1, approvals.pending().size)

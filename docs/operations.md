@@ -412,9 +412,12 @@ token: nothing connects with it. It is as local as its provider, and never more.
   the answer waits and the request stands in the conversation: which document, exactly what would
   be sent, and Deny, Not now or Approve. Approve gives the model the text for this one answer;
   Deny tells it so; Not now, or no answer within ten minutes, lets it go on without the document
-  and leaves the request on Approvals. It is the same request you see on Approvals, and an answer
-  there counts in the conversation too. A plan the model proposed stands there as chiro renders
-  it, with Reject and Apply; the model itself never applies one.
+  and leaves the request on Approvals. Documents it asks for in one step stand in one card, each
+  with a tick and its text to look at: the answer counts for those that are ticked, and the others
+  go on waiting. A document in quarantine and values in clear are always asked for on their own. It
+  is the same request you see on Approvals, and an answer there counts in the conversation too. A
+  plan the model proposed stands there as chiro renders it, with Reject and Apply; the model itself
+  never applies one.
 - **What leaves.** Your questions, the answers of the tools the model called, and its own earlier
   answers go to the provider with each call. Every call is in `01 Chiro/audit/` under the chat's
   name, beside the searches and reads it made; what a call sent and what came back stay in
