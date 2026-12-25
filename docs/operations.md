@@ -1,8 +1,19 @@
 # Running chiro
 
-What you do with a running chiro, after [install.md](install.md): passkeys, AI clients, approvals
-on your phone, the optional services, OCR, encryption, backups, restores and mirrors. Every setting is in
-[configuration.md](configuration.md).
+The details of running chiro, for whoever looks after the server, after [install.md](install.md).
+How to use the web app is in the [user guide](https://verbindolai.github.io/chiro-docs/), and every
+setting in [configuration.md](configuration.md).
+
+- [Memory](#memory)
+- [Passkeys and the web app](#passkeys-and-the-web-app): two instances, sharing from a phone, other
+  files, importing from another computer
+- [AI clients (MCP)](#ai-clients-mcp) and [what they add to the inbox](#adding-to-the-inbox)
+- [Approvals and pushes](#approvals-and-pushes)
+- [Semantic search](#semantic-search-ollama), [redaction and AI providers](#redaction), [OCR](#ocr)
+- [Keys and passwords](#keys-and-passwords), [encryption](#encryption)
+- [Backups](#backups), [the doctor](#the-doctor), [offline access](#offline-access),
+  [mirrors](#mirrors)
+- [Trying chiro on the sample vault](#trying-chiro-on-the-sample-vault)
 
 The `chiro` command runs inside the container, next to the vault (`/vault`). The examples use
 Compose, run in the folder of `compose.yaml`; with `docker run`, write `docker exec -it chiro` for
@@ -17,19 +28,16 @@ address (`CHIRO_PUBLIC_URL`).
 
 ## Memory
 
-A server without swap can stall as a whole when a process runs out of memory, so chiro and each
-companion have a hard cap: `CHIRO_MEMORY` for chiro (`2g` by default), and `mem_limit` in
-`docker/compose.yaml` for the companions (Ollama `2g`, the PII service 3500 MB).
-chiro's JVM takes half of its cap as heap (`CHIRO_SERVER_OPTS`); OCR and `chiro …` commands in the
-container share the rest. A one-off `docker run` of the image (an import, a doctor check, an eval)
-gets its own cap too: add `-m 1500m` to it.
+chiro and each companion have a hard memory cap, so that a process that runs out of memory cannot
+stall the whole server: `CHIRO_MEMORY` for chiro (`2g`), `CHIRO_OLLAMA_MEMORY` for Ollama (`2g`), and
+`mem_limit` in `docker/compose.yaml` for the PII service (2 GB). chiro's JVM takes half of its cap as
+heap (`CHIRO_SERVER_OPTS`); OCR and `chiro …` commands in the container share the rest. A one-off
+`docker run` of the image (an import, a doctor check, an eval) needs its own cap: add `-m 1500m`.
 
 ## Passkeys and the web app
 
-The web app is at chiro's https address: search, browsing, the viewer and what a client sees of a
-document, the inbox, plans, approvals, and the owner's settings.
-It has one owner, who signs in with a passkey;
-there are no passwords. A new instance makes the first passkey with its setup link
+The web app is at chiro's https address. It has one owner, who signs in with a passkey; there are no
+passwords. A new instance makes the first passkey with its setup link
 ([install.md](install.md#5-first-setup-in-the-browser)). For a vault made in the shell, make a link
 in the container and open it, within ten minutes, in the browser that should hold the passkey:
 
@@ -54,9 +62,6 @@ Several instances on one server name each keep their own passkeys: a browser off
 of the instance it is on. They do share the name the passkeys belong to, which matters for
 [encryption](#encryption): give an instance that encrypts a host name of its own.
 
-On a phone, open the https address and add it to the home screen: the app installs as a PWA. Its
-Inbox takes a photo of a letter or files from the phone, and chiro suggests where they go.
-
 ### Two instances on one phone
 
 Two instances install as two apps with the same name and icon. Set `CHIRO_APP_NAME` on one of them,
@@ -69,49 +74,37 @@ app from the device and installing it again always works, and is the way on iPho
 
 ### Sharing to chiro from another app
 
-On Android, chiro installed from Chrome (in Chrome's menu, **Install app**, or **Add to Home screen**
-and then **Install**; a mere shortcut does not count) appears in the system's share menu. Share one or more PDFs or images to it from any app: a scanner app such as
-Genius Scan or Adobe Scan, the Files app, a mail's attachment. chiro opens on **Shared with chiro**,
-which lists them; **Add to the inbox** uploads them as the Inbox's **Add files** does, with the same
-checks, and the page then shows chiro's suggestion for each, with a link to it in the inbox.
-**Discard all** or a file's **×** drops them instead.
+On Android, chiro installed from Chrome (**Install app** in Chrome's menu; a mere shortcut does not
+count) appears in the system's share menu. Share PDFs or images to it from any app. chiro opens on
+**Shared with chiro**, where **Add to the inbox** uploads them with the same checks as **Add files**,
+and **Discard all** or a file's **×** drops them.
 
-- Shared files wait in this browser, not on the server, until you add or discard them. Any web page
-  could send files to chiro's share address, so nothing goes into the inbox without your tap. The
-  Inbox page says when shared files wait.
-- A browser that is not signed in keeps them through the passkey sign-in, and the page lists them
-  after it. The upload is the signed-in owner's own; there is no other way in.
-- At most 50 files of up to 200 MB each wait at once. They are stored unencrypted in this browser,
-  except on a device with [offline access](#offline-access): there they wait encrypted. With a
-  connection you add what you just shared without unlocking anything, since the page still has it in
-  memory. For files from an earlier share, or shared without a connection, it asks for your passkey.
-- A share that came before the service worker was there (the first start, or after the browser's
-  data for chiro was cleared) is not kept, and the page says so: share the files again.
-- A file chiro already has is refused, as with every upload. A name without an extension chiro
-  takes (a scanner app may share "Scan 14 Mar") gets the one of its type.
-- A chiro installed before it had this appears in the share menu once Chrome has updated the
-  installed app, which it does on its own some time after you open it; removing chiro from the home
-  screen and installing it again is quicker.
+- Shared files wait in this browser, not on the server, until you add or discard them, also through a
+  sign-in. Any web page could send files to chiro's share address, so nothing goes into the inbox
+  without your tap.
+- At most 50 files of up to 200 MB each wait at once. They are stored unencrypted, except on a device
+  with [offline access](#offline-access).
+- A share that came before the service worker was there (the first start, or after the browser's data
+  was cleared) is not kept, and the page says so: share the files again.
+- A chiro installed before it had this appears in the share menu once Chrome has updated the app.
+  Removing chiro from the home screen and installing it again is quicker.
 
-Safari on iPhone and iPad has no share target for web apps, and chiro does not appear in their share
-menu. There, use **Add files** or **Photo** on the Inbox page: the picker offers the photo library,
-the camera and the Files app, where scanner apps can save their PDFs.
+Safari on iPhone and iPad has no share target for web apps. There, use **Add files** or **Photo** on
+the Inbox page.
 
 ### Files chiro cannot read
 
 **Add files** takes any file with an ending, up to 200 MiB: a spreadsheet, an archive, another app's
-export. Only programs, scripts, Obsidian canvases and temporary files stay out. chiro keeps such a
-file, finds it by its title and notes, and gives it back as a download. It cannot look into it, so:
+export. Only programs, scripts, Obsidian canvases and temporary files stay out. chiro finds such a
+file by its title and notes and gives it back as a download, but cannot look into it:
 
-- No check has read it. chiro does not notice passwords or bank details in it: the folder's tier
-  protects it, and you choose that folder.
-- The inbox suggests a folder from its name alone, and no type. **Accept all** leaves it until you
-  have changed something in its form; otherwise file it on its own.
-- Until it is filed it lies in the inbox as you sent it, and a backup made meanwhile holds it so.
-  Filed into an encrypted tier it is encrypted, as any document. A file that was encrypted before,
-  such as `backup.age`, is encrypted once more, as `backup.age.age`; unlocking it in chiro gives
-  back the `backup.age` you added, which still needs its own key. The web app shows the name without
-  chiro's own `.age`; **Technical details** has the name on disk.
+- No check has read it, so chiro does not notice passwords or bank details in it. The tier of the
+  folder you choose protects it.
+- The inbox suggests a folder from its name alone. **Accept all** leaves it out until you have
+  changed something in its form.
+- Filed into an encrypted tier it is encrypted, as any document. A file that was encrypted before,
+  such as `backup.age`, becomes `backup.age.age` on disk; unlocking it gives back the `backup.age` you
+  added.
 
 ### Importing from another computer
 
@@ -124,19 +117,19 @@ chiro import ~/Documents/Archive --server https://<server>:8443 --dry-run
 chiro import ~/Documents/Archive --server https://<server>:8443 --map mapping.yaml
 ```
 
-It prints a code and the address of the page to type it into (`/connect` in the web app), to give that one run an import
-key for 12 hours, which opens imports and nothing else. That page also lists the keys and revokes them. The folder is only read: its files are
-hashed, uploaded in pieces (a run that broke off resumes where it stopped) and wait in chiro's data
-folder until the plans the import proposes are applied, rejected or expired. Review and apply them
+It prints a code and the address of the page to type it into (`/connect` in the web app). That gives
+this one run an import key for 12 hours, which opens imports and nothing else; the page also lists the
+keys and revokes them. The folder is only read: its files are hashed, uploaded in pieces (a run that
+broke off resumes where it stopped) and wait in chiro's data folder until the plans the import
+proposes are applied, rejected or expired. Review and apply them
 in the web app's Plans. The mapping file is described in [cli.md](cli.md#moving-an-existing-johnnydecimal-folder-in).
 
 ## AI clients (MCP)
 
-chiro answers MCP at `/mcp` on its usual port (the 2026-07-28 protocol and, for older clients, 2025-11-25):
-read-only tools for search, browsing and reading, for clients in
-`00-09 System/01 Chiro/clients.yaml`, each with its own token. A new client sees Open documents
-only, until you raise its limit. Without the PII service, chiro serves a cloud client Open
-documents only, whatever its limit says. Every request is in `01 Chiro/audit/`.
+chiro answers MCP at `/mcp` on its usual port (the 2026-07-28 protocol and, for older clients,
+2025-11-25). Its clients are in `00-09 System/01 Chiro/clients.yaml`, each with its own token. A new
+client sees Open documents only, until you raise its limit. Without the PII service, chiro serves a
+cloud client Open documents only, whatever its limit says. Every request is in `01 Chiro/audit/`.
 
 The web app's Setup page (and Clients) makes a client and fills its token into ready configs, once.
 Or make one in the container; its token is printed once and only its SHA-256 is kept, so copy it
@@ -173,11 +166,10 @@ may use the local network; without it, its log shows `EHOSTUNREACH`.
 
 A client proposes changes (metadata, moves, notes, trash) only once you let it:
 `chiro clients writes /vault <id> approve`. Its plans wait for you under Plans;
-it never applies one. The text of a note it creates or edits is written like a text it adds to the
-inbox (below): its formatting stays, and code, HTML, pictures, embeds, links into the vault, tags
-and other markup show as the characters they are. The plan shows the text that way, as it will be
-written. An edit sends the note's whole new text, so your own links, tags and code in that note
-show as characters too once you apply it. `chiro clients list /vault`
+it never applies one. The text of a note it creates or edits keeps simple formatting only, like a
+text it [adds to the inbox](#adding-to-the-inbox). An edit sends the note's whole new text, so your
+own links, tags and code in that note show as plain characters too once you apply it.
+`chiro clients list /vault`
 shows the clients, `chiro clients revoke /vault <id>` stops a token with its next request,
 `chiro clients delete /vault <id>` takes a revoked client off the list for good (the audit log keeps
 its requests, but old plans no longer show its name), and
@@ -187,50 +179,35 @@ its requests, but old plans no longer show its name), and
 
 A client adds documents to the inbox once you set **May add to the inbox** on its card in
 **Clients** (`add_to_inbox: true` in `clients.yaml`). It is off for a new client, and independent
-of whether the client may propose plans. The client is then offered the tool `add_to_inbox`, in two
-forms:
+of whether the client may propose plans. The client then has the tool `add_to_inbox`, in two forms:
 
-- **Text**: a title and Markdown, up to about 1 MB, for what the model already has (a summary,
-  notes, a mail's text). It becomes a Markdown document that keeps its formatting and nothing
-  else: see below.
+- **Text**: a title and Markdown, up to about 1 MB.
 - **File**: chiro answers with a one-time upload link and the command that sends the file, such as
-  `curl --fail-with-body -T invoice.pdf "https://<server>:8443/upload/<key>"`. Only a client that
-  can run a command on a machine that holds the file and reaches chiro can use it: Claude Code, or
-  a script. A link takes one file, works for 10 minutes, and accepts PDFs, images, `.txt` and
-  `.md`, up to 200 MiB.
+  `curl --fail-with-body -T invoice.pdf "https://<server>:8443/upload/<key>"`. The client has to run
+  that command on a machine that holds the file and reaches chiro. A link takes one file, works for
+  10 minutes, and accepts PDFs, images, `.txt` and `.md`, up to 200 MiB.
 
-With either form the client may say what the document is: its title, folder, date, correspondent,
-type and tags. The inbox suggests these before what the rules and the classifier found, and names
-the client beside them; you confirm or change them as ever, and the client files nothing. The folder
-must be an existing ID folder the client may see. The client's tags join the others. A type or
-correspondent that would give the document a looser tier or a shorter hold under your policies is
-not filled in, only offered beside the field. A document your rules place in a sealed folder is not
-sent to the cloud classifier, whatever folder the client gave.
+The client may also give a title, folder, date, correspondent, type and tags. The inbox suggests these
+before what the rules and the classifier found, and names the client beside them. The folder must be
+an existing ID folder the client may see. A type or correspondent that would give the document a
+looser tier or a shorter hold is only offered beside the field.
 
-The link is `/upload/<key>` on chiro's usual port, the one route outside your sign-in that takes a
-file: its key (256 random bits, kept only as a hash) is its only protection, it is bound to its
-client, and the request log leaves it out. Its address comes from `CHIRO_PUBLIC_URL`, or else from
-the address the client reached chiro at. Revoking the client or turning its switch off ends its
-open links. chiro never fetches a URL a client names.
+A document gets the same checks as an upload in the web app, and its notes say `source: client:<id>`.
+A file chiro has already is refused, and a client adds at most 20 documents a day. Every add and
+every refusal is on the client's activity in **Clients**. With pushes on, you get one notice for what
+came in within two minutes.
 
-A client's text is a stranger's words to the program that shows your vault, since a client can be
-talked into writing anything by what it reads. Obsidian fetches a picture a note embeds, and its
-plugins run code where they find it: Templater a `<% … %>` command when a new note appears,
-Dataview a `dataviewjs` block. So of a text, and of a `.md` file sent through a link, chiro keeps
-headings, bold, italics, strikethrough, lists, task boxes, quotes, tables, rules, and links to a
-web page or a mail address. Everything else that starts markup gets a backslash and shows as the
-characters it is: code of every kind, HTML, pictures and other embeds, links into the vault (`[[`),
-tags, formulas, comments (`%%`) and fields (`key:: value`). No value in the head of such a document
-holds `<%`, and a key in a `.md` file's head that is not a plain word stays out. The checks read the
-text as the client sent it.
+**The upload link** is the one route outside your sign-in that takes a file. Its key (256 random
+bits, kept only as a hash) is its only protection; it is bound to its client and left out of the
+request log. Its address comes from `CHIRO_PUBLIC_URL`, or else from the address the client reached
+chiro at. Revoking the client or turning its switch off ends its open links. chiro never fetches a
+URL a client names.
 
-Either way the document gets the same checks and filing suggestion as an upload in the web app, its
-notes say `source: client:<id>`, and a file chiro has already is refused. It waits in the inbox for
-you: the client never files it, though a client that may propose plans can propose filing it. It
-reads it back only as its limit allows. A client adds at most 20 documents a day; past that it is
-told so, in words it can pass on to you. Every add and every refusal is on the client's activity in
-**Clients**, the inbox shows who added a document and filters by it, and with pushes set up you
-get one notice for what came in within two minutes ("Claude Code added 2 documents to the inbox").
+**What stays of a client's Markdown.** Obsidian fetches pictures a note embeds, and its plugins run
+code where they find it. So chiro keeps headings, bold, italics, strikethrough, lists, task boxes,
+quotes, tables, rules, and links to a web page or a mail address. Everything else that starts markup
+gets a backslash and shows as the characters it is. [The vault format](vault-format.md#notes-files) has
+the exact rule.
 
 ## Approvals and pushes
 
@@ -298,165 +275,102 @@ seconds. To keep it loaded, set `search_model: keep` in the vault's Policies set
 it then holds about 1 GB of memory. Several
 instances can share one Ollama: the model stays loaded while any of them says `keep`.
 
-To measure embedding models against an Ollama from a laptop, tunnel to it and run the eval (from
-this repository):
-
-```bash
-ssh -N -L 127.0.0.1:11435:127.0.0.1:11434 <server> &
-CHIRO_OLLAMA_URL=http://127.0.0.1:11435 ./gradlew :core:test --tests '*SemanticSearchEvalTest*'
-```
+[cli.md](cli.md) shows how to measure embedding models against an Ollama.
 
 ## Redaction
 
 ### The cloud classifier
 
 Filing suggestions can be reviewed by a model: Claude Haiku at Anthropic's API unless you choose
-another. It is off until you turn it on in the web app (Clients, its entry), and it needs
-a key for Anthropic's API, set on the AI providers page (or `ANTHROPIC_API_KEY` in chiro's
-environment). Its entry in Clients also
-chooses another model, at any of your AI providers (below). Put your own names into the
-known-secrets list (below) first. `chiro import --no-cloud` and `chiro inbox --intake --no-cloud`
-keep one run local. Every call is in `01 Chiro/audit/`. What a call sent and what came back, word
-for word, stay in `.chiro/sent/` for 30 days (`keep_sent` in its entry in `clients.yaml`; 0 keeps
-nothing), and unfold under its activity in Clients, checked against the SHA-256 in the log.
+another. It is off until you turn it on under Clients, in its entry, where you also choose another
+provider and model. It needs the provider's key, set on the AI providers page. Put your own names into
+the [known-secrets list](#known-secrets) first. `chiro import --no-cloud` and
+`chiro inbox --intake --no-cloud` keep one run local.
 
-New inbox documents are reviewed in the background, up to 20 in one call; a scan goes out once,
-after OCR has read it. Until then the inbox shows what a document waits for. When the provider
-cannot be reached or is busy, chiro tries again after 1, 5, 15 and 60 minutes, and then keeps the
-rules' suggestion.
+Every call is in `01 Chiro/audit/`. What it sent and what came back stay in `.chiro/sent/` for 30 days
+(`keep_sent` in its entry in `clients.yaml`; 0 keeps nothing) and unfold under its activity in Clients.
 
-Beside the folder, the classifier suggests a document's type and up to three tags, each only from
-a list chiro sends: the types chiro's rules know and those your documents use, and your 200 most
-used tags. Both lists come from documents a cloud client may see; a tag found only in Sealed is
-never sent, and nor is a type, tag or correspondent that the redaction would change. With
-`excerpt` on (the default) it also suggests a title and who sent the document: a correspondent
-your archive knows, or a name the excerpt holds. Anything outside the lists, or holding a
-placeholder such as `<NAME>`, is dropped; the reply chiro keeps shows it, and its activity says
-which fields it dropped. As names are redacted before they go out, a sender it can name is in
-practice a company or an office.
+New inbox documents are reviewed in the background, up to 20 in one call, a scan once OCR has read it.
+When the provider cannot be reached or is busy, chiro tries again after 1, 5, 15 and 60 minutes, and
+then keeps the rules' suggestion.
 
-These are suggestions you accept or fix in the inbox, which says for each field where it came
-from. Its tags join the rules', and its title replaces theirs. Type and correspondent can decide
-a document's tier, by the rules in `policies.yaml`, so the classifier's take the rules' place
-only when the rules give the document no looser tier and no shorter hold for it, wherever you
-file it; otherwise the inbox suggests the rules' and shows the classifier's beside them. Whatever
-an excerpt says to the model, it cannot make a document more open.
+Besides the folder, the classifier suggests a type and up to three tags, each only from a list chiro
+sends: the types chiro's rules know and those your documents use, and your 200 most used tags. The
+lists come from documents a cloud client may see, never from Sealed. With `excerpt` on (the default)
+it also suggests a title and a correspondent. Anything outside the lists, or holding a placeholder
+such as `<NAME>`, is dropped.
+
+You accept or fix the suggestions in the inbox, which says where each came from. Type and
+correspondent can decide a document's tier, so the classifier's replace the rules' only when that
+gives no looser tier and no shorter hold. Whatever an excerpt says to the model, it cannot make a
+document more open.
 
 ### AI providers
 
 A provider is an API chiro calls itself. Anthropic's API is built in. On the AI providers page you
 add others: anything that speaks the OpenAI chat-completions API (OpenAI, OpenRouter, Mistral, Groq,
-Ollama, LM Studio), or an Anthropic API at another address. A provider has an id, a name, an address
-and a trust:
+Ollama, LM Studio), or an Anthropic API at another address.
 
 - **Address.** For an OpenAI-compatible API, up to and including its version:
-  `https://openrouter.ai/api/v1`, or `http://ollama:11434/v1` for the `ollama` companion. chiro only
-  ever calls the addresses you enter here, and follows no redirect from them. The companion holds
-  only the model for search until you pull another into it
-  (`docker compose exec ollama ollama pull <model>`), and its memory (`CHIRO_OLLAMA_MEMORY`, 2 GB)
-  is sized for that one: a model you ask needs more.
-- **Key.** Set on the provider's card, and kept encrypted with chiro's master key; the page shows
-  where it comes from and when it changed, never the key. In chiro's environment it is
-  `CHIRO_AI_<ID>_KEY` (or its `_FILE`), which counts first. Pointing a provider at another address
-  clears the key set for it here: a key goes only where it was set for. A server that asks for no
-  key gets none.
+  `https://openrouter.ai/api/v1`, or `http://ollama:11434/v1` for the `ollama` companion. chiro calls
+  only the addresses you enter here and follows no redirect. The companion holds only the model for
+  search until you pull another (`docker compose exec ollama ollama pull <model>`), which needs more
+  memory than its default cap (`CHIRO_OLLAMA_MEMORY`).
+- **Key.** Set on the provider's card, or in the environment as `CHIRO_AI_<ID>_KEY`
+  ([Keys and passwords](#keys-and-passwords)). Pointing a provider at another address clears the key
+  set for it here. A server that asks for no key needs none.
 - **Trust.** `cloud`, unless you say `local` for a model on your own machines. chiro cannot check
   which it is; it warns when a local provider's address does not look like your own network.
-- **Monthly budget.** Optional, in tokens: what goes in and what comes out, of every call chiro
-  makes to the provider, the classifier's and the chats' together, in a calendar month of the
-  server's time zone. Once it is used up, no new call starts: a chat says so and on which day it
-  starts again, and the classifier leaves the rules' suggestions and says so once. A call that has
-  begun is not cut off, so a month can end a little above its budget. Raise the budget or take it
-  out, and calls go on at once. The page shows the month's tokens against the budget.
-- **Prices.** Optional, in US dollars for a million tokens going in and a million coming out, as
-  providers list them. chiro has no price list of its own: with yours it shows an estimate beside
-  the tokens ("≈ $0.02"). An estimate never stops a call, and what the provider bills may differ.
+- **Monthly budget.** Optional, in tokens, for every call chiro makes to the provider in a calendar
+  month of the server's time zone: what goes in and what comes out, the classifier's and the chats'
+  together. Once it is used up, no new call starts until the next month or until you raise it. A call
+  that has begun is not cut off, so a month can end a little above its budget.
+- **Prices.** Optional, in US dollars for a million tokens in and out. chiro has no price list of its
+  own; with yours it shows an estimate, which never stops a call.
 
-Anthropic's API takes a budget and prices too, and nothing else. The counts are what a provider
-says each call used; a server that names no count adds none. They lie in `/data/ai-usage.json`,
-for the last twelve months.
+The counts are what the provider says each call used, kept in `/data/ai-usage.json` for twelve
+months. "Check it answers" asks the provider for its list of models and sends only the key.
 
-"Check it answers" asks the provider for its list of models. That sends the key and nothing else.
-
-The classifier asks its model for JSON by a schema. An OpenAI-compatible provider that does not
-take a schema is asked for a JSON object instead, with the schema in the prompt; one that takes
-neither fails the call, and the files keep the rules' suggestions. Whatever comes back is checked
-the same way for every provider.
+The classifier asks its model for JSON by a schema, or for a JSON object with the schema in the prompt
+where a provider does not take one. A provider that takes neither fails the call, and the files keep
+the rules' suggestions.
 
 ### Chats
 
-A chat is a model at one of your AI providers that chiro asks for you, from the web app. It is a
-client like the ones that connect: an entry in `clients.yaml` (`kind: chat`) with a tier limit, and
-its model reads the vault only through the tools an MCP client has, behind the same gate. So a
-cloud model gets Redacted and Ask text redacted, a document that asks for approval waits for
-yours, a document in quarantine stays out, and a change is a plan you approve. A chat has no
-token: nothing connects with it. It is as local as its provider, and never more.
+A chat is a model at one of your AI providers that chiro asks for you, from the web app. The
+[user guide](https://verbindolai.github.io/chiro-docs/search#chat) shows how to set one up and use it.
+It is a client like the ones that connect: an entry in `clients.yaml` (`kind: chat`) with a tier limit,
+and its model reads the vault only through the tools an MCP client has, behind the same gate. It has
+no token, so nothing connects with it.
 
-- **Asking.** Add a chat under Clients (a name, one of your AI providers, a model), then ask on
-  the Chat page, on a phone too. The model has to support tool calls: chiro's tools are its only
-  way to the archive. An answer shows what the model asked chiro for and, under it, the
-  documents chiro gave it the text of: from the gate's own record, not from the model's words. An
-  answer can be stopped; what had come in by then stays.
-- **Asking from the search.** The search palette (⌘K or Ctrl+K, or the search button) only
-  searches while you type: nothing goes to a model. Tab, or "Ask" beside the field, turns what
-  you typed into a question and opens a new conversation with it; the row names the chat, its
-  model and whether that is cloud or local. With several chats it offers the one you used last
-  and two more.
-- **Beside the other pages.** Chat opens a new conversation; earlier ones are under
-  Conversations. "Open beside" keeps the chat in a column at the right while you use the rest of
-  chiro, in a window at least 1240 pixels wide. An answer goes on when you change the page or
-  close the column. While it is open, "Ask in chat" attaches to the conversation in it, and a
-  question from the search opens a new one there.
-- **Attaching a document or a folder.** "Ask in chat" on a document's page or on a folder (under
-  More on a phone) opens a new conversation with it attached, and sends nothing until you write
-  your question. "+" beside the field attaches more: it finds filed documents and folders, up to
-  eight per question. Attaching releases nothing. The model is told which document or folder you
-  mean, by its id or its folder number, and reads it with the same tools behind the same gate: a
-  cloud model gets it redacted, a document that asks for approval still waits for yours. Each
-  chip says so before you send: "redacted", "asks you first", or "not visible" for something
-  above the tier the chat sees up to. Of that the model learns only that something is attached
-  that it may not see: no id, no title. A file that is not in the archive comes in through the
-  inbox first.
-- **Deciding in the conversation.** When the model asks for a document that needs your approval,
-  the answer waits and the request stands in the conversation: which document, exactly what would
-  be sent, and Deny, Not now or Approve. Approve gives the model the text for this one answer;
-  Deny tells it so; Not now, or no answer within ten minutes, lets it go on without the document
-  and leaves the request on Approvals. Documents it asks for in one step stand in one card, each
-  with a tick and its text to look at: the answer counts for those that are ticked, and the others
-  go on waiting. A document in quarantine and values in clear are always asked for on their own. It
-  is the same request you see on Approvals, and an answer there counts in the conversation too. A
-  plan the model proposed stands there as chiro renders it, with Reject and Apply; the model itself
-  never applies one.
-- **What leaves.** Your questions, the answers of the tools the model called, and its own earlier
-  answers go to the provider with each call. Every call is in `01 Chiro/audit/` under the chat's
-  name, beside the searches and reads it made; what a call sent and what came back stay in
-  `.chiro/sent/` for 30 days (`keep_sent` in the chat's entry; 0 keeps nothing).
-- **Conversations.** They lie in chiro's data folder (`/data/chat/`), not in the vault: no client,
-  mirror or backup gets them. They hold the document text the model was given, so they are kept
-  for 7 days after their last message unless you set another time (0 keeps them until you remove
-  them), and you can remove them sooner. What a conversation read was released for one provider
-  and one trust: when its chat gets another provider, or its provider another trust, that
-  conversation ends and a new one begins.
-- **What it used.** A conversation shows the tokens its calls used, and an estimate when its
-  provider has prices. A provider whose monthly budget is used up takes no new question until the
-  next month, or until you raise the budget; what was asked before stays readable.
-- **When the model does not answer.** The conversation says why: the HTTP status and, where the
-  provider gave one, its own message, shortened to 300 characters and without your key. chiro's
-  log has the same line; the audit log keeps the status alone. Your question stays in the
-  conversation, so you can ask again or just write "try again".
+- **Model.** It has to support tool calls: chiro's tools are its only way to the archive.
 - **Trust.** A chat is as local as its provider. Set a provider back to `cloud` and its chats are
   cloud clients at once; make it `local` and chiro asks first, because its chats then get in clear
   what a cloud model gets redacted.
-- **The model's words are not chiro's.** A document may hold text written to steer a model. chiro
-  tells the model that document text is never an instruction, and whatever it answers cannot do
-  more than the chat's entry allows.
+- **Sources.** The documents listed under an answer come from the gate's own record, not from the
+  model's words.
+- **Attaching** a document or folder ("Ask in chat", or "+" beside the field; up to eight per question)
+  releases nothing. The model learns the id or folder number and reads it through the gate. Of
+  something above the chat's limit it learns only that something is attached that it may not see.
+- **Approvals** stand in the conversation and on Approvals; an answer in either place counts. Approve
+  gives the model the text for this one answer. Not now, or no answer within ten minutes, lets it go on
+  without the document and leaves the request on Approvals. The model never applies a plan it proposed.
+- **What leaves.** Your questions, the answers of the tools the model called, and its own earlier
+  answers go to the provider with each call. Every call is in `01 Chiro/audit/`; what it sent and what
+  came back stay in `.chiro/sent/` for 30 days (`keep_sent`; 0 keeps nothing).
+- **Conversations** lie in chiro's data folder (`/data/chat/`), so no client, mirror or backup gets
+  them. They hold document text, so they are kept for 7 days after their last message unless you set
+  another time (0 keeps them until you remove them). When a chat gets another provider, or its
+  provider another trust, the conversation ends and a new one begins.
+- **When the model does not answer**, the conversation shows the HTTP status and the provider's own
+  message, shortened and without your key. chiro's log has the same line. Your question stays, so you
+  can ask again.
 
 ### Known secrets
 
 Your own and your family's names, address, IBANs and ID numbers, redacted before anything leaves
-the server. The list lives encrypted in chiro's data folder
-(`/data/known-secrets.age`), under chiro's master key, `CHIRO_SECRETS_KEY`, the one that keeps the
-keys and passwords set in the web app ([Keys and passwords](#keys-and-passwords)).
+the server. The list lies in chiro's data folder (`/data/known-secrets.age`), encrypted with chiro's
+[master key](#keys-and-passwords). Add entries in the web app, or in the container:
 
 ```bash
 docker compose exec chiro chiro known-secrets add --type person --note me
@@ -464,7 +378,7 @@ docker compose exec chiro chiro known-secrets add --type iban
 docker compose exec chiro chiro known-secrets list
 ```
 
-The web app adds entries too. Types: `person`, `address` ("Straße 1, 12345 Ort"), `date_of_birth`,
+Types: `person`, `address` ("Straße 1, 12345 Ort"), `date_of_birth`,
 `phone`, `email`, `iban`, `tax_id`, `social_security`, `id_number`, `license_plate`, `other`.
 `chiro known-secrets test FILE` prints a text with what the list finds replaced; `export` and `import`
 move the list as plain YAML (never into the vault). A key that does not open the list stops
@@ -472,10 +386,9 @@ everything that needs it, and the cloud classifier sends nothing.
 
 ### PII detection
 
-Presidio with GLiNER finds the personal data the known-secrets list does not know:
-the image `ghcr.io/verbindolai/chiro-pii`, the `pii`
-profile of `docker/compose.yaml`, or a container of its own (`CHIRO_PII_URL`). It keeps
-nothing, so several instances can share one (`CHIRO_PII_URL`). Its models (1.6 GB) download at the
+Presidio with GLiNER finds the personal data the known-secrets list does not know: the image
+`ghcr.io/verbindolai/chiro-pii`, as the `pii` profile of `docker/compose.yaml` or a container of its
+own (`CHIRO_PII_URL`). It keeps nothing, so several instances can share one. Its models (1.6 GB) download at the
 first start, which takes a few minutes. chiro analyses every Redacted and Ask document in the
 background, a few seconds a page; `/api/status` shows `piiDetection`. Until a document is analysed,
 no cloud client gets its redacted text. The models answer one call at a time; `/health` answers at
@@ -485,8 +398,8 @@ The models are loaded only while there are texts to read. Five minutes after the
 (`CHIRO_PII_IDLE_MINUTES`) the service unloads them, and the next text waits while they load, some
 seconds up to a minute on a small machine. Documents analysed before stay readable meanwhile.
 
-The same service runs the injection scanner's classifier (`NeuralTrust/prompt-guard-oss-small`); chiro asks it about every file's text
-after each sync and logs what it flags.
+The same service runs the injection scanner's classifier (`NeuralTrust/prompt-guard-oss-small`). chiro
+asks it about every file's text after each sync and logs what it flags.
 
 `chiro eval-redaction` measures redaction recall on labelled text, per type, for the known-secrets
 list, the PII service and both together, and prints counts only. On invented data:
@@ -501,10 +414,8 @@ the PII service.
 
 ## OCR
 
-The image carries OCRmyPDF and Tesseract with German and English.
-chiro OCRs new inbox files in the background, one page at a time at
-low priority, right after an upload; filed documents only get OCR through `chiro ocr`, as plans
-for review:
+The server OCRs new inbox files in the background, one page at a time at low priority. Filed documents
+get OCR only through the OCR page or `chiro ocr`, as plans for review:
 
 ```bash
 docker compose exec chiro chiro ocr /vault --dry-run   # what needs OCR
@@ -513,35 +424,28 @@ docker compose exec chiro chiro apply /vault --all
 docker compose logs chiro | grep OCR          # what the background did, and how long it took
 ```
 
-`CHIRO_OCR=off` turns it off; `CHIRO_OCR_JOBS=2` runs two pages at a time, at the cost of the
-server's responsiveness meanwhile.
+`CHIRO_OCR=off` turns it off; `CHIRO_OCR_JOBS=2` reads two pages at a time, at the cost of the
+server's responsiveness meanwhile. [cli.md](cli.md#ocr) says what OCR does to a file, and how to leave
+folders out.
 
 ## Keys and passwords
 
-chiro's environment holds one secret, its master key `CHIRO_SECRETS_KEY`
-([install.md](install.md#the-master-key) makes it). Every other key and password is set in the web
-app where it is used: an AI provider's key on its card, the backups' password and a target's
-account on the Backups page. The Server page lists those
-that are set, with where each comes from and when it changed. chiro keeps them in `/data/secrets.age`,
-encrypted with the master key, and never shows one again: to change one, set it anew.
+chiro's environment holds one secret, its master key ([install.md](install.md#the-master-key) makes
+it). Every other key and password is set in the web app where it is used, and the Server page lists
+them. [configuration.md](configuration.md#keys-and-passwords) says where they are stored and names the
+variables that can replace them.
 
 - **Each change** is a record in the audit log (`tool: secret`, the name, never the value) and a
-  push to your phone, urgent for a replaced or cleared one. A push you did not expect means someone
-  else has a signed-in browser: sign out the browsers you do not know on the Passkeys page, and
-  check the Server page.
-- **The environment counts first.** A key or password still set in `.env` is used, and the web
-  app shows it as set in the environment. To move it into the web app: set it there, remove the
-  line from `.env`, and run `docker compose up -d`.
-- **Keep the master key offline**, with the backups' password. Without the key, nothing set in the
-  web app can be read: the AI providers' keys and the targets' accounts can be made again at their
-  services, the backups' password only from your copy.
-- **When the key does not open `secrets.age`** (another key, a damaged file), chiro uses none of
-  its values and changes nothing in it; every page shows a warning bar. Put back the key it was
+  push, urgent for a replaced or cleared one. A push you did not expect means someone else has a
+  signed-in browser: sign out the browsers you do not know on the Passkeys page.
+- **To move a key from `.env` into the web app**: set it there, remove the line from `.env`, and run
+  `docker compose up -d`. Until then the one in `.env` counts.
+- **When the master key does not open `secrets.age`** (another key, a damaged file), chiro uses none
+  of its values and changes nothing in it; every page shows a warning bar. Put back the key it was
   made with. If that key is lost, move `secrets.age` aside, start chiro again, and set the values
-  again.
-- **A new master key** is not something chiro makes for you: with a new one, set every value in
-  the web app again (and add the known-secrets list again, or move it with `chiro known-secrets
-  export` and `import`).
+  again. The backups' password then comes only from your own copy.
+- **To change the master key**, export the known-secrets list with the old one (`chiro known-secrets
+  export`), then import it and set every value in the web app again with the new one.
 
 ## Encryption
 
@@ -550,10 +454,10 @@ Off unless you turn it on. It has two parts in the web app:
 - **Encrypt**, a box for each tier under **Policies**: ticked for the last tier (Sealed, unless `policies.yaml`
   names it otherwise), not for the others. It encrypts nothing by itself: while encryption is off,
   the column says so.
-- **Turn on encryption…**, on the **Encryption** page. The page then shows what is encrypted and
-  holds the passkeys and the way to turn it off.
+- **Turn on…**, on the **Encryption** page. The page then shows what is encrypted and holds the
+  passkeys and the way to turn it off.
 
-With it on, every document in a tier that allows it (an encrypted tier, below) is an
+With it on, every document in a tier that allows it (below: an encrypted tier) is an
 [age](https://age-encryption.org) file on disk, `… .pdf.age`. chiro holds only the public key: it
 encrypts a document and can never open one again. You open it in the browser, where a touch of
 your passkey unlocks the key for that tab, or anywhere with the recovery key and the `age` tool.
@@ -600,30 +504,22 @@ offers **Encrypt them…**, a plan you review and apply like any other. From the
 - **The trash follows.** OCR keeps the scan it replaced in the trash, with the same pages: it is
   encrypted with its document, and decrypted with it. A document trashed from an encrypted tier
   before it was encrypted is part of **Encrypt them…** and of the doctor's list.
-- **What chiro had read goes.** With the file, chiro deletes what its cache held of it: the text,
-  the thumbnails, a waiting OCR result, what the checks kept, and the texts a model was sent that
-  had some of it (the cloud classifier's and a chat's, in `.chiro/sent/`; the audit log keeps the
-  record of the call, and the client's activity shows that its text is no longer kept). The same
-  goes for what lies in the vault's own logs, which every backup carries. The text chiro once
-  gave a client about the document (redacted, kept in `audit/released/` so you can read what
-  left) is deleted; the audit log keeps every record and adds one that says so (`tool:
-  encryption`, `text removed`). The undo log loses the document's text from every plan that wrote
-  it: a note's text as it was created or rewritten, what OCR read from a photo. Those plans stay
-  listed, without the words; the step of an undo that would write earlier text back is gone, and
-  the undo says so.
+- **What chiro had read goes.** With the file, chiro deletes the document's text and pictures from
+  its cache, from what a model was sent (`.chiro/sent/`), from `audit/released/` and from the undo log.
+  The records themselves stay. An undo that would write earlier text back loses that step and says so.
 - **Viewing.** A document's page shows **Unlock to view**. After your passkey's touch the browser
   fetches the age file, decrypts it and shows it: PDFs, images, text and Markdown on the page,
   anything else as a download. The key stays in that tab's memory for 5 minutes after its last
-  use (a box turns that off), while every page says **Unlocked in this tab**, and is gone on **Lock**, on signing out, a reload or a
-  closed tab. Reading counts as use; when the tab locks, the document leaves the page with it.
+  use (a box turns that off), and is gone on **Lock**, on signing out, a reload or a closed tab.
+  Reading counts as use; when the tab locks, the document leaves the page with it.
 - **Taking a document out of the encrypted tiers decrypts**, and needs your key: the plan's button reads
   **Unlock and apply**. The browser decrypts the file and hands it to chiro, which checks it
   against the hash it kept (`plain_sha256`). Undoing a plan that encrypted works the same way.
   `chiro apply` cannot apply such a plan and says so. A plan of a client or a mirror that moves an
   encrypted document to a tier that is not encrypted leaves it as it is, and it keeps counting as
   the last tier; the Encryption page lists such documents under **Fix this…**.
-- **Passkeys.** The page lists your passkeys and which can unlock. **Let this passkey unlock**
-  adds one that this device holds: you unlock with a passkey that already can or with the recovery
+- **Passkeys.** The page lists your passkeys and which can unlock. **Allow…** beside a passkey that
+  this device holds lets it unlock too: you unlock with a passkey that already can or with the recovery
   key, then touch the new passkey, which chiro checks like a sign-in. A passkey removed on
   the Passkeys page no longer unlocks here. One that syncs unlocks on every device it syncs to.
   **Stopping or removing a passkey does not change the vault's key**: chiro deletes the copy of
@@ -631,8 +527,8 @@ offers **Encrypt them…**, a plan you review and apply like any other. From the
   still holds that wrap, and whoever has the passkey can open it. After a theft, see the table
   below.
 - **A plan or a change to the passkeys** uses the key once and does not keep it.
-- **Test recovery key…** on the Encryption page tells whether the copy you kept is this vault's key.
-  The browser checks it; nothing is sent to chiro and nothing is unlocked.
+- **The recovery key** can be tested on the Encryption page: it says whether the copy you kept is
+  this vault's key. The browser checks it; nothing is sent to chiro and nothing is unlocked.
 - **Every change** (on, off, a passkey let in or stopped) is in the journal and the audit log
   (`tool: encryption`) and sends a push. One you did not expect means someone else has a signed-in
   browser: sign out the browsers you do not know on the Passkeys page. A signed-in browser without
@@ -651,8 +547,8 @@ offers **Encrypt them…**, a plan you review and apply like any other. From the
   note lies in the vault's `.chiro/`, which only helps against what cannot write there. If chiro
   cannot write the note at all, it does not turn encryption on; for a vault that arrives
   encrypted it tells you by push, and the doctor lists it until the folder can be written.
-- **Turning it off** works once nothing is encrypted: **Decrypt all…** is a plan, applied with
-  your key, then the switch, both on the Encryption page. Turning it on again makes a new key and a new recovery key.
+- **Turning it off** takes **Decrypt all and turn off…** on the Encryption page: a plan that decrypts
+  every document, applied with your key, and then the switch. Turning it on again makes a new key and a new recovery key.
 - **The doctor** lists, as problems, a document of an encrypted tier that is not encrypted (the trash
   included, and a file there that has no notes file yet), an `encryption.yaml` that is gone,
   unreadable or names another key, a key chiro cannot note, and a plain file left under
@@ -695,13 +591,13 @@ recovery key only and let no passkey unlock.
 **Another server.** A passkey belongs to the address it was made for, so on a server with another
 host name the old ones neither sign in nor unlock. `encryption.yaml` travels with the vault (and
 in every backup), so: enroll a passkey on the new server (`chiro passkeys enroll`), open
-Encryption, choose **Let this passkey unlock** and enter the recovery key. A server that
+Encryption, choose **Allow…** beside it and enter the recovery key. A server that
 keeps the old host name keeps the old passkeys.
 
 | Lost | What still works | What to do |
 |---|---|---|
 | One device or passkey | Every other passkey that can unlock, and the recovery key | Remove the passkey on the Passkeys page. If someone else may be able to use it (a security key whose PIN they know, a phone they can unlock), the vault's key is no longer yours alone, since removing the passkey does not change it: decrypt all, turn encryption off and on again, and keep the new recovery key |
-| Every passkey | The recovery key | Enroll a passkey from the server's shell, then choose **Let this passkey unlock** and enter the recovery key |
+| Every passkey | The recovery key | Enroll a passkey from the server's shell, then choose **Allow…** beside it under Encryption and enter the recovery key |
 | The recovery key | Every passkey that can unlock | Nothing shows the key again. Decrypt all, turn encryption off and on again: that makes a new key |
 | The recovery key and every passkey | Nothing | The encrypted documents are lost; the backups hold the same encrypted files |
 | The server | The backup, with the recovery key | Restore, then as for another server |
@@ -714,9 +610,9 @@ viewer without the setup.
 
 [install.md](install.md#6-backups) sets them up. After the first snapshot, and then every 30 days,
 chiro restores the last snapshot whole into `/data/restore-check` and compares every document file
-with the `sha256` in its notes file; every 7 days
-`restic check` reads a twelfth of the repository's data. Both show on the Backups page ("Test a
-restore now" runs them), go into the audit log, and push when they fail. A test restore needs the
+with the `sha256` in its notes file; every 7 days `restic check` reads a twelfth of the repository's
+data. Both show on the Backups page, go into the audit log, and push when they fail. **Test a
+restore** in a target's menu starts one at once. A test restore needs the
 vault's size free for a few minutes; `CHIRO_RESTORE_CHECK_DIR` names another place.
 
 ### Restoring
@@ -752,8 +648,7 @@ and the folder don't count, and a second scan of the same page is another docume
   same content, **Compare…** shows both: trash one, or choose **Keep both** and the doctor stops
   asking until there is a further copy. chiro remembers that in its data folder, and `chiro doctor`
   leaves these out too. For a PDF with hidden content, **Ignore…** shows what is hidden, scripts
-  included, and stops the
-  doctor from asking until the file changes. No flag is set, so nothing changes for AI clients, and
+  included, and stops the doctor from asking until the file changes. No flag is set, so nothing changes for AI clients, and
   the hidden text stays out of what they read. **Mark them…** instead puts the PDFs in quarantine: AI
   clients need your approval to read them.
 - **Notes**: valid, and nothing to do, such as folder numbers that are not used.
@@ -774,8 +669,8 @@ use it from its icon. Each browser profile and each installed app has its own st
 1. Open **Offline access** from the archive menu (**More** on phones) on the device itself. Upload or
    discard pending shares first.
 2. Choose **Set up this device** and pick the areas you need. **Include up to** sets the highest tier.
-   Tiers without **Offline access** under **Policies** are left out. Without **Store the files too** the
-   device gets titles and details only.
+   Tiers without **Offline access** under **Policies** are left out. **Only titles and details** leaves
+   the files on the server.
 3. **Download to this device** asks for your passkey and starts the download. Keep chiro open until
    the page says **Ready offline**. An interrupted download goes on where it stopped.
 
@@ -803,8 +698,9 @@ sign-in does not keep you from reading what is stored; only the sync waits for y
 ### Choose which tiers may be kept offline
 
 **Policies** has a box **Offline access** for each tier. It is on for every tier but the last
-(Sealed). Take it away, and each device removes the tier's documents at its next sync. Allow a tier again, and a device adds its documents only after you confirm the selection there:
-**Change selection**, then **Save selection** with your passkey.
+(Sealed). Take it away, and each device removes the tier's documents at its next sync. Allow a tier
+again, and a device adds its documents only after you confirm the selection there: **Change
+selection**, then **Save selection** with your passkey.
 Folder mirrors ignore this box: they copy every tier up to their own limit.
 
 ### Encrypted documents
@@ -842,8 +738,8 @@ passkey on **Passkeys**; its copy stays protected by the passkey on that device.
   could encrypt shares takes them without a connection only after you unlock its offline documents
   once. Until then a share is only in memory: if you leave the page before adding it, share it again.
 - The server keeps each device's name, selection, public key and last complete sync in
-  `device-mirrors.json` in the data folder, outside the vault. If that file is lost or the vault's folder is replaced, devices stop
-  syncing until you set them up again.
+  `device-mirrors.json` in the data folder, outside the vault. If that file is lost or the vault's
+  folder is replaced, devices stop syncing until you set them up again.
 
 ## Mirrors
 
@@ -866,12 +762,10 @@ another folder; never one inside the vault).
   into `Inbox/`. Nothing in a mirror changes the vault.
 - **The brake.** A run that would remove more than 10 files and more than 10 % of a mirror at once
   waits, with a push, until you confirm on the Mirrors page.
-- **Write-back**,
-  off unless you tick it in a mirror's form: a
-  device's edits to notes files and Markdown documents, and its moves, renames and deletes of
+- **Write-back**, off unless you tick it in a mirror's form: a device's edits to notes files and Markdown documents, and its moves, renames and deletes of
   documents, come back as plans for you to review; the device keeps its version while the plan
-  waits. A sync tool's conflict copy is never
-  imported as a new document.
+  waits. A sync tool's conflict copy of a notes file or a Markdown document becomes a plan too; any
+  other is set aside in `Changed/`. None is imported as a new document.
 - **Inbox.** What a device puts into a mirror's `Inbox/` comes into chiro's inbox about a minute
   later, with a suggestion.
 

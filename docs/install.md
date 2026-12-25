@@ -1,8 +1,8 @@
 # Installing chiro
 
 This guide installs chiro on a home server with Docker Compose, or with plain `docker run`. It
-assumes you know your server's shell and its Docker, not chiro. What you do with it
-once it runs (passkeys, AI clients, chats, approvals, restores, mirrors) is in
+assumes you know your server's shell and its Docker, not chiro. How to use chiro once it runs is in
+the [user guide](https://verbindolai.github.io/chiro-docs/); the details for the server are in
 [operations.md](operations.md).
 
 What you get: one container that serves the web app, the AI gateway (`/mcp`) and the approval
@@ -14,14 +14,13 @@ else is optional and can come later. Every setting chiro reads is listed in
 
 - **Docker** with Compose 2.24 or newer, on a server that is always on. The images are built for
   amd64 (x86-64) and arm64: a Raspberry Pi 4 or 5 with a 64-bit OS, an Apple Silicon Mac, an ARM
-  server or NAS.
-  Memory: 2 GB for chiro. The optional PII service needs about 1.5 GB more while it works
-  and next to nothing when it is idle; the
-  optional Ollama companion is capped at 2 GB. Two CPU cores are enough.
+  server or NAS. Two CPU cores are enough.
+- **Memory**: 2 GB for chiro. The optional PII service takes up to 2 GB more while it works and next
+  to nothing when it is idle; the optional Ollama companion up to 2 GB.
 - **Two empty folders**: the vault, where your documents will live as plain files, and chiro's data
   folder outside it, for what belongs to this server: your passkeys, the backup settings, the
-  mirrors, and the keys and passwords you set in the web app, encrypted. chiro must own both: the user in `CHIRO_UID` and `CHIRO_GID` (1000:1000 unless you set
-  them). Documents you already have do not go into the vault folder by hand: mount their folder
+  mirrors, and the keys and passwords you set in the web app, encrypted. chiro must own both: the
+  user in `CHIRO_UID` and `CHIRO_GID` (1000:1000 unless you set them). Documents you already have do not go into the vault folder by hand: mount their folder
   read-only at `/import` and import it in the setup (step 5).
 - **An https address with a name.** The web app signs you in with passkeys (Face ID, a fingerprint,
   Windows Hello or a security key), and browsers allow passkeys only on https with a name, or on
@@ -51,9 +50,8 @@ either `sudo chown 1000:1000 vault data`, or put your own numbers into `.env` as
 its log at start.
 
 `.env` holds every setting: chiro reads it whole, and compose takes the image tag, the port, the
-folders and the memory caps from it. It holds one secret, chiro's master key (below); every other
-key and password is set in the web app. Leave `compose.yaml` as it is: a backup disk or an import folder is a mount, in a file
-`compose.override.yaml` beside it, which Compose reads by itself (step 6). After a change, run
+folders and the memory caps from it. Leave `compose.yaml` as it is: a backup disk or an import folder
+is a mount, in a file `compose.override.yaml` beside it, which Compose reads by itself (step 6). After a change, run
 `docker compose up -d` again; a plain restart keeps the old settings.
 
 Run every `docker compose …` command in the folder that holds `compose.yaml`.
@@ -88,10 +86,8 @@ the web app can be read, and a new server needs it to open a copy of the data fo
 in the vault, the data folder or a backup. As a Docker secret, set `CHIRO_SECRETS_KEY_FILE` instead.
 Until chiro has the key, the web app says how to make one wherever a key or password would be set.
 
-A key or password can still come from `.env` (or a Docker secret, as `NAME_FILE`), under the names
-in [configuration.md](configuration.md#keys-and-passwords): one set there counts first, and the web
-app shows it as set in the environment. That is how deployments from before the web app could
-keep keys work unchanged.
+The other keys and passwords can come from `.env` too, under the names in
+[configuration.md](configuration.md#keys-and-passwords). One set there counts first.
 
 ## 3. Is it running?
 
@@ -106,8 +102,7 @@ instance, a setup link (step 5).
 **The log says "holds files but is no chiro vault".** The folder mounted at `/vault` has files but
 no `00-09 …/01 …/policies.yaml`. chiro has not changed it, and serves no vault until it gets one.
 Mount an empty folder at `/vault`, this one read-only at `/import`, run `docker compose up -d` and
-import it in the setup (step 5). `/health` stays `ok` in this state; `/api/status` says
-`"vault": false`.
+import it in the setup (step 5). `/health` stays `ok` in this state; `/api/status` says `"vault": false`.
 
 ## 4. An https address
 
@@ -128,9 +123,8 @@ with `client_max_body_size 200m;`, since a photo or a file from the phone goes u
 up to 200 MB. chiro reads its address from `CHIRO_PUBLIC_URL`, not from forwarded headers.
 
 Put exactly that address into `CHIRO_PUBLIC_URL` and start chiro again with `docker compose up -d`.
-If the address changes later,
-the passkeys made at the old one stop working there: make a new one with `chiro passkeys enroll`
-(step 5).
+If the address changes later, the passkeys made at the old one stop working: make a new one with
+`chiro passkeys enroll` (step 5).
 
 **Only to look at chiro** on the computer Docker runs on: leave `CHIRO_PUBLIC_URL` empty and open
 `http://localhost:8090`. A passkey made there works only there.
@@ -143,31 +137,27 @@ At its first start on an empty vault folder, chiro logs the setup link last, on 
 docker compose logs chiro | grep -A5 'Setup:'
 ```
 
-Open the link at the https address. It makes
-your first passkey, which makes you the owner, and works only until then; every start makes a new
-one, so take the newest. Whoever opens it first becomes the owner, so do it right away.
+Open the link at the https address. It makes your first passkey, which makes you the owner, and works
+only until then; every start makes a new one, so take the newest. Whoever opens it first becomes the
+owner, so do it right away.
 
 The page then makes the vault: a starter structure in German or English, only the System area, or
 an import of a folder you already have, from the browser or from a folder on the server mounted
-read-only at `/import` (in `compose.override.yaml`: `- /path/to/old:/import:ro` under `volumes`). Another computer can send a folder with chiro's CLI too
-([operations.md](operations.md#importing-from-another-computer); the CLI is built from this
-repository and needs Java 25). After that, its **Setup** page goes through the rest, each step
-skippable: the tiers, the services, your phone, an AI client and backups. The Overview keeps a
-checklist until they are done or you hide it.
+read-only at `/import` (in `compose.override.yaml`: `- /path/to/old:/import:ro` under `volumes`).
+Another computer can send a folder [with chiro's CLI](operations.md#importing-from-another-computer)
+too. After that, its **Setup** page goes through the rest, each step skippable: the tiers, the
+services, your phone, pushes, an AI client and backups. The Overview keeps a checklist until they are
+done or you hide it.
 
-On a phone, open the https address and install chiro on the home screen. Installed from Chrome on
-Android, it appears in the system's share menu: a scanner app's PDF or a mail's attachment goes from
-there into the inbox once you tap **Add to the inbox**. Safari on iPhone and iPad has no share menu
-entry for web apps; there you add files and photos on the Inbox page.
-[operations.md](operations.md#sharing-to-chiro-from-another-app) says more.
+On a phone, open the https address and install chiro on the home screen. On Android it then appears
+in the system's [share menu](operations.md#sharing-to-chiro-from-another-app).
 
 A folder that already holds a chiro vault (a restored backup, or one made with `chiro init`) gets no
 setup link: the log's last line says `Sign-in: no passkey yet`, and its first passkey comes from the
 shell, `docker compose exec chiro chiro passkeys enroll /vault --name Laptop`, which prints a link
-valid for ten minutes. A folder that holds other files is no vault: chiro writes nothing into it, serves
-no vault, and its log and the web app say so. Mount an empty folder at `/vault` instead, and the one
-with your files read-only at `/import`, where the setup imports it from. An empty folder may hold
-`lost+found` and the files an operating system leaves (`.DS_Store`, `Thumbs.db`).
+valid for ten minutes. A folder that holds other files is no vault, and chiro leaves it alone (step 3).
+An empty folder may hold `lost+found` and the files an operating system leaves (`.DS_Store`,
+`Thumbs.db`).
 
 ## 6. Backups
 
@@ -179,8 +169,8 @@ without a password: whoever can read the backup disk or bucket can read your doc
 them, set it before the first target: on the **Backups** page under **For every target**, or in
 the wizard's access step (it needs the master key, step 2). Keep a copy away from the server:
 without it no backup can be restored, and chiro never shows it again. One password serves every
-target. (In the environment it is `CHIRO_BACKUP_PASSWORD`.) Without one, every page shows a warning bar for each target off the
-server until you dismiss it.
+target. Without one, every page shows a warning bar for each target off the server until you dismiss
+it.
 
 The one step outside the web app is to let the container see a disk:
 
@@ -204,12 +194,10 @@ The one step outside the web app is to let the container see a disk:
 Backups can go to several targets at once: more folders, a server elsewhere, at most one of each
 kind (REST server, S3-compatible), and clouds through rclone (below). Add it the same way; the page
 asks for its address or bucket, then for its account: a REST server's user and password, an S3
-bucket's access key ID and secret key. chiro keeps them encrypted and never shows them again (in
-the environment, they are restic's names: `RESTIC_REST_USERNAME` and `RESTIC_REST_PASSWORD`,
-`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`). Backblaze B2 is an S3-compatible target, as
-restic's docs advise: the endpoint `https://s3.<region>.backblazeb2.com` (the bucket's page at
-Backblaze shows it), the bucket, and the application key's ID and the key. A target off the server asks you to confirm and sends a push; so does
-turning one off or removing it. Removing a target keeps its repository.
+bucket's access key ID and secret key. Backblaze B2 is an S3-compatible target: the endpoint
+`https://s3.<region>.backblazeb2.com` (the bucket's page at Backblaze shows it), the bucket, and the
+application key's ID and the key. A target off the server asks you to confirm and sends a push; so
+does turning one off or removing it. Removing a target keeps its repository.
 
 ### To a cloud through rclone (worked example: pCloud)
 
@@ -232,23 +220,12 @@ encrypted. For pCloud:
    repository and backs up at once. Before restic, rclone looks at the remote once; when pCloud
    refuses it, the page says why at once instead of waiting for restic.
 
-The same remote can come from chiro's environment instead, in `.env` with the token in single
-quotes so the JSON stays whole; the page then offers it:
-
-```bash
-RCLONE_CONFIG_PCLOUD_TYPE=pcloud
-RCLONE_CONFIG_PCLOUD_TOKEN='{"access_token":"…","token_type":"bearer","expiry":"0001-01-01T00:00:00Z"}'
-RCLONE_CONFIG_PCLOUD_HOSTNAME=eapi.pcloud.com
-```
-
 Google Drive, OneDrive, Dropbox, an SFTP or WebDAV server and the other services
-[rclone knows](https://rclone.org/overview/) work the same way: `rclone config` on your computer makes the remote,
-`rclone config show <name>` prints its options, and the wizard's **Another service** takes its
-name, its type and each option (in the environment, `RCLONE_CONFIG_<NAME>_<OPTION>`, in
-capitals). Passwords stay as rclone obscured them. A backup gets only its own remote's variables; rclone's
-other variables are not passed on, and chiro names them in its log at start. rclone keeps no config
-file in chiro: a token it refreshes lasts for the run, and the next run refreshes it again. A service
-whose refresh token works only once is not supported for now.
+[rclone knows](https://rclone.org/overview/) work the same way: `rclone config` on your computer makes
+the remote, `rclone config show <name>` prints its options, and the wizard's **Another service** takes
+its name, its type and each option. Passwords stay as rclone obscured them. A service whose refresh
+token works only once is not supported for now. A remote can also come
+[from the environment](configuration.md#keys-and-passwords).
 
 To restore from a cloud, use restic with rclone on any computer where that remote is set up:
 `restic -r rclone:pcloud:Backups/chiro snapshots`, then `restic restore` as below.
@@ -266,14 +243,10 @@ password with `docker compose exec chiro restic -r /backup/chiro --insecure-no-p
 password, do the same without `--insecure-no-password` first: restic opens a repository only with
 a password it knows, so a target whose repository does not know the new one fails until it does.
 
-Not in the backup: chiro's data folder. It holds what belongs to this server: your passkeys and
-signed-in browsers, the backup settings and how the backups stand, the keys and passwords set in
-the web app and the known-secrets list (both encrypted with the master key; keep it offline), the
-mirrors' folders and uploads that wait. Losing it never touches the archive. On a new server,
-enroll a passkey with `chiro passkeys enroll` in the container, set the backups again, and copy
-`secrets.age` and the known-secrets list back with the same master key, or set them again (the
-backups' password from your offline copy); the mirrors fill themselves again. [configuration.md](configuration.md#what-chiro-keeps-for-itself)
-says which file is where.
+**Not in the backup: chiro's data folder.** Losing it never touches the archive, but on a new server you
+enroll a passkey with `chiro passkeys enroll` in the container and set the backups and AI providers
+again. [configuration.md](configuration.md#what-chiro-keeps-for-itself) lists what is in it and what
+each file's loss costs.
 
 ## 7. Optional services
 
@@ -285,7 +258,7 @@ elsewhere, or one several instances share), set its address instead.
 | Service | What it adds | With Compose | Otherwise |
 |---|---|---|---|
 | Semantic search | search by meaning, not only words | profile `ollama` | `CHIRO_OLLAMA_URL` to an [Ollama](https://ollama.com); chiro gets its model (`embeddinggemma`, 0.6 GB, under the Gemma Terms of Use) into it by itself |
-| PII detection | redacted text for cloud AI clients beyond Open documents | profile `pii` (1.5 GB of memory while it works; its models download at the first start) | `CHIRO_PII_URL` to a container of `ghcr.io/verbindolai/chiro-pii`, such as `http://chiro-pii:3000` |
+| PII detection | redacted text for cloud AI clients beyond Open documents | profile `pii` (up to 2 GB of memory while it works; its models download at the first start) | `CHIRO_PII_URL` to a container of `ghcr.io/verbindolai/chiro-pii`, such as `http://chiro-pii:3000` |
 | Pushes | approvals, failed backups and paused mirrors reach your phone | nothing: turn them on in chiro on each device, on the Overview or under **Pushes** on the Server page | the same |
 | Known secrets | your names, IBANs, addresses are replaced before anything leaves | the master key (step 2), then entries in the web app | the same |
 | Cloud classifier | a model reviews where new inbox files belong | a key for Claude, or another provider, on **AI providers**; then turn it on in **Clients** | the same |
@@ -295,9 +268,8 @@ The PII service is built and measured for German documents: names, addresses, IB
 insurance numbers. Other languages are found less reliably. Your own names and numbers are caught
 in any language by the known-secrets list.
 
-A key or password in the environment can also come from a file: `CHIRO_SECRETS_KEY_FILE=/run/secrets/…`
-instead of `CHIRO_SECRETS_KEY`, for Docker secrets. Without Compose, chiro reaches a service by its container
-name when they share a Docker network (`docker network create chiro`, and add every container to it).
+Without Compose, chiro reaches a service by its container name when they share a Docker network
+(`docker network create chiro`, and add every container to it).
 
 ## 8. Your documents on other devices: mirrors
 
@@ -318,11 +290,9 @@ which you file like any other.
 
 A **chat** is a client that does not connect: a model at one of your AI providers that chiro asks
 for you, on the web app's **Chat** page. Set the provider's key on **AI providers** (add the
-provider there first if it is not Anthropic's API), then add a chat in **Clients**: a name, the provider and
-a model. A new chat sees up to Ask (a document of that tier still waits for your approval) and
-proposes plans you approve; its card in **Clients** changes both. You ask on the Chat page, from
-the search (⌘K or Ctrl+K, then Tab), or with "Ask in chat" on a document or a folder, which
-attaches it to your question.
+provider there first if it is not Anthropic's API), then add a chat in **Clients**: a name, the
+provider and a model. A new chat sees up to Ask (a document of that tier still waits for your
+approval) and proposes plans you approve; its card in **Clients** changes both.
 [operations.md](operations.md#chats) says what it sees and what leaves the server.
 
 ## 10. Updating

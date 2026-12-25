@@ -8,8 +8,9 @@ are Unicode NFC, so macOS, Linux and Windows agree on them. The machine-readable
 `policies.yaml`, `mirrors.yaml`, `clients.yaml` and `encryption.yaml`.
 
 One kind of file is not plain, and only if you turn it on: with encryption on, the documents of
-the tiers that allow it (by default only the last) are [age](https://age-encryption.org) files, which the `age` tool opens with your
-recovery key and nothing of chiro ([Encrypted documents](#encrypted-documents)).
+the tiers that allow it (by default only the last) are [age](https://age-encryption.org) files, which
+the `age` tool opens with your recovery key and nothing of chiro
+([Encrypted documents](#encrypted-documents)).
 
 ## Layout
 
@@ -142,7 +143,7 @@ document goes by the tier it is filed in, and stays encrypted on the device.
 
 ## Encrypted documents
 
-Off unless you turn it on in the web app, in the tiers under **Policies**. A vault without
+Off unless you turn it on in the web app, on the **Encryption** page. A vault without
 `00-09 System/01 Chiro/encryption.yaml` has no encrypted file, and everything on this page but
 this section describes it.
 

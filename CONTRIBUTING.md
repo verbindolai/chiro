@@ -22,7 +22,7 @@ recreate the problem on the sample vault.
 
 - Build and test with `./gradlew ktlintFormat build`; for the web app, `pnpm lint`, `pnpm test`
   and `pnpm build` in `web/`. CI runs the same, and also builds the images.
-- The search eval (`evals/search-questions.yaml`) must keep passing at least 33 of its 35
+- The search eval (`evals/search-questions.yaml`) must keep passing at least 35 of its 37
   questions.
 - A change to the vault format updates its description (`docs/vault-format.md`), its JSON
   Schemas and the sample-vault generator together, and says so in the pull request.
