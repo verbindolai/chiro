@@ -75,6 +75,17 @@ test('a card keeps its ticks for its last document, and its place', () => {
   assert.deepEqual(shown(arrive(desk, all), all), ['3', '4'])
 })
 
+test('what an hour covers is on no card, and comes back as you left it when the hour ends', () => {
+  let all = [request('1'), request('2'), request('3')]
+  let desk = tick(arrive(EMPTY_DESK, all), new Set(['3']))
+  all = [request('1', { status: 'approved', scope: 'hour' }), request('2', { covered: true }), request('3', { covered: true })]
+  desk = arrive(desk, all)
+  assert.deepEqual(shown(desk, all), [])
+  all = [all[0], request('2'), request('3')]
+  desk = arrive(desk, all)
+  assert.deepEqual(shown(desk, all), [['2', '-3']])
+})
+
 test('an hour is given with a document you have not denied', () => {
   const all = [request('0', { doc: 'x', status: 'denied' }), request('1', { doc: 'x', pages: '2' }), request('2')]
   assert.equal(hourWith(all.slice(1), all).id, '2')

@@ -20,6 +20,7 @@ a new text, take its words from this table. Names in code (types, functions, com
 | One step of a plan | **operation** | op |
 | What an applied plan did | **change** | |
 | A client's read that the owner must allow | an **approval request**; the owner **approves** or **denies** it; the page and the command are **Approvals** | request, alone, for the page |
+| The time a client reads without asking, after the owner chose it on an approval | **an hour**; the owner **approves the client for an hour** and may **end** it early | grant, session, in texts |
 | Moving a document out of its folder | **trash** (the verb and the place) | delete |
 | Removing for good, which cannot be undone | **delete for good** | purge, for the owner's act |
 | The daily job that deletes old trash | **the daily purge** | |

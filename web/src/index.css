@@ -6681,6 +6681,29 @@ button.tile[aria-pressed='true'] .tile-icon {
   font-size: var(--fs-small);
 }
 
+/* Clients whose hour runs, above what waits. */
+.hours {
+  list-style: none;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  max-width: 56rem;
+}
+
+.hours .row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.hours p {
+  margin: 0.15rem 0 0;
+}
+
+.hours button {
+  flex: none;
+}
+
 /* An hour covers more than the ticks above it: it stands apart from their buttons. */
 .ask-hour {
   display: flex;

@@ -70,6 +70,9 @@ row each (`ApprovalDocs`); its buttons say how many they answer for. What comes 
 it is marked "New" and not ticked, and new surfaces go below: nothing is approved that was not seen. An
 action that covers more than the ticks (an hour) stands apart, below the buttons, and says so.
 
+A permission that runs out by itself (a client's hour) is a row above the requests: who, until when, and
+a ghost button that ends it now. Ending it takes no dialog, since it only takes something away.
+
 ## Chat
 
 - The conversation is a centred column of 760 px. A new one starts in the middle of the page: a

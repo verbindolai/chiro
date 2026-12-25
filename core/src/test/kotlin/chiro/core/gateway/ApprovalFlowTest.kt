@@ -151,6 +151,36 @@ class ApprovalFlowTest {
     }
 
     @Test
+    fun `an hour you end early makes its client ask again, and leaves another client's alone`() {
+        val other = agent.copy(id = "01JDX7B2K9Q4M8R6T1V3W5Y7Z9", name = "Another agent", tokenSha256 = "1".repeat(64))
+        for (client in listOf(agent, other)) {
+            approvals.decide(approvalOf(read(ask[0], client)), approve = true, scope = ApprovalRequest.HOUR)
+            assertTrue("<<<chiro-document" in read(ask[1], client).text)
+        }
+        assertEquals(listOf(agent, other), approvals.hours(listOf(agent, other)).map { it.first })
+        // Only an hour that still holds counts: not one of a former token, nor of a revoked client.
+        assertEquals(emptyList(), approvals.hours(listOf(agent.copy(tokenSha256 = "2".repeat(64)))))
+        assertEquals(null, approvals.endHour(agent.copy(revoked = "2026-01-01")))
+
+        assertEquals(agent.id, approvals.endHour(agent)!!.client)
+        assertEquals(null, approvals.endHour(agent))
+        assertEquals(listOf(other), approvals.hours(listOf(agent, other)).map { it.first })
+        // The document the hour was given with asks again too.
+        for (doc in ask.take(2)) assertFalse("<<<chiro-document" in read(doc).text)
+        assertTrue("<<<chiro-document" in read(ask[1], other).text)
+    }
+
+    @Test
+    fun `what waits needs no answer while an hour covers it, and needs one again once that ends`() {
+        val (first, second) = ask.take(2).map { approvalOf(read(it)) }
+        approvals.decide(first, approve = true, scope = ApprovalRequest.HOUR)
+        assertEquals(listOf(second), approvals.pending().map { it.id })
+        assertEquals(emptyList(), approvals.unanswered())
+        approvals.endHour(agent)
+        assertEquals(listOf(second), approvals.unanswered().map { it.id })
+    }
+
+    @Test
     fun `an hour's grant does not undo a denial`() {
         approvals.decide(approvalOf(read(ask[0])), approve = false)
         approvals.decide(approvalOf(read(ask[1])), approve = true, scope = ApprovalRequest.HOUR)

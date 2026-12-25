@@ -8,9 +8,9 @@ export function joins(r: ApprovalView): boolean {
   return r.kind !== 'reveal' && !r.flagged
 }
 
-/** Whether [r] waits for your answer. */
+/** Whether [r] waits for your answer: not while an hour you gave its client lets it pass. */
 export function waits(r: ApprovalView): boolean {
-  return r.status === 'pending'
+  return r.status === 'pending' && !r.covered
 }
 
 /** The cards on the Approvals page, and what you did on them. */

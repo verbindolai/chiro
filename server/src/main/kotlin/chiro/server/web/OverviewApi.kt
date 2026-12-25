@@ -97,7 +97,7 @@ internal fun Route.overviewRoutes(context: OwnerContext) {
             Counts(
                 inbox = context.vault.inboxDocuments,
                 plans = context.vault.pendingPlans().size,
-                approvals = context.approvals.pending().size,
+                approvals = context.approvals.unanswered().size,
                 unencryptedBackups = context.backups?.unencryptedRemotes().orEmpty(),
                 keysLocked =
                     context.secretResolver
@@ -146,7 +146,7 @@ internal fun Route.overviewRoutes(context: OwnerContext) {
                 tiers = policies.tiers.map { TierCount(it.id, it.name, byTier[it.id] ?: 0) },
                 pendingPlans = plans.size,
                 clientPlans = plans.count { it.byClient },
-                pendingApprovals = context.approvals.pending().size,
+                pendingApprovals = context.approvals.unanswered().size,
                 lastSync = context.vault.lastSync?.toString(),
                 lastFullScan = context.vault.lastFullScan?.toString(),
                 semanticSearch = context.vault.semanticSearch,

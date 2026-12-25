@@ -5,7 +5,7 @@ import { arrive, cards, EMPTY_DESK, hourWith, notAnswered, tick, waits } from '.
 import { GUIDE } from '../docs.ts'
 import { count, relative } from '../format.ts'
 import { useLoad, useRefresh } from '../hooks.ts'
-import type { ApprovalView } from '../types.ts'
+import type { ApprovalView, HourView } from '../types.ts'
 import { ActionBar, Empty, ErrorBox, Link, Loading, Notice, PageHeader, TierBadge } from '../ui.tsx'
 
 /**
@@ -14,6 +14,8 @@ import { ActionBar, Empty, ErrorBox, Link, Loading, Notice, PageHeader, TierBadg
  */
 export default function Requests() {
   const requests = useLoad(() => api.get<ApprovalView[]>('/api/approvals'), [])
+  const hours = useLoad(() => api.get<HourView[]>('/api/approvals/hours'), [])
+  const reload = useRef(() => {})
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [desk, setDesk] = useState(EMPTY_DESK)
@@ -25,18 +27,20 @@ export default function Requests() {
     setDesk(arrive(desk, all))
   }
   const pending = all.filter(waits)
-  const decided = all.filter((r) => !waits(r))
+  const decided = all.filter((r) => r.status !== 'pending')
   const told = (message: string | null, failed: string | null = null) => {
     setNotice(message)
     setError(failed)
-    requests.reload()
+    reload.current()
   }
 
   // Requests come while the page is open: ask again every 15 seconds, and whenever something changed. A new count tells the navigation's badge, so the two agree.
-  useRefresh(requests.reload, 15_000)
-  const reload = useRef(requests.reload)
+  useRefresh(() => reload.current(), 15_000)
   useEffect(() => {
-    reload.current = requests.reload
+    reload.current = () => {
+      requests.reload()
+      hours.reload()
+    }
   })
   useEffect(() => {
     const again = () => {
@@ -63,6 +67,14 @@ export default function Requests() {
       {error && <ErrorBox error={error} />}
       {requests.error && <ErrorBox error={requests.error} onRetry={requests.reload} />}
       {!requests.data && !requests.error && <Loading />}
+      {hours.error && <ErrorBox error={hours.error} onRetry={hours.reload} />}
+      {hours.data && hours.data.length > 0 && (
+        <ul className="hours" aria-label="Clients that read without asking">
+          {hours.data.map((h) => (
+            <Hour key={h.client} h={h} waiting={all.filter((r) => r.covered && r.client === h.client).length} onEnded={told} />
+          ))}
+        </ul>
+      )}
       {requests.data && pending.length === 0 && <Empty icon="approvals">Nothing waits for you.</Empty>}
       {cards(desk, all).map((card) =>
         card.ticks ? (
@@ -105,6 +117,35 @@ export default function Requests() {
         </section>
       )}
     </>
+  )
+}
+
+/** An hour that runs: which client reads without asking and until when, and ending it. */
+function Hour({ h, waiting, onEnded }: { h: HourView; waiting: number; onEnded: (message: string | null, failed?: string | null) => void }) {
+  const [busy, setBusy] = useState(false)
+
+  async function end() {
+    setBusy(true)
+    try {
+      const done = await api.post<{ message?: string }>(`/api/approvals/hours/${h.client}/end`, {})
+      onEnded(done.message ?? 'Ended.')
+    } catch (e) {
+      onEnded(null, message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <li className="row">
+      <div>
+        <strong>{h.clientName}</strong> reads without asking until {new Date(h.until).toLocaleTimeString(undefined, { timeStyle: 'short' })}
+        {waiting > 0 && <p className="muted small">{count(waiting, 'document')} it asked for before pass on its next try.</p>}
+      </div>
+      <button type="button" className="ghost" disabled={busy} aria-label={`End ${h.clientName}'s hour now`} onClick={() => void end()}>
+        End now
+      </button>
+    </li>
   )
 }
 

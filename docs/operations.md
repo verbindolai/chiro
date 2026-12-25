@@ -243,6 +243,12 @@ at: Approve and Deny count for those that are ticked, and the others go on waiti
 asked for while you look at the card is marked New and is not ticked. A document in quarantine and
 values in clear are always decided on their own.
 
+**Approve this client for an hour** covers more than what is ticked: for that hour the client reads
+every document its tier limit allows without asking. Documents in quarantine still ask, and what you
+denied stays denied. While it runs, the page shows the client and until when, with **End now**: its
+next read that needs your approval asks again, and what it had already asked for waits for you once
+more. Both are in the audit log.
+
 Pushes go through [ntfy](https://ntfy.sh). The `ntfy` profile of `docker/compose.yaml` runs your
 own, with every topic closed: chiro may only write to its topic, your phone may only read it
 (`docker/.env.example` says how to set the token and the phone's password; that token stays in
