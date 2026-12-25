@@ -126,7 +126,13 @@ class PushDevices(
             true
         }
 
-    private fun load(): State? = if (file.exists()) JSON.decodeFromString(State.serializer(), file.readText()) else null
+    /** A damaged file counts as none, so that chiro starts and its pages open; pushes are then turned on again. */
+    private fun load(): State? =
+        if (file.exists()) {
+            runCatching { JSON.decodeFromString(State.serializer(), file.readText()) }.getOrNull()
+        } else {
+            null
+        }
 
     private fun create(): State {
         val pair = WebPushCrypto.keyPair()

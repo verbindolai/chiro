@@ -284,4 +284,14 @@ class WebPushTest {
         val mode = PosixFilePermissions.toString(Files.getPosixFilePermissions(root.resolve("push.json")))
         assertEquals("rw-------", mode)
     }
+
+    @Test
+    fun `a damaged list stops nothing, and pushes can be turned on again`() {
+        subscribe()
+        Files.writeString(root.resolve("push.json"), "{")
+        assertFalse(notifier.on)
+        notifier.notice("chiro: inbox", "One.", urgent = false)
+        subscribe()
+        assertTrue(notifier.on)
+    }
 }
