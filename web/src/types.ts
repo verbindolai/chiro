@@ -525,7 +525,12 @@ export type ApprovalView = {
   placeholders?: string[] | null
   trust?: string | null
   hourAllowed?: boolean
+  /** Waiting, but its client's hour lets it pass on the next try. */
+  covered?: boolean
 }
+
+/** An hour in which a client reads without asking. */
+export type HourView = { client: string; clientName: string; until: string }
 
 export type TrashItem = {
   doc: DocSummary

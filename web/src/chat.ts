@@ -1,5 +1,6 @@
 // The Chat page's logic, apart from its components: how a running turn's events become what the
 // page shows, and what a conversation's items say about sources and tokens.
+import { joins } from './approvals.ts'
 import type { ApprovalView, AttachedView, ChatEvent, ChatItemView, ConversationView, Reference } from './types.ts'
 
 /** A turn while it comes in. */
@@ -196,7 +197,7 @@ export function together(
   const alone: ChatItemView[] = []
   for (const item of once) {
     const request = requests?.find((r) => r.id === item.approval)
-    if (request && item.tool === 'get_document' && request.kind !== 'reveal' && !request.flagged) group.push({ item, request })
+    if (request && item.tool === 'get_document' && joins(request)) group.push({ item, request })
     else alone.push(item)
   }
   return group.length > 1 || group.some((g) => answered.has(g.request.id)) ? { group, alone } : { group: [], alone: once }

@@ -2,6 +2,7 @@ package chiro.server
 
 import chiro.core.approval.ApprovalRequest
 import chiro.core.approval.Approvals
+import chiro.core.approval.HourGrant
 import chiro.core.clients.Tokens
 import chiro.core.journal.AuditRecord
 import chiro.core.service.VaultService
@@ -97,6 +98,24 @@ internal fun recordDecision(
             approval = decided.id,
             client = decided.client,
             scope = decided.scope,
+        ),
+    )
+}
+
+/** That you ended a client's hour early, in the audit log beside your decisions; [HourGrant.approval] gave it. */
+internal fun recordHourEnded(
+    vault: VaultService,
+    ended: HourGrant,
+) {
+    vault.audit()?.append(
+        AuditRecord(
+            by = "user",
+            request = Ulid.next(),
+            tool = "approve",
+            decision = "ended",
+            approval = ended.approval,
+            client = ended.client,
+            scope = ApprovalRequest.HOUR,
         ),
     )
 }

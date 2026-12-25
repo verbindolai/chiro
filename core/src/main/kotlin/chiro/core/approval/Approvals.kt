@@ -1,5 +1,6 @@
 package chiro.core.approval
 
+import chiro.core.clients.ApiClient
 import chiro.core.clients.Tokens
 import chiro.core.util.Ulid
 import kotlinx.serialization.Serializable
@@ -161,6 +162,9 @@ class Approvals(
                 it.status == ApprovalRequest.PENDING && live(it)
             }.sortedByDescending { it.id }
 
+    /** Requests that still need your answer, newest first: those waiting, less what a running hour lets pass. */
+    fun unanswered(): List<ApprovalRequest> = pending().filterNot { covered(it) }
+
     /** The waiting request for exactly this, if the client asked before. */
     fun waiting(
         client: String,
@@ -282,6 +286,18 @@ class Approvals(
         val grant =
             runCatching { JSON.decodeFromString(HourGrant.serializer(), file.readText()) }.getOrNull() ?: return null
         return grant.takeIf { it.tokenSha256 == tokenSha256 && Instant.parse(it.until).isAfter(clock.instant()) }
+    }
+
+    /** The hours that run for [clients], each with its client: not for a revoked one, nor for a token it had before. */
+    fun hours(clients: List<ApiClient>): List<Pair<ApiClient, HourGrant>> =
+        clients.filter { it.revoked == null }.mapNotNull { c -> hourGrant(c.id, c.tokenSha256)?.let { c to it } }
+
+    /** Ends the hour that runs for [client] before its time: its next read asks again. Null when none runs. */
+    @Synchronized
+    fun endHour(client: ApiClient): HourGrant? {
+        val (_, grant) = hours(listOf(client)).singleOrNull() ?: return null
+        grants.resolve("${client.id}.json").deleteIfExists()
+        return grant
     }
 
     /**

@@ -19,6 +19,7 @@ import io.ktor.http.contentType
 import io.ktor.http.parameters
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.jsonArray
 import java.nio.file.Path
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.readText
@@ -336,6 +337,62 @@ class ApprovalPagesTest {
                 )
             val message = browser.postJson("/api/approvals/${other.id}", """{"action":"deny"}""").str("message")
             assertEquals("Denied. Claude Desktop (Laptop) is told no and gets nothing of this document.", message)
+        }
+
+    @Test
+    fun `the owner sees a running hour and ends it, and the audit log says so`() =
+        testApplication {
+            application { chiroModule(service, ocrTools = null, piiDetector = null) }
+            read("{}")
+            val approvals = Approvals.of(vault)
+            val request = approvals.pending().single()
+            val browser = signedIn(vault)
+            assertEquals(0, browser.json("/api/approvals/hours").jsonArray.size)
+            browser.postJson("/api/approvals/${request.id}", """{"action":"hour"}""")
+            val hour = browser.json("/api/approvals/hours").jsonArray.single()
+            assertEquals(listOf(request.client, request.clientName), listOf(hour.str("client"), hour.str("clientName")))
+            assertContains(read("{}"), "<<<chiro-document")
+
+            // Another request of the client, not read yet: it needs no answer while the hour runs.
+            val (other, _) =
+                approvals.create(
+                    request.client,
+                    request.clientName,
+                    request.tokenSha256,
+                    askDoc,
+                    "2",
+                    "ask",
+                    listOf("tier ask"),
+                    false,
+                    "Invented text for page 2.",
+                )
+
+            suspend fun covered() =
+                browser
+                    .json("/api/approvals")
+                    .jsonArray
+                    .single { it.str("id") == other.id }
+                    .str("covered")
+            assertEquals("true", covered())
+            assertEquals("0", browser.json("/api/counts").str("approvals"))
+
+            val end = "/api/approvals/hours/${request.client}/end"
+            // Only the owner, with this browser's CSRF token.
+            assertEquals(HttpStatusCode.Unauthorized, client.get("/api/approvals/hours").status)
+            assertEquals(HttpStatusCode.Forbidden, browser.client.post(end).status)
+            assertEquals(1, browser.json("/api/approvals/hours").jsonArray.size)
+
+            assertContains(browser.postJson(end, "{}").str("message")!!, "asks again")
+            assertEquals(0, browser.json("/api/approvals/hours").jsonArray.size)
+            val record = service.audit()!!.read().last()
+            assertEquals(
+                listOf("user", "approve", "ended", "hour", request.client, request.id),
+                listOf(record.by, record.tool, record.decision, record.scope, record.client, record.approval),
+            )
+            assertFalse("<<<chiro-document" in read("{}"))
+            assertEquals("false", covered())
+            assertEquals("2", browser.json("/api/counts").str("approvals"))
+            assertEquals(HttpStatusCode.Conflict, browser.post(end, "{}").status)
         }
 
     @Test

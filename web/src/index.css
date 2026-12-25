@@ -6652,24 +6652,78 @@ button.tile[aria-pressed='true'] .tile-icon {
   overflow-wrap: anywhere;
 }
 
-.chat-ask-facts {
+.ask-facts {
   margin: 0;
   font-size: var(--fs-small);
 }
 
-.chat-ask-facts .tier {
+.ask-facts .tier {
   font-size: var(--fs-small);
 }
 
-.chat-ask-head {
+.ask-head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   gap: 0.75rem;
 }
 
+.ask-head h2 {
+  margin: 0;
+}
+
+.ask-head .small {
+  flex: none;
+}
+
+.ask-fresh {
+  color: var(--accent);
+  font-size: var(--fs-small);
+}
+
+/* Clients whose hour runs, above what waits. */
+.hours {
+  list-style: none;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  max-width: 56rem;
+}
+
+.hours .row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.hours p {
+  margin: 0.15rem 0 0;
+}
+
+.hours button {
+  flex: none;
+}
+
+/* An hour covers more than the ticks above it: it stands apart from their buttons. */
+.ask-hour {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.request .ask-hour p {
+  margin: 0;
+  max-width: 34rem;
+}
+
+.ask-hour button {
+  flex: none;
+}
+
 /* Several documents decided together: a row each, with a tick. */
-.chat-ask-docs {
+.ask-docs {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -6677,17 +6731,22 @@ button.tile[aria-pressed='true'] .tile-icon {
   overflow-y: auto;
 }
 
-.chat-ask-docs li {
+/* On Approvals the page scrolls, not the card: every ticked document is there to be seen. */
+.request .ask-docs {
+  max-height: none;
+}
+
+.ask-docs li {
   display: grid;
   gap: 0.15rem;
   padding: 0.45rem 0;
 }
 
-.chat-ask-docs li + li {
+.ask-docs li + li {
   border-top: 1px solid var(--line);
 }
 
-.chat-ask-docs label {
+.ask-docs label {
   display: flex;
   flex-direction: row;
   align-items: flex-start;
@@ -6698,19 +6757,28 @@ button.tile[aria-pressed='true'] .tile-icon {
   overflow-wrap: anywhere;
 }
 
-.chat-ask-docs input {
+.ask-docs input {
   margin-top: 0.2rem;
   flex: none;
 }
 
-.chat-ask-docs .chat-ask-facts,
-.chat-ask .chat-ask-docs .payload {
+.ask-docs .ask-facts,
+.surface .ask-docs .payload {
   margin-left: 1.6rem;
 }
 
 @media (max-width: 760px) {
+  .ask-hour {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ask-hour button {
+    justify-content: center;
+  }
+
   /* A finger's height for each tick. */
-  .chat-ask-docs label {
+  .ask-docs label {
     padding: 0.7rem 0 0.4rem;
   }
 }

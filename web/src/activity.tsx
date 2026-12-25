@@ -216,6 +216,7 @@ function what(e: ActivityEntry): ReactNode {
   const text = (key: string) => (typeof args[key] === 'string' ? (args[key] as string) : null)
   const results = e.results !== undefined && e.results !== null ? `, ${count(e.results, 'result')}` : ''
   if (e.by === 'user') {
+    if (e.decision === 'ended') return <>You ended its hour early. It asks again</>
     if (e.decision === 'approved') {
       return (
         <>

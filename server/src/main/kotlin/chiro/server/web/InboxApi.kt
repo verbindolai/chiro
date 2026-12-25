@@ -12,6 +12,7 @@ import chiro.core.vault.Location
 import chiro.core.vault.VaultSnapshot
 import chiro.server.nextStep
 import chiro.server.recordDecision
+import chiro.server.recordHourEnded
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveChannel
@@ -158,6 +159,16 @@ data class ApprovalView(
     val trust: String? = null,
     /** Whether "this client for an hour" may be chosen: never for flagged documents or values in clear. */
     val hourAllowed: Boolean = true,
+    /** Waiting, but its client's hour lets it pass on the next try: it needs no answer while that runs. */
+    val covered: Boolean = false,
+)
+
+/** An hour in which a client reads without asking. */
+@Serializable
+data class HourView(
+    val client: String,
+    val clientName: String,
+    val until: String,
 )
 
 /** The inbox and the approval requests: what waits for the owner. */
@@ -333,9 +344,23 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
                     placeholders = r.placeholders,
                     trust = r.trust,
                     hourAllowed = r.hourAllowed,
+                    covered = r.status == ApprovalRequest.PENDING && context.approvals.covered(r),
                 )
             },
         )
+    }
+    get("/approvals/hours") {
+        val clients = ClientRegistry.of(context.snapshot()).clients
+        call.respond(context.approvals.hours(clients).map { (c, hour) -> HourView(c.id, c.name, hour.until) })
+    }
+    post("/approvals/hours/{client}/end") {
+        val id = call.parameters["client"].orEmpty()
+        val client = ClientRegistry.of(context.snapshot()).clients.firstOrNull { it.id == id }
+        val ended =
+            client?.let { context.approvals.endHour(it) }
+                ?: throw ApiException(HttpStatusCode.Conflict, "No hour runs for this client any more.")
+        recordHourEnded(context.vault, ended)
+        call.respond(Done(message = "Ended ${client.name}'s hour. Its next read that needs your approval asks again."))
     }
     post("/approvals/{id}") {
         val id = call.parameters["id"].orEmpty()
