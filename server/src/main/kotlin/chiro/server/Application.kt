@@ -7,6 +7,7 @@ import chiro.core.ai.AiUsage
 import chiro.core.ai.Providers
 import chiro.core.approval.Approvals
 import chiro.core.approval.Notifier
+import chiro.core.approval.Notifiers
 import chiro.core.backup.BackupControl
 import chiro.core.backup.BackupSettingsStore
 import chiro.core.backup.Mounts
@@ -39,6 +40,8 @@ import chiro.core.pii.InjectionWorker
 import chiro.core.pii.PiiDetector
 import chiro.core.pii.PiiStore
 import chiro.core.pii.PiiWorker
+import chiro.core.push.PushDevices
+import chiro.core.push.WebPushNotifier
 import chiro.core.redaction.GatewayRedaction
 import chiro.core.service.KeptDuplicates
 import chiro.core.service.VaultService
@@ -58,6 +61,7 @@ import chiro.server.web.SessionInfo
 import chiro.server.web.SetupGate
 import chiro.server.web.SetupInfo
 import chiro.server.web.UPLOAD_PATH
+import chiro.server.web.WebPush
 import chiro.server.web.Workers
 import chiro.server.web.namedApp
 import chiro.server.web.ownerApi
@@ -338,22 +342,36 @@ fun Application.chiroModule(
     val cloud = AtomicReference<ClassifierSource?>()
 
     val publicUrl = System.getenv("CHIRO_PUBLIC_URL")?.trim()?.ifEmpty { null }
-    val notifier =
+    val ntfy =
         pushes
             ?: Notifier.fromEnvironment(
                 log = { LoggerFactory.getLogger("chiro.approvals").warn(it) },
                 secrets = { secretResolver.environment() },
             )
+    // Pushes to the web app itself, in the browsers the owner turns them on in.
+    val webPush =
+        vault?.let { v ->
+            val devices = PushDevices.of(v.vault, data)
+            WebPush(
+                devices,
+                WebPushNotifier(
+                    devices,
+                    icon = if (environment["CHIRO_APP_NAME"] == null) "/icon-192.png" else "/icon-named-192.png",
+                    log = { LoggerFactory.getLogger("chiro.push").warn(it) },
+                ),
+            )
+        }
+    val notifier = Notifiers(listOfNotNull(ntfy, webPush?.notifier))
     // encryption.yaml is not the file encryption was turned on with, or chiro noted a key it did
     // not see turned on: the owner hears of it at once, whatever page they have open.
-    vault?.onEncryptionAlert { notifier?.notice("chiro: encryption needs you", it, urgent = true) }
+    vault?.onEncryptionAlert { notifier.notice("chiro: encryption needs you", it, urgent = true, page = "/encryption") }
     // Where passkeys work, and whether approval requests reach the owner's phone.
     if (vault != null) {
         val log = LoggerFactory.getLogger("chiro.setup")
         val lines =
             listOfNotNull(
                 LogLines.address(publicUrl, port),
-                LogLines.pushes(notifier != null, Environment.current["CHIRO_NTFY_URL"]),
+                LogLines.pushes(ntfy != null, Environment.current["CHIRO_NTFY_URL"], webPush?.count() ?: 0),
             )
         lines.forEach { if (it.warn) log.warn(it.text) else log.info(it.text) }
     }
@@ -553,7 +571,7 @@ fun Application.chiroModule(
                 pii?.let { worker ->
                     GatewayRedaction(secrets, PiiStore.of(vault.vault), { worker.version })
                 }
-            // Approvals: a page here, a push through ntfy when CHIRO_NTFY_URL is set.
+            // Approvals: a page here, a push to the web app and, with CHIRO_NTFY_URL, through ntfy.
             val approvals = Approvals.of(vault.vault)
             val imports = ImportSessions(importsRoot, importFolder)
             // Documents clients add to the inbox, for those allowed to: as the web app's capture takes them.
@@ -637,7 +655,6 @@ fun Application.chiroModule(
                         )
                     },
                     publicUrl = publicUrl,
-                    pushes = notifier != null,
                     classifier = { cloud.get()?.current() },
                     ocr = ocr::get,
                     reviews = reviews,
@@ -646,6 +663,8 @@ fun Application.chiroModule(
                     imports = imports,
                     setup = setup,
                     notifier = notifier,
+                    ntfy = ntfy,
+                    webPush = webPush,
                     backups = backups,
                     mirrors = mirrors,
                     environment = environment,

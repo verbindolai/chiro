@@ -278,7 +278,12 @@ class Mirrors(
                         "${pause.count} files would go from it at once. chiro waits for your word."
                     }
                 warn("Mirror ${m.name} paused: $why")
-                notifier?.notice("chiro: mirror ${m.name} paused", "$why See Mirrors in chiro.", urgent = true)
+                notifier?.notice(
+                    "chiro: mirror ${m.name} paused",
+                    "$why See Mirrors in chiro.",
+                    urgent = true,
+                    page = "/mirrors",
+                )
             }
         } catch (e: Exception) {
             warn("Mirror ${m.name}: ${e.javaClass.simpleName}: ${e.message}")
@@ -297,6 +302,7 @@ class Mirrors(
                 "chiro: mirror ${m.name}",
                 "${decision.proposed.size} change(s) from a device wait for your review. See Plans in chiro.",
                 urgent = false,
+                page = "/plans",
             )
         }
         decision.run.refused.forEach { log("Mirror ${m.name}: ${it.path} not taken back: ${it.reason}") }
@@ -319,7 +325,12 @@ class Mirrors(
             pushed[key] = pause.since
             val why = "${pause.count} files changed on a device at once. chiro makes no plans until you say so."
             warn("Mirror ${m.name} holds a device's changes: $why")
-            notifier?.notice("chiro: mirror ${m.name} waits", "$why See Mirrors in chiro.", urgent = true)
+            notifier?.notice(
+                "chiro: mirror ${m.name} waits",
+                "$why See Mirrors in chiro.",
+                urgent = true,
+                page = "/mirrors",
+            )
         }
     }
 

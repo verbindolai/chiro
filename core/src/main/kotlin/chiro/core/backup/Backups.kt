@@ -480,6 +480,7 @@ class Backups(
                 "chiro: test restore from ${config.label} failed",
                 "$words See Backups in chiro.",
                 urgent = true,
+                page = "/backups",
             )
             update { it.copy(pushedRestore = true) }
         }
@@ -522,6 +523,7 @@ class Backups(
                 "chiro: backup check of ${config.label} failed",
                 "restic's check of the backup repository at ${config.label} found errors. See Backups in chiro.",
                 urgent = true,
+                page = "/backups",
             )
             update { it.copy(pushedCheck = true) }
         }
@@ -543,6 +545,7 @@ class Backups(
                 "No backup $to since ${since.take(10)}. See Backups in chiro."
             },
             urgent = true,
+            page = "/backups",
         )
         update { it.copy(pushedOverdue = now.toString()) }
     }
@@ -619,7 +622,12 @@ class Backups(
                 )
             }
             if (before.pushedFailure || before.pushedOverdue != null) {
-                notifier?.notice("chiro: backups $to work again", "A backup $to worked again just now.", urgent = false)
+                notifier?.notice(
+                    "chiro: backups $to work again",
+                    "A backup $to worked again just now.",
+                    urgent = false,
+                    page = "/backups",
+                )
             }
             cleanUp()
         } catch (e: ResticException) {
@@ -694,6 +702,7 @@ class Backups(
                 "chiro: backup $to failed",
                 "The backup $to failed: ${e.failure.words}. chiro tries again in an hour; see Backups in chiro.",
                 urgent = true,
+                page = "/backups",
             )
             update { it.copy(pushedFailure = true) }
         }

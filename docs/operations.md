@@ -249,7 +249,24 @@ denied stays denied. While it runs, the page shows the client and until when, wi
 next read that needs your approval asks again, and what it had already asked for waits for you once
 more. Both are in the audit log.
 
-Pushes go through [ntfy](https://ntfy.sh). The `ntfy` profile of `docker/compose.yaml` runs your
+**Pushes to the web app** need no other app and no other service on your server. Open chiro in the
+browser or the installed app that should get them, and choose **Turn on in this browser** under
+**Pushes** on the Server page. chiro asks for a passkey, since a push's link decides its request
+without a sign-in. Do this once on each device.
+
+- On an iPhone or iPad, add chiro to the home screen first and turn pushes on in that app.
+- They arrive while chiro is closed, and while the phone cannot reach chiro. To open or approve
+  something, it has to reach chiro again (Tailscale on, for example).
+- chiro hands each push to the browser maker's push service: Google's for Chrome, Mozilla's, Apple's or
+  Microsoft's. The server needs the internet for that. The text is encrypted for your browser; the
+  service sees when a push goes to which device, and from which address. No push names a document.
+- The list shows every browser that gets pushes, with a test and **Remove**. Pushes also end when you
+  remove the passkey that turned them on, but not when a session ends or is signed out.
+- When the browser stops taking them (chiro was uninstalled, its data was cleared), the list says so.
+  Turn them on there again.
+
+**Pushes through ntfy** are the other way; both can run side by side. They go through
+[ntfy](https://ntfy.sh). The `ntfy` profile of `docker/compose.yaml` runs your
 own, with every topic closed: chiro may only write to its topic, your phone may only read it
 (`docker/.env.example` says how to set the token and the phone's password; that token stays in
 `.env`, since the ntfy container reads it from there too). Any other ntfy works with
@@ -271,7 +288,8 @@ topic `chiro`. On Android:
 4. Allow notifications, and tap **Fix now** when the app asks about battery optimization, or pushes
    may come late.
 
-The app's **Send test notification** fails, as the phone may only read. Send a test under **Pushes** on the Server page, or from the shell:
+The app's **Send test notification** fails, as the phone may only read. Send a test under **Pushes** on the Server page.
+From the shell, a test goes to every browser with pushes on and to ntfy:
 
 ```bash
 docker compose exec chiro chiro approvals test-push

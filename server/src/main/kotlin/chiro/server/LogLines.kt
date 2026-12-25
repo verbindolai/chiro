@@ -92,17 +92,25 @@ internal object LogLines {
 
     /**
      * Whether approval requests and notices are pushed; null when the notifier has said why not
-     * already (a token it cannot read). Only the ntfy server's name, never the topic: on a public
+     * already (a token it cannot read). [browsers] is how many the web app sends pushes to. Only the ntfy server's name, never the topic: on a public
      * server the topic is what keeps the pushes private.
      */
     fun pushes(
         on: Boolean,
         ntfyUrl: String?,
+        browsers: Int = 0,
     ): Line? =
         when {
-            on -> Line("Pushes: on (ntfy topic at ${runCatching { URI(ntfyUrl!!).host }.getOrNull() ?: "?"})")
+            on || browsers > 0 -> {
+                val web = if (browsers > 0) "$browsers ${if (browsers == 1) "browser" else "browsers"}" else null
+                val ntfy =
+                    if (on) "ntfy topic at ${runCatching { URI(ntfyUrl!!).host }.getOrNull() ?: "?"}" else null
+                Line("Pushes: on (${listOfNotNull(web, ntfy).joinToString(" and ")})")
+            }
             ntfyUrl == null ->
-                Line("Pushes: off (no CHIRO_NTFY_URL, no ntfy companion); approvals wait on the Approvals page")
+                Line(
+                    "Pushes: off (turn them on in the web app, on the Server page); approvals wait on the Approvals page",
+                )
             else -> null
         }
 

@@ -3,7 +3,12 @@ package chiro.cli
 import chiro.core.approval.ApprovalRequest
 import chiro.core.approval.Approvals
 import chiro.core.approval.Notifier
+import chiro.core.approval.Notifiers
+import chiro.core.config.DataDir
 import chiro.core.journal.AuditRecord
+import chiro.core.owner.Passkeys
+import chiro.core.push.PushDevices
+import chiro.core.push.WebPushNotifier
 import chiro.core.util.Ulid
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.CliktError
@@ -141,12 +146,13 @@ class ApprovalsDeny : ApprovalsDecide(approve = false) {
 
 class ApprovalsTestPush : CliktCommand(name = "test-push") {
     override fun help(context: Context) =
-        "Send a test push, to check that the phone gets it.\n\n" +
-            "It goes through the ntfy topic in CHIRO_NTFY_URL (with CHIRO_NTFY_TOKEN, if set)."
+        "Send a test push, to check that it arrives.\n\n" +
+            "It goes to the browsers pushes are turned on in (the web app's Server page) and through the ntfy topic " +
+            "in CHIRO_NTFY_URL (with CHIRO_NTFY_TOKEN, if set)."
 
     override fun run() {
         val problems = mutableListOf<String>()
-        val notifier =
+        val ntfy =
             Notifier.fromEnvironment(
                 log = { problems += it },
                 secrets = {
@@ -154,21 +160,23 @@ class ApprovalsTestPush : CliktCommand(name = "test-push") {
                         .environment()
                 },
             )
-                ?: throw CliktError(
-                    "No push is set up: set CHIRO_NTFY_URL in chiro's environment (and its token there or in the " +
-                        "web app), then restart it.",
-                    statusCode = 2,
-                )
-        val instance = System.getenv("HOSTNAME")?.ifBlank { null } ?: "chiro"
-        if (!notifier.test(
-                instance,
+        val browsers =
+            DataDir.locate()?.let { WebPushNotifier(PushDevices(it, Passkeys(it)), log = { p -> problems += p }) }
+        val ways = listOfNotNull(ntfy, browsers?.takeIf { it.on })
+        if (ways.isEmpty()) {
+            throw CliktError(
+                "No push is set up: turn them on in the web app, under Pushes on the Server page.",
+                statusCode = 2,
             )
-        ) {
+        }
+        val instance = System.getenv("HOSTNAME")?.ifBlank { null } ?: "chiro"
+        if (!Notifiers(ways).test(instance)) {
             throw CliktError(
                 "The push did not go out: ${problems.joinToString().ifEmpty { "unknown" }}",
                 statusCode = 1,
             )
         }
-        echo("Sent. It should be on your phone within seconds.")
+        problems.forEach { echo(it, err = true) }
+        echo("Sent. It should arrive within seconds.")
     }
 }

@@ -118,6 +118,36 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(serve(request, reader ? '/index.html' : url.pathname))
 })
 
+// A push from chiro, encrypted for this browser. It names a client and a page, never a document.
+self.addEventListener('push', (event) => {
+  let push = {}
+  try {
+    push = event.data?.json() ?? {}
+  } catch {
+    // Browsers want something shown for every push.
+  }
+  event.waitUntil(self.registration.showNotification(push.title ?? 'chiro', {
+    body: push.body ?? 'Something needs you.',
+    icon: push.icon ?? '/icon-192.png',
+    badge: '/badge-96.png',
+    tag: push.tag ?? '',
+    data: { page: push.page ?? '/' },
+  }))
+})
+
+// A tap opens the push's page: in the tab that shows it already, else in one of its own, so that
+// nothing unsaved in another tab is lost.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const url = new URL(event.notification.data?.page ?? '/', self.location.origin)
+  if (url.origin !== self.location.origin) return
+  event.waitUntil((async () => {
+    const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const tab = tabs.find((t) => t.url === url.href)
+    await (tab ? tab.focus() : self.clients.openWindow(url.href))
+  })())
+})
+
 async function serve(request, path) {
   return await caches.match(path, { cacheName }).catch(() => undefined) ?? fetch(request)
 }

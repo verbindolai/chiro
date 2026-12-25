@@ -203,18 +203,18 @@ private fun enrollment(
  * The touch of one of the owner's passkeys for [purpose], checked; without one, a 428 that says
  * so. Only a chiro without any passkey lets a session go on without: there is none to touch.
  */
-private fun confirmed(
+internal fun confirmed(
     context: OwnerContext,
     call: ApplicationCall,
     rp: RelyingParty.Ready,
     confirm: Confirmation?,
     purpose: WebAuthn.Purpose,
-) {
-    if (context.passkeys.all().isEmpty()) return
+): Passkey? {
+    if (context.passkeys.all().isEmpty()) return null
     if (confirm == null) {
         throw ApiException(
             HttpStatusCode.PreconditionRequired,
-            "Touch one of your passkeys first: a signed-in browser alone adds none.",
+            "Touch one of your passkeys first: a signed-in browser alone is not enough for this.",
         )
     }
     val passkey = context.webAuthn.confirm(rp, confirm.ceremony, confirm.credential, call.owner.device, purpose)
@@ -225,6 +225,7 @@ private fun confirmed(
         purpose.wire,
         passkey.name,
     )
+    return passkey
 }
 
 /** Every new passkey is one more way in: the owner's phone hears of it, whoever made it. */
@@ -238,6 +239,7 @@ private fun newPasskey(
         "A passkey “${passkey.name}” was added $how. If you did not do this, remove it on the Passkeys page " +
             "and sign out the browsers you do not know.",
         urgent = true,
+        page = "/passkeys",
     )
 }
 
@@ -362,7 +364,7 @@ internal fun Route.sessionRoutes(context: OwnerContext) {
 }
 
 /** The relying party, or a 409 that says why passkeys do not work here. */
-private fun ready(
+internal fun ready(
     context: OwnerContext,
     call: ApplicationCall,
 ): RelyingParty.Ready =
@@ -386,7 +388,7 @@ private fun signIn(
 }
 
 /** "Firefox on macOS": enough to tell sessions apart, nothing more kept. */
-private fun shortAgent(ua: String): String {
+internal fun shortAgent(ua: String): String {
     val browser =
         listOf("Edg/" to "Edge", "Firefox/" to "Firefox", "Chrome/" to "Chrome", "Safari/" to "Safari")
             .firstOrNull {

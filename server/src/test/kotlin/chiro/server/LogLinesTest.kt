@@ -63,9 +63,12 @@ class LogLinesTest {
         val on = assertNotNull(LogLines.pushes(true, "https://push.example.org/secret-topic-name"))
         assertEquals("Pushes: on (ntfy topic at push.example.org)", on.text)
         assertFalse("secret-topic-name" in on.text)
+        assertEquals("Pushes: on (1 browser)", LogLines.pushes(false, null, browsers = 1)?.text)
+        val both = LogLines.pushes(true, "https://push.example.org/secret-topic-name", browsers = 2)
+        assertEquals("Pushes: on (2 browsers and ntfy topic at push.example.org)", both?.text)
 
         val off = assertNotNull(LogLines.pushes(false, null))
-        assertContains(off.text, "Pushes: off (no CHIRO_NTFY_URL, no ntfy companion)")
+        assertContains(off.text, "Pushes: off (turn them on in the web app")
 
         // A token it cannot read: the notifier has said so itself.
         assertNull(LogLines.pushes(false, "https://push.example.org/topic"))

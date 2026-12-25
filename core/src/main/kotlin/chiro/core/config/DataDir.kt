@@ -45,6 +45,9 @@ object DataDir {
     const val SETUP = "setup.json"
     const val BACKUP = "backup.json"
 
+    /** The browsers that get pushes, and the key chiro signs those with. */
+    const val PUSH = "push.json"
+
     /** What the owner told the doctor: the duplicates to keep. */
     const val DOCTOR = "doctor.json"
     const val SECRETS = "known-secrets.age"
@@ -160,7 +163,7 @@ object DataDir {
             if (folder(cache.resolve(name), data.resolve(name))) moved += "$name/"
         }
         passkeys(cache.resolve(PASSKEYS), data.resolve(PASSKEYS), moved, kept)
-        for (name in listOf(SETUP, BACKUP, DOCTOR, SETTINGS, OLD_SETTINGS, ENCRYPTION_KEY)) {
+        for (name in listOf(SETUP, BACKUP, DOCTOR, PUSH, SETTINGS, OLD_SETTINGS, ENCRYPTION_KEY)) {
             val from = cache.resolve(name)
             if (!from.isRegularFile()) continue
             val to = data.resolve(name)

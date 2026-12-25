@@ -42,12 +42,16 @@ class NtfyNotifierTest {
     fun `a push shows chiro's icon and opens chiro`() {
         val ntfy = notifier("CHIRO_PUBLIC_URL" to "https://chiro.example.test/")
         assertTrue(ntfy.test("chiro"))
-        ntfy.notice("chiro: inbox", "A client added 2 documents to the inbox.", urgent = false)
+        ntfy.notice("chiro: inbox", "A client added 2 documents to the inbox.", urgent = false, page = "/inbox")
         ntfy.planProposed(PLAN, "Desk")
 
         assertEquals(List(3) { "https://chiro.example.test/icon-192.png" }, pushes.map { it.headers["icon"] })
         assertEquals(
-            listOf("https://chiro.example.test", "https://chiro.example.test", "https://chiro.example.test/plans"),
+            listOf(
+                "https://chiro.example.test",
+                "https://chiro.example.test/inbox",
+                "https://chiro.example.test/plans",
+            ),
             pushes.map { it.headers["click"] },
         )
         assertEquals("Desk proposes 0 change(s). Tap to review.", pushes.last().body)

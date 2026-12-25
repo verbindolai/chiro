@@ -377,6 +377,7 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
       {error && <ErrorBox error={error} />}
 
       <h3>Pushes</h3>
+      <p>Turn them on in chiro on the phone, here or on the Server page.</p>
       {server.error && <ErrorBox error={server.error} onRetry={server.reload} />}
       {server.data && <Pushes server={server.data} onChanged={server.reload} />}
       <Actions done="Done" onDone={onDone} onSkip={onSkip} />

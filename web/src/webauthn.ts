@@ -113,10 +113,11 @@ export async function getPasskey(options: Json): Promise<Json> {
 
 /**
  * The touch chiro asks for before a step that a signed-in browser alone may not take: one more
- * passkey here (`add`), or a link that makes one on another device (`link`). Whoever holds a
+ * passkey here (`add`), a link that makes one on another device (`link`), or pushes to this browser
+ * (`pushes`). Whoever holds a
  * stolen session has no passkey to touch. The answer goes back as the request's `confirm`.
  */
-export async function confirmTouch(purpose: 'add' | 'link'): Promise<Json> {
+export async function confirmTouch(purpose: 'add' | 'link' | 'pushes'): Promise<Json> {
   const asked = await api.post<{ ceremony: string; publicKey: Json }>('/api/passkeys/confirm/options', { purpose })
   return { ceremony: asked.ceremony, credential: await getPasskey(asked.publicKey) }
 }

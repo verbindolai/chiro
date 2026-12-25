@@ -252,7 +252,7 @@ class ClientInbox(
     fun flush() {
         val due = synchronized(pending) { pending.values.toList().also { pending.clear() } }
         val notifier = notifier ?: return
-        for (p in due) notifier.notice("chiro: inbox", notice(p), urgent = false)
+        for (p in due) notifier.notice("chiro: inbox", notice(p), urgent = false, page = "/inbox")
     }
 
     override fun close() {
