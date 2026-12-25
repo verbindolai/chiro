@@ -27,7 +27,7 @@ chiro clients revoke my-vault <id>           # its token stops working
 chiro clients delete my-vault <id>           # take a revoked client off the list for good
 chiro flags my-vault                         # flags for PDFs with hidden text or JavaScript: one plan
 chiro trash my-vault                         # the trash with purge days; --purge, --empty --yes
-chiro known-secrets list                     # your own names and numbers, redacted first (was: chiro secrets)
+chiro known-secrets list                     # your own names and numbers, redacted first
 ```
 
 `chiro --help` lists every command in a line, `chiro <command> --help` explains it, and
@@ -50,11 +50,11 @@ Every command that takes a `VAULT` refuses a folder that holds files but no vaul
 
 `doctor`, `tiers` and `search` only read, and `reindex` writes only `.chiro/`. The other
 commands keep the change journal in `00-09 System/01 Chiro/journal/` and change files only
-through plans: `file`, `inbox --accept`, `undo`, `import`, `ocr` and `flags` propose them for you to apply, while
-`inbox --intake` applies its own, which adds notes files to new inbox files, and so does the
-server's OCR of new inbox files. Every command that syncs, and the server's watcher, also
-repairs what an outside change left out of step, as `chiro` (a notes file left behind by a move, a copied pair, a new file in an ID folder, an outside edit); `doctor` lists those repairs
-before they happen. Try them on a copy
+through plans: `file`, `inbox --accept`, `undo`, `import`, `ocr` and `flags` propose them for you to
+apply, while `inbox --intake` applies its own, which adds notes files to new inbox files, and so does
+the server's OCR of new inbox files. Every command that syncs, and the server's watcher, also repairs
+what an outside change left out of step (a notes file left behind by a move, a copied pair, a new file
+in an ID folder, an outside edit); `doctor` lists those repairs before they happen. Try them on a copy
 of the sample vault (`cp -R sample-vault my-vault`), since `sample-vault/` is generated.
 
 Each plan applies all or nothing. `apply --all` goes on past one that fails, which stays
@@ -72,14 +72,12 @@ background (`/api/status` → `semanticSearch`). `chiro reindex` embeds there an
 
 **`search: metadata`.** A folder note with `search: metadata` keeps the text of everything below
 it out of search: those documents are found by title, correspondent, type, folders and tags
-only, their text neither indexed nor embedded. Use
-it for books and other long texts, whose words only add noise and take long to embed. The next
+only, their text neither indexed nor embedded. Use it for books and other long texts, whose words only add noise and take long to embed. The next
 rebuild of the index drops their text; the inbox is never affected.
 
 The search eval (`evals/search-questions.yaml`) runs with the tests and prints its score: 35 of
 37 with full text alone (MRR 0.84), on the sample vault as it comes, whose scans have no text
-layer. After OCR all 37 pass; that test runs when OCRmyPDF
-and Tesseract are installed (below). To measure embedding models against a real Ollama:
+layer. After OCR all 37 pass; that test runs when OCRmyPDF and Tesseract are installed (below). To measure embedding models against a real Ollama:
 
 ```bash
 ssh -N -L 127.0.0.1:11435:127.0.0.1:11434 <server> &
@@ -89,9 +87,7 @@ CHIRO_OLLAMA_URL=http://127.0.0.1:11435 ./gradlew :core:test --tests '*SemanticS
 ## OCR
 
 Scans without a text layer and images get their text by OCR, with OCRmyPDF and Tesseract in
-German and English.
-A scan's OCR'd PDF/A replaces it, with `ocr: true`, and the
-scan goes to the trash, where it waits like any trashed file; undo swaps them back. An image
+German and English. A scan's OCR'd PDF/A replaces it, with `ocr: true`, and the scan goes to the trash, where it waits like any trashed file; undo swaps them back. An image
 keeps its file, and its text goes into its notes file under `## Extracted text`, where search
 and Obsidian find it. PDFs with text or a digital signature are never touched.
 

@@ -70,7 +70,7 @@ push.
 
 | Variable | What |
 |---|---|
-| `CHIRO_SECRETS_KEY` (`_FILE`) | chiro's master key, an age identity. It encrypts the keys and passwords set in the web app and the known-secrets list, and only the environment sets it. Make it with `chiro keygen`: `docker compose exec -T chiro chiro keygen >> .env`, then `docker compose up -d`. Keep a copy offline, and never put it in the vault or the data folder. Without it nothing can be set in the web app; when it does not open `secrets.age` (another key, a damaged file), chiro uses none of the file's values, refuses to change it, and the Server page says what to do. Nothing that needs the known-secrets list is sent while the key cannot be used. |
+| `CHIRO_SECRETS_KEY` (`_FILE`) | chiro's master key, an age identity. It encrypts the keys and passwords set in the web app and the known-secrets list, and only the environment sets it. Make it with `chiro keygen`: `docker compose exec -T chiro chiro keygen >> .env`, then `docker compose up -d`. Keep a copy offline, and never put it in the vault or the data folder. Without it nothing can be set in the web app, and nothing that needs the known-secrets list is sent. [When the key does not open the file](operations.md#keys-and-passwords) says what to do then. |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` (`_FILE`) | The key of the built-in AI provider, Anthropic's API. The cloud classifier, which you turn on in Clients, uses it unless you give it another provider, and so does a chat at Anthropic. |
 | `CHIRO_AI_<ID>_KEY` (`_FILE`) | The key of an AI provider you added on the AI providers page: its id in capitals, with `_` for `-`. For the provider `openrouter` it is `CHIRO_AI_OPENROUTER_KEY`, for `lm-studio` `CHIRO_AI_LM_STUDIO_KEY`. A model on your own machine, such as Ollama, usually needs none. Pointing a provider at another address clears the key set for it in the web app. |
 | `CHIRO_BACKUP_PASSWORD` (`_FILE`) | The password of every backup repository. Set it before the first backup; without it, backups are not encrypted. Keep a copy offline: no backup can be restored without it. restic opens a repository only with a password it knows: to change it, give each repository the new one with `restic key passwd` first. |
@@ -167,8 +167,8 @@ Deleting `.chiro/` never signs you out and never forgets a setting.
 
 **Without a data folder**, chiro keeps `settings.json`, `passkeys/`, `sessions/`, `cli-keys/`,
 `setup.json`, `backup.json`, `doctor.json`, `push.json`, `encryption-key`, `ai-usage.json` and `chat/` in `.chiro/`. That happens when `CHIRO_DATA` is not set and `/data`
-is missing, not writable, or, in a container, not mounted: for example with the CLI on a laptop. Deleting `.chiro/` then signs
-you out. Mirrors are off, and imports and test restores use the temporary folder. chiro says
+is missing, not writable, or, in a container, not mounted: for example with the CLI on a laptop.
+Deleting `.chiro/` then signs you out. Mirrors are off, and imports and test restores use the temporary folder. chiro says
 which case it is in at start, and the Server page shows the data folder. Each instance needs a
 data folder of its own; two instances must never share one.
 
@@ -177,10 +177,11 @@ data folder of its own; two instances must never share one.
 Pushes went through the ntfy app once. Now the web app takes them itself, and chiro no longer reads
 `CHIRO_NTFY_URL` or `CHIRO_NTFY_TOKEN`; while one is still set, it warns at start.
 
-1. Turn pushes on [in each browser](operations.md#approvals-and-pushes) that should get them, and send a test.
+1. Turn pushes on [in each browser](operations.md#approvals-and-pushes) that should get them, and send
+   a test.
 2. Remove both variables from `.env`, and `ntfy` from `COMPOSE_PROFILES` with the `NTFY_` lines.
-3. `docker compose up -d --remove-orphans` removes the ntfy companion. Its two volumes, `chiro_ntfy-cache` and
-   `chiro_ntfy-lib`, hold nothing of chiro's: `docker volume rm` deletes them.
+3. `docker compose up -d --remove-orphans` removes the ntfy companion. Its two volumes,
+   `chiro_ntfy-cache` and `chiro_ntfy-lib`, hold nothing of chiro's: `docker volume rm` deletes them.
 
 ## Coming from a version before 1.0
 
