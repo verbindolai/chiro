@@ -8,8 +8,11 @@
 A self-hosted document archive whose source of truth is a plain folder: your letters, bills,
 contracts and statements as PDFs, images and Markdown, in [Johnny.Decimal](https://johnnydecimal.com)
 folders, each document with a small Markdown notes file beside it. chiro puts a web app, search,
-OCR, backups and an AI gateway on top of that folder, and every client, AI or synced device, passes
+OCR, backups and an AI gateway on top of that folder. Every client, AI or synced device, passes
 one gate that limits what it sees and turns every change it wants into a plan you approve.
+
+**[Read the documentation](https://verbindolai.github.io/chiro-docs/)** or go to the
+[quick start](#quick-start).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/vault-dark.png">
@@ -18,35 +21,27 @@ one gate that limits what it sees and turns every change it wants into a plan yo
 
 ## What it does
 
-- **Plain files, no lock-in.** The vault is an ordinary folder you can open in Finder, back up with
-  anything, or read as an [Obsidian](https://obsidian.md) vault. chiro's cache is disposable; the
+- **Plain files, no lock-in.** The vault is an ordinary folder you can open in a file manager, back
+  up with anything, or read as an [Obsidian](https://obsidian.md) vault. The
   [vault format](docs/vault-format.md) is documented, with JSON Schemas.
-- **An inbox that files.** Scans, uploads, phone photos and files dropped into a synced folder land
-  in the inbox, get OCR'd (German and English), and come with a suggestion of where they belong,
-  learned from what you filed before. Optionally a model reviews the suggestions, on redacted
-  text: Claude, or one at a provider you choose.
+- **An inbox that files.** Uploads, scans, phone photos and files from a synced folder get OCR
+  (German and English) and a suggestion of where they belong, learned from what you filed before.
 - **Search** by words and, with [Ollama](https://ollama.com), by meaning.
-- **A web app** for one owner, signed in with passkeys, installable on a phone. On Android it is in
-  the share menu, so a scanner app's PDF goes from there into the inbox.
-- **An AI gateway (MCP)** for Claude Desktop, Claude Code or a local agent. Each client has a tier
-  limit: it sees Open documents in full, Redacted ones with names, IBANs and addresses replaced,
-  Ask ones only after you approve on your phone, and Sealed ones never. Clients only read; what
-  they want to change becomes a plan. One you allow can drop a text or a file into the inbox for
-  you to file.
-- **A chat in the web app.** Ask a model about your archive: Claude at Anthropic's API, any
-  OpenAI-compatible provider, or a model on your own machines. It is a client like the others: it
-  searches and reads through the same gate, within its tier limit, and what it asks to read or
-  wants to change you decide right in the conversation.
-- **Plans for every change.** Filing, renaming, OCR, a client's or a device's edits: each change is
-  a plan you review, applied all or nothing, journalled and undoable.
-- **Backups and mirrors.** Nightly [restic](https://restic.net) backups to a disk, a server or a
-  cloud through rclone, with regular test restores; mirrors carry your documents to other devices
-  through Syncthing or rclone, and bring back what you drop into their inbox.
-- **Encryption for the tiers you choose**, if you turn it on, by default only Sealed: documents are
-  [age](https://age-encryption.org) files that the server itself cannot open. You read them in the
-  browser after a touch of your passkey, and anywhere with your recovery key and the `age` tool.
-- **Prompt-injection defences.** Text a reader cannot see on the page is left out of what any model
-  reads, and documents that look like instructions to a model are flagged and wait for you.
+- **An AI gateway (MCP)** for Claude Desktop, Claude Code or a local agent. Each client has a limit:
+  a cloud client gets Open documents in full, Redacted ones with names, IBANs and addresses
+  replaced, Ask ones only after you approve, and Sealed ones never.
+- **A chat in the web app** with a model at Anthropic, at any OpenAI-compatible provider or on your
+  own machine. It passes the same gate as every other client.
+- **Plans for every change.** Filing, renaming, OCR, or what a client wants to change: you review a
+  plan, it is applied all or nothing, and you can undo it.
+- **Backups and mirrors.** Nightly [restic](https://restic.net) backups with regular test restores,
+  and folders with a part of the archive for Syncthing or rclone to carry to other devices.
+- **On your phone.** The web app installs there, takes photos and shared files (sharing on Android
+  only), and tells you when a client waits for your approval. Reading documents offline is a preview.
+- **Optional encryption** for the tiers you choose: [age](https://age-encryption.org) files that the
+  server itself cannot open, only your passkey or your recovery key.
+- **Prompt-injection defences.** Text hidden in a PDF is left out of what a model reads, and
+  documents that look like instructions to a model wait for your approval.
 
 ## Screenshots
 
@@ -77,57 +72,62 @@ All from the fictional sample vault.
 
 ## Security model
 
-chiro runs on your server and keeps your documents there. Nothing leaves it unless you set a
-client up for it. The gate sits between the vault and everything else: every request names a
-client and its token, is checked against that client's tier limit and the folder's tier, and is
-written to an audit log in the vault. Cloud AI clients never see more than their tier allows, and
-Redacted text is checked by two detectors (your own list of known secrets, and Presidio with
-GLiNER in a separate service) before it goes out. The models chiro calls itself, the classifier
-and a chat, are clients behind the same gate. Their keys, like every password chiro uses, are
-write-only: set in the web app, kept encrypted under one master key that lives only in the
-server's environment, and never shown again. Changes from clients and devices never apply themselves. The web app has no
-passwords, only passkeys, and the setup link that makes the first one works once. To report a
-vulnerability, see [SECURITY.md](SECURITY.md).
+chiro keeps your documents on your server. They leave it only through what you set up, such as an AI
+client or provider, a backup target, a mirror or a device with offline documents.
+
+The gate checks every request of a client against its tier limit and the document's tier, and writes
+it to an audit log in the vault. The text of Redacted and Ask documents is redacted before it goes to
+a cloud model, with your own list of names and numbers and with an optional detection service that
+runs beside chiro. Without that service, cloud clients get Open documents only. The detection can
+miss something, so use Ask or Sealed for what must not get out. An agent that can open the vault's or a
+mirror's files directly passes no gate at all.
+
+You sign in with a passkey; there are no passwords. The keys chiro needs for other services are
+stored encrypted and never shown again. [Permissions and access](https://verbindolai.github.io/chiro-docs/security/)
+describes what chiro protects against and what it cannot. To report a vulnerability, see
+[SECURITY.md](SECURITY.md).
 
 ## Quick start
 
-chiro needs Docker, about 2 GB of memory, and an https address with a name for passkeys
-([Tailscale](https://tailscale.com)'s `tailscale serve` is the easiest way). In a folder of its own:
+chiro needs Docker with Compose 2.24 or newer and about 2 GB of memory. To use it from other
+devices it also needs an https address with a name, since passkeys work only there;
+[Tailscale](https://tailscale.com)'s `tailscale serve` is the easiest way. In a folder of its own:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/verbindolai/chiro/main/docker/compose.yaml
 curl -fsSL -o .env https://raw.githubusercontent.com/verbindolai/chiro/main/docker/.env.example
 mkdir -p vault data     # chiro runs as 1000:1000; CHIRO_UID and CHIRO_GID in .env change that
-# set CHIRO_PUBLIC_URL in .env to your https address
+# set CHIRO_PUBLIC_URL in .env to your https address, or leave it empty for http://localhost:8090
 docker compose up -d
 docker compose exec -T chiro chiro keygen >> .env   # the master key; keep a copy offline
 docker compose up -d
 docker compose logs chiro | grep -A5 Setup:
 ```
 
-Open the setup link at your https address: it makes your passkey and the vault, empty from a
-starter structure in German or English, or from a folder you already have. Search by meaning
-and redaction for cloud clients are companions you switch on in `.env`. Pushes you turn on in the web app,
-on each device that should get them.
+Open the setup link at that address right away: whoever opens it first becomes the owner. It makes
+your passkey and then the vault, from starter folders in German or English or from a folder you
+already have. Search by meaning and redaction for cloud clients are
+[optional services](docs/install.md#7-optional-services) you switch on in `.env`.
 
 ## Documentation
 
-- [Installing chiro](docs/install.md): Docker Compose, https, the first setup, backups, the
-  optional services.
-- [Running chiro](docs/operations.md): passkeys, AI clients, AI providers and chats, approvals,
-  OCR, restores, mirrors.
-- [Configuration](docs/configuration.md): every setting and where chiro keeps its files.
-- [The chiro command](docs/cli.md): the admin CLI, OCR, hidden text, importing an existing folder.
-- [The vault format](docs/vault-format.md): folders, notes files, tiers, and the
-  [JSON Schemas](docs/vault-format/schemas/).
+The [documentation site](https://verbindolai.github.io/chiro-docs/) is the user guide: setup, filing,
+search and chat, permissions, mirrors and backups. The details for whoever runs the server are in
+this repository:
+
+- [Installing chiro](docs/install.md)
+- [Running chiro](docs/operations.md)
+- [Configuration](docs/configuration.md): every setting, and where chiro keeps its files
+- [The chiro command](docs/cli.md)
+- [The vault format](docs/vault-format.md)
 
 ## Status
 
-chiro is at v1.x and runs one real archive every day, its author's, of a few hundred documents. It is
-built for one owner per instance, on an amd64 or arm64 server. It was built for a German household's papers:
-the sample vault, the PII service and the OCR default are German; the web app is in English, and the
-starter folders come in German or English. Expect rough edges, and read the release notes before you
-update: a release that changes anything about the vault folder says so.
+chiro is at v1.x and runs one real archive every day, its author's, of a few hundred documents. It
+has one owner per instance and runs on amd64 and arm64. It was built for a German household's
+papers: the detection of personal data is made for German documents and is less reliable in other
+languages. The web app is in English. Expect rough edges, and read the
+[release notes](https://github.com/verbindolai/chiro/releases) before you update.
 
 ## Develop
 
@@ -153,7 +153,7 @@ cli/       Kotlin: admin CLI that runs on the server
 web/       React + TypeScript (Vite), bundled into the server image
 pii/       Python: the PII service (Presidio, GLiNER) and the injection classifier
 docker/    the reference compose file and its .env.example
-docs/      install, operations, configuration, the CLI, the vault format
+docs/      install, operations, configuration, the CLI, the vault format, UI style guide
 sample-vault/            fictional vault for tests and demos (generated, don't edit)
 tools/sample-vault-gen/  the generator for sample-vault/
 evals/     question sets with known answers, and a prompt-injection corpus
