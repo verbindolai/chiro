@@ -12,6 +12,7 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
+import kotlin.concurrent.thread
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.exists
@@ -110,6 +111,71 @@ class BackupsTest {
         assertEquals(snapshot.id, audit.single().snapshot)
         assertEquals(repo.toString(), audit.single().target)
     }
+
+    /** A run that holds the exclusive lock until it is ended: a check that reads very slowly. */
+    private fun slowCheck(config: BackupConfig): List<String> =
+        listOf(config.restic, "check", "--read-data", "--limit-download", "1")
+
+    private val locks get() =
+        repo
+            .resolve("locks")
+            .toFile()
+            .list()
+            .orEmpty()
+            .size
+
+    private fun waitForLock() {
+        val until = System.nanoTime() + Duration.ofSeconds(30).toNanos()
+        while (locks == 0 && System.nanoTime() < until) Thread.sleep(50)
+        assertEquals(1, locks, "the run holds its lock")
+    }
+
+    @Test
+    fun `the exclusive lock of a run that was killed does not stop the next one`() {
+        resticHere()
+        val backups = backups()
+        backups.init()
+        backups.backup()
+        val run = ProcessBuilder(slowCheck(config)).redirectErrorStream(true)
+        run.environment().putAll(Restic(config).environment(emptyMap()))
+        run.redirectOutput(temp.resolve("check.out").toFile())
+        val process = run.start()
+        waitForLock()
+        process.destroyForcibly().waitFor()
+        assertEquals(1, locks, "it left its lock")
+
+        backups.backup()
+        assertNull(backups.record().failure)
+        assertEquals(2, backups.record().snapshots)
+        assertEquals(0, locks)
+    }
+
+    @Test
+    fun `a run that is stopped takes its lock along, through rclone too`() {
+        resticHere()
+        assumeTrue(ProcessBuilder("rclone", "version").runs(), "rclone is not installed")
+        val remote =
+            config.copy(
+                repository = "rclone:chirotest:$repo",
+                settings = mapOf("RCLONE_CONFIG_CHIROTEST_TYPE" to "local"),
+            )
+        val restic = Restic(remote)
+        restic.init()
+        restic.backup(vault, temp.resolve("exclude").also { it.writeText("") })
+        val run = thread { runCatching { restic.run(slowCheck(remote).drop(1), Duration.ofMinutes(5)) } }
+        waitForLock()
+        run.interrupt()
+        run.join(30_000)
+        assertFalse(run.isAlive)
+        assertEquals(0, locks)
+    }
+
+    private fun ProcessBuilder.runs(): Boolean =
+        runCatching {
+            redirectErrorStream(true)
+            redirectOutput(temp.resolve("version.out").toFile())
+            start().waitFor() == 0
+        }.getOrDefault(false)
 
     @Test
     fun `the first run makes the repository, and one gone later fails, pushes once and is not made again`() {
