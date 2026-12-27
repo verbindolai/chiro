@@ -97,9 +97,13 @@ open class Restic(
             ?.firstOrNull()
             ?.trim()
 
-    /** Whether the repository exists and the password opens it; throws for anything else, and after [limit]. */
+    /**
+     * Whether the repository exists and the password opens it; throws for anything else, and after
+     * [limit]. It takes no lock: the exclusive one of a run that died would refuse it before anything
+     * could remove that lock.
+     */
     open fun exists(limit: Duration = Duration.ofMinutes(10)): Boolean {
-        val result = run(listOf("cat", "config"), limit)
+        val result = run(listOf("cat", "config", "--no-lock"), limit)
         return when {
             result.exit == 0 -> true
             failure(result) == BackupFailure.NO_REPOSITORY -> false
@@ -215,7 +219,8 @@ open class Restic(
 
     /** Removes stale locks only: a run that died (a restarted container) leaves its lock behind. */
     fun unlock() {
-        run(listOf("unlock"), Duration.ofMinutes(10))
+        val result = run(listOf("unlock"), Duration.ofMinutes(10))
+        if (result.exit != 0) throw error(result)
     }
 
     /** Runs restic with [args]; [repository] adds the repository and password to its environment. */
@@ -424,13 +429,12 @@ open class Restic(
         return ResticException(failure(result), detail.take(600), result.exit)
     }
 
+    /** Ends restic first: it removes its lock, for which it needs the rclone it started. */
     private fun stop(process: Process) {
-        process.descendants().forEach { it.destroy() }
+        val started = process.descendants().toList()
         process.destroy()
-        if (!process.waitFor(10, TimeUnit.SECONDS)) {
-            process.descendants().forEach { it.destroyForcibly() }
-            process.destroyForcibly()
-        }
+        if (!process.waitFor(10, TimeUnit.SECONDS)) process.destroyForcibly()
+        started.forEach { it.destroy() }
     }
 
     companion object {
