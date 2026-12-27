@@ -509,8 +509,9 @@ offers **Encrypt them…**, a plan you review and apply like any other. From the
   The records themselves stay. An undo that would write earlier text back loses that step and says so.
 - **Viewing.** A document's page shows **Unlock to view**. After your passkey's touch the browser
   fetches the age file, decrypts it and shows it: PDFs, images, text and Markdown on the page,
-  anything else as a download. The key stays in that tab's memory for 5 minutes after its last
-  use (a box turns that off), and is gone on **Lock**, on signing out, a reload or a closed tab.
+  anything else as a download. The key is used for this one document. Tick **Keep unlocked in this
+  tab for 5 minutes** and it stays in that tab's memory until 5 minutes after its last use, and is
+  gone on **Lock**, on signing out, a reload or a closed tab.
   Reading counts as use; when the tab locks, the document leaves the page with it.
 - **Taking a document out of the encrypted tiers decrypts**, and needs your key: the plan's button reads
   **Unlock and apply**. The browser decrypts the file and hands it to chiro, which checks it

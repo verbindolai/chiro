@@ -29,7 +29,7 @@ export function Unlock({
   /** In a dialog: its Cancel, on the left of the row. */
   onCancel?: () => void
 }) {
-  const [remember, setRemember] = useState(true)
+  const [remember, setRemember] = useState(false)
   const [typing, setTyping] = useState(false)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
