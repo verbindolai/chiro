@@ -32,11 +32,13 @@ import { Icon, Wordmark, type IconName } from './icons.tsx'
 import { lock } from './unlock.ts'
 import { UnlockedBar } from './unlockview.tsx'
 import { currentInstallation } from './deviceMirrors.ts'
-import { lockOtherReaders } from './offlineShell.ts'
+import { lockOtherReaders, readerInstalled } from './offlineShell.ts'
+import { opensReader, startSession } from './offlineStart.ts'
 import { PALETTE_KEY, buildName } from './format.ts'
 import { useLoad, useMedia } from './hooks.ts'
 import { forgetChat, hasChatDrafts, isChatPath, leftFrom, panelNow, ROOM, watchPanel } from './chatpanel.ts'
 import { forgetDrafts, hasDrafts } from './suggested.ts'
+import { sessionNow } from './offlineRemote.ts'
 import { SearchPalette, type PageLink } from './palette.tsx'
 import { match, navigate, useLocation } from './router.ts'
 import { ConfirmDialog, ErrorBox, Link, Loading } from './ui.tsx'
@@ -139,7 +141,26 @@ export default function App() {
     )
   }, [])
 
-  useEffect(load, [load])
+  // The first answer decides what opens. A connection can also hang without ever failing: a device
+  // with offline documents then opens those instead of waiting on.
+  useEffect(() => {
+    let live = true
+    const stored = currentInstallation().then(async (local) => !!local && await readerInstalled()).catch(() => false)
+    startSession(sessionNow, stored).then(
+      (s) => {
+        if (live) setSession(s)
+      },
+      async () => {
+        const reader = await stored && opensReader(window.location.pathname)
+        if (!live) return
+        if (reader) window.location.replace('/offline')
+        else setError('chiro is not reachable.')
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [])
   // A 401 anywhere: ask the server again, which also says how to sign in. The vault's key goes
   // with the session: whoever signs in next in this tab unlocks for themselves.
   useEffect(

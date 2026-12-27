@@ -10,6 +10,10 @@ const READER = '/offline'
 const PAGES = /^\/$|^\/(inbox|vault|search|browse|documents|offline-access|chat|plans|requests|trash|clients|ai|mirrors|policies|secrets|encryption|ocr|import|backups|doctor|setup|passkeys|server)(\/|$)/
 /** How long a page waits for the server before the offline reader opens instead. */
 const PATIENCE = 4000
+/** … and for the files of a page from another build, which are not stored here. */
+const PATIENCE_FILES = 10_000
+/** Those files, from their arrival until the page they came for asks: path to response. */
+const arrived = new Map()
 const SHARE_PATH = '/inbox/shared'
 const DB_NAME = 'chiro-shared'
 const STORE = 'files'
@@ -113,6 +117,12 @@ self.addEventListener('fetch', (event) => {
     return
   }
   if (url.search || url.pathname === '/index.html') return
+  const file = request.mode !== 'navigate' && arrived.get(url.pathname)
+  if (file) {
+    arrived.delete(url.pathname)
+    event.respondWith(file)
+    return
+  }
   const reader = request.mode === 'navigate' && url.pathname === READER
   if (!reader && (request.mode === 'navigate' || !assets.has(url.pathname))) return
   event.respondWith(serve(request, reader ? '/index.html' : url.pathname))
@@ -159,12 +169,36 @@ async function online(request) {
   const answer = fetch(request)
   const ready = async () => await caches.match('/index.html', { cacheName }) && await prepared()
   if (!(await ready().catch(() => false))) return answer
-  const late = new Promise((resolve) => { setTimeout(resolve, PATIENCE) })
-  const response = await Promise.race([answer, late]).catch(() => undefined)
+  const page = await within(PATIENCE, answer.then(whole))
   // A proxy in front of a server that is off answers for it.
-  if (response && ![502, 503, 504].includes(response.status)) return response
-  answer.catch(() => undefined)
+  if (page && ![502, 503, 504].includes(page.response.status)) {
+    // Without its script a page stays blank, and nothing on it could give up on the server.
+    if (page.missing.length === 0 || await within(PATIENCE_FILES, bring(page.missing))) return page.response
+  }
   return Response.redirect(READER, 302)
+}
+
+/** What [work] gives, or undefined when it fails or takes longer than [time]. */
+function within(time, work) {
+  const late = new Promise((resolve) => { setTimeout(resolve, time) })
+  return Promise.race([work, late]).catch(() => undefined)
+}
+
+/** A page once all of it is here, and which of its files are not stored: after an update of the server, the new build's. */
+async function whole(response) {
+  const text = await response.clone().text()
+  const files = [...text.matchAll(/"(\/assets\/[^"?]+)"/g)].map(([, path]) => path)
+  return { response, missing: [...new Set(files)].filter((path) => !assets.has(path)) }
+}
+
+async function bring(paths) {
+  const files = await Promise.all(paths.map(async (path) => {
+    const response = await fetch(path)
+    if (!response.ok) throw new Error(`${path}: ${response.status}`)
+    return [path, new Response(await response.blob(), { headers: response.headers })]
+  }))
+  for (const [path, file] of files) arrived.set(path, file)
+  return true
 }
 
 /** Whether chiro answers, so that the page that takes the files from memory will open. */
