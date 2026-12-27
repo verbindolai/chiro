@@ -5,6 +5,7 @@ import { useFlight, useLoad } from '../hooks.ts'
 import { Icon, Wordmark } from '../icons.tsx'
 import { Markdown } from '../markdown.tsx'
 import { browserDisk } from '../offlineDisk.ts'
+import { lostCopy } from '../offlineKept.ts'
 import { SampleTicket } from '../offlinesample.tsx'
 import { AVAILABILITY, foldersOf, searchDocuments } from '../offlineSearch.ts'
 import { lockCopy, readFile, sync, unlockCopy, useOffline, type OfflineState } from '../offlineSession.ts'
@@ -33,7 +34,7 @@ function SharedWaiting() {
 function Locked({ state }: { state: OfflineState }) {
   const [removed, setRemoved] = useState<boolean>()
   const local = useLoad(async () => ({
-    head: !!(await browserDisk.head()), device: !!(await currentInstallation()), sample: await testRecord<Sample>(),
+    head: !!(await browserDisk.head()), device: !!(await currentInstallation()), sample: await testRecord<Sample>(), lost: !!(await lostCopy()),
   }), [removed, state.problem?.kind])
   const [error, setError] = useState('')
   const [busy, run] = useFlight()
@@ -57,8 +58,11 @@ function Locked({ state }: { state: OfflineState }) {
           <p><button type="button" className="primary" disabled={busy} onClick={unlock}>
             <Icon name="passkeys" size={16} /> {busy ? 'Unlocking…' : 'Unlock'}
           </button></p>
+          <StorageNote state={state} />
           {state.syncing && <LockedSync state={state} />}
-        </> : data.device ? <p>No documents are stored on this device yet. When you are online, download them under <a href="/offline-access">Offline access</a>.</p>
+        </> : data.lost ? <Notice kind="warn">
+          <span><strong>The browser deleted the offline documents on this device.</strong> Your vault didn’t change. When you are online, download them again under <a href="/offline-access">Offline access</a>.</span>
+        </Notice> : data.device ? <p>No documents are stored on this device yet. When you are online, download them under <a href="/offline-access">Offline access</a>.</p>
           : !data.sample && removed === undefined && <p>Nothing is stored on this device. When you are online, you can set up <a href="/offline-access">Offline access</a>.</p>}
         {data.sample && <details open={!data.head}>
           <summary>Sample ticket</summary>
@@ -66,7 +70,6 @@ function Locked({ state }: { state: OfflineState }) {
         </details>}
         {(data.head || data.device) && <details>
           <summary>Manage this device</summary>
-          <StorageNote />
           <RemoveDevice onRemoved={setRemoved} />
         </details>}
       </>}
@@ -124,6 +127,7 @@ function Library({ state, catalog }: { state: OfflineState; catalog: Catalog }) 
       <div hidden={open !== null}>
         <h1>Offline documents</h1>
         <CopyStatus state={state} />
+        <StorageNote state={state} />
         <SharedWaiting />
         <div className="vault-search" role="search">
           <Icon name="search" />

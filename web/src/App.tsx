@@ -31,7 +31,8 @@ import type { Session } from './types.ts'
 import { Icon, Wordmark, type IconName } from './icons.tsx'
 import { lock } from './unlock.ts'
 import { UnlockedBar } from './unlockview.tsx'
-import { currentInstallation } from './deviceMirrors.ts'
+import { currentInstallation, reportLoss } from './deviceMirrors.ts'
+import { dropMark } from './offlineKept.ts'
 import { lockOtherReaders, readerInstalled } from './offlineShell.ts'
 import { opensReader, startSession } from './offlineStart.ts'
 import { testRecord } from './shared.ts'
@@ -389,6 +390,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
               </span>
             </div>
           )}
+          {session.offlinePreview && path !== '/offline-access' && <LostDocuments path={path} />}
           {counts?.unencryptedBackups?.map((target) => <BackupWarning key={target} target={target} />)}
           {content}
         </div>
@@ -473,6 +475,26 @@ function useCounts(path: string): CountsAnswer | null {
     }
   }, [path])
   return counts
+}
+
+/** The browser deleted this device's offline documents: a bar until they are set up again or the owner dismisses it. */
+function LostDocuments({ path }: { path: string }) {
+  const lost = useLoad(reportLoss, [path])
+  const [dismissed, setDismissed] = useState(false)
+  if (!lost.data || dismissed) return null
+  return (
+    <div className="warning-bar" role="status">
+      <span>
+        <strong>The browser deleted the offline documents on this device.</strong> Your vault didn’t change. <Link to="/offline-access">Set up again</Link>
+      </span>
+      <button type="button" className="ghost small" aria-label="Dismiss the warning" onClick={() => {
+        dropMark()
+        setDismissed(true)
+      }}>
+        Dismiss
+      </button>
+    </div>
+  )
 }
 
 /**

@@ -1,5 +1,6 @@
-import { api } from './api.ts'
+import { api, ApiError } from './api.ts'
 import { browserDisk } from './offlineDisk.ts'
+import { dropMark, lostCopy, setMark, type Mark } from './offlineKept.ts'
 import { clearShell, lockOtherReaders } from './offlineShell.ts'
 import { createCopy, narrowed, openCopy, type OpenCopy } from './offlineStore.ts'
 import { secretFor } from './offlineTest.ts'
@@ -27,7 +28,13 @@ export function tierState(tiers: TierChoice[], { tierLimit, tiers: confirmed }: 
 }
 /** A complete copy as the device last reported it. */
 export type Synced = { generation: string; at: string; documents: number; files: number; bytes: number }
-export type Device = { id: string; name: string; scope: Scope; version: number; retired?: string | null; synced?: Synced | null }
+export type Device = {
+  id: string; name: string; scope: Scope; version: number; retired?: string | null; synced?: Synced | null
+  /** Whether its browser promised to keep the documents, as of the last sync. */
+  kept?: boolean | null
+  /** When the device noticed that its browser had deleted them. */
+  lost?: string | null
+}
 export type Devices = { vault: string | null; devices: Device[] }
 export type Installation = { id: string; vault: string; keys: CryptoKeyPair; credential: string }
 type Options = { vault: string; options: { ceremony: string; publicKey: Record<string, unknown> } }
@@ -50,6 +57,21 @@ export function findDevice(local: Installation | undefined, list: Devices) {
   return list.devices.find((device) => device.id === local.id)
 }
 
+/** What [lostCopy] finds, told to the server; nothing once the owner retired that device. */
+export async function reportLoss(): Promise<Mark | undefined> {
+  const lost = await lostCopy()
+  if (!lost) return
+  try {
+    await api.post(`${devicesPath}/${encodeURIComponent(lost.id)}/lost`)
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 410)) {
+      dropMark()
+      return
+    }
+  }
+  return lost
+}
+
 /** Removes this device's documents, their key and its registration from this browser. Needs no network. */
 export async function forgetInstallation(id: string) {
   await navigator.locks.request('chiro-device', async () => {
@@ -57,6 +79,7 @@ export async function forgetInstallation(id: string) {
     // Every tab drops its key and stops its sync, which frees the lock below.
     lockOtherReaders('forgotten')
     await navigator.locks.request(SYNC_LOCK, async () => {
+      dropMark()
       // The key goes first: whatever an interruption leaves after it cannot be read.
       await browserDisk.drop()
       await browserDisk.clear()
@@ -113,7 +136,9 @@ export async function saveDevice(name: string, scope: Scope, credential: string,
         await api.post<Device>(devicesPath, body)
       }
       if (!open) {
-        return await createCopy(browserDisk, location.origin, { id, vault, credential, salt, rpId: options.publicKey.rpId as string }, secret)
+        const created = await createCopy(browserDisk, location.origin, { id, vault, credential, salt, rpId: options.publicKey.rpId as string }, secret)
+        setMark({ id, vault })
+        return created
       }
       // Another tab's sync still fetches for the selection that was: it stops first.
       lockOtherReaders()
@@ -134,5 +159,7 @@ export async function startCopy(rpId: string): Promise<OpenCopy> {
   const local = await currentInstallation()
   if (!local) throw new Error('This device is not set up.')
   const setup = { id: local.id, vault: local.vault, credential: local.credential, rpId, salt: crypto.getRandomValues(new Uint8Array(32)) }
-  return createCopy(browserDisk, location.origin, setup, await secretFor(setup))
+  const created = await createCopy(browserDisk, location.origin, setup, await secretFor(setup))
+  setMark(local)
+  return created
 }

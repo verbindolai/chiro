@@ -3,6 +3,8 @@ package chiro.server.web
 import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -81,6 +83,10 @@ internal data class DeviceView(
     val retired: String? = null,
     /** What the device last verified in its own storage; gone after a change of the selection. */
     val synced: DeviceSynced? = null,
+    /** Whether its browser promised to keep the documents, as of the last sync; null from before it said so. */
+    val kept: Boolean? = null,
+    /** When the device noticed that its browser had deleted them; gone after the next complete sync. */
+    val lost: String? = null,
 )
 
 /** A complete copy as the device reported it: it says nothing about what the device holds since. */
@@ -230,13 +236,31 @@ internal class DeviceRegistry(
         id: String,
         version: Long,
         copy: DeviceSynced,
+        kept: Boolean?,
     ): DeviceView =
         locked { file, _, state ->
             val device = active(state, id).device
             if (device.version != version) conflict()
-            val next = device.copy(synced = copy)
+            val next = device.copy(synced = copy, kept = kept, lost = null)
             val entries = state!!.entries.map { if (it.device.id == id) it.copy(device = next) else it }
             save(file, state.copy(entries = entries))
+            next
+        }
+
+    /** Notes that the browser of [id] deleted its documents, the first time it says so. */
+    fun lost(id: String): DeviceView =
+        locked { file, _, state ->
+            val device = active(state, id).device
+            if (device.lost != null) return@locked device
+            val next = device.copy(lost = Instant.now().toString())
+            val entries = state!!.entries.map { if (it.device.id == id) it.copy(device = next) else it }
+            save(file, state.copy(entries = entries))
+            log.warn(
+                "The browser of device \"{}\" deleted its offline documents (last complete sync {}, protected: {})",
+                device.name,
+                device.synced?.at ?: "never",
+                device.kept ?: "unknown",
+            )
             next
         }
 
@@ -279,5 +303,6 @@ internal class DeviceRegistry(
 
     private companion object {
         val lock = Any()
+        val log: Logger = LoggerFactory.getLogger("chiro.offline")
     }
 }

@@ -69,11 +69,18 @@ export function SyncProblem({ problem }: { problem: OfflineState['problem'] }) {
   )
 }
 
-/** The browser decides whether it may clear what is stored; the owner should know. */
-export function StorageNote() {
-  const kept = useLoad(async () => (await navigator.storage?.persisted?.()) ?? false, [])
+/** Documents from before chiro asked for it, or a promise the browser took back: the owner should know. */
+export function StorageNote({ state }: { state: OfflineState }) {
+  const kept = useLoad(async () => (await navigator.storage?.persisted?.()) ?? false, [state.kept])
   if (kept.data !== false) return null
-  return <p className="setting-help">The browser may delete the offline documents if this device runs out of space.</p>
+  return (
+    <Notice kind="warn">
+      <span>
+        <strong>The browser may delete these documents when this device runs low on space.</strong>{' '}
+        Install chiro as an app, open it from its icon and unlock them again.
+      </span>
+    </Notice>
+  )
 }
 
 /** Works without a connection too; the server's list then still names the device. */

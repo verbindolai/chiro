@@ -124,6 +124,8 @@ internal fun Route.deviceMirrorRoutes(context: OwnerContext) {
     post("/device-mirrors") { save(call, null) }
     put("/device-mirrors/{id}") { save(call, checkNotNull(call.parameters["id"])) }
     deviceSyncRoutes(context, registry)
+    // The device's own key is gone with its documents: the owner's session is all it has to say so.
+    post("/device-mirrors/{id}/lost") { call.respond(registry.lost(checkNotNull(call.parameters["id"]))) }
     post("/device-mirrors/{id}/retire") {
         call.respond(registry.retire(checkNotNull(call.parameters["id"]), call.receive<RetireDevice>().version))
     }
