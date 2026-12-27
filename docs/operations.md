@@ -675,7 +675,8 @@ use it from its icon. Each browser profile and each installed app has its own st
    the page says **Ready offline**. An interrupted download goes on where it stopped.
 
 Later, open chiro as always. When the server does not answer, the app opens the offline documents
-instead; the address `/offline` opens them at any time. The passkey unlocks them. Search covers
+instead. **Open offline documents** on the loading page does not wait for that, and the address
+`/offline` opens them at any time. The passkey unlocks them. Search covers
 titles, senders, folders, tags, types and notes. A check marks a document that opens offline;
 **Older copy** and **Needs connection** mark the others.
 

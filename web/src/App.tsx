@@ -34,6 +34,7 @@ import { UnlockedBar } from './unlockview.tsx'
 import { currentInstallation } from './deviceMirrors.ts'
 import { lockOtherReaders, readerInstalled } from './offlineShell.ts'
 import { opensReader, startSession } from './offlineStart.ts'
+import { testRecord } from './shared.ts'
 import { PALETTE_KEY, buildName } from './format.ts'
 import { useLoad, useMedia } from './hooks.ts'
 import { forgetChat, hasChatDrafts, isChatPath, leftFrom, panelNow, ROOM, watchPanel } from './chatpanel.ts'
@@ -129,6 +130,8 @@ function isActive(pagePath: string, path: string) {
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Whether the offline documents of this device can open instead of the page.
+  const [offline, setOffline] = useState(false)
 
   const load = useCallback(() => {
     api.get<Session>('/api/session').then(
@@ -145,7 +148,10 @@ export default function App() {
   // with offline documents then opens those instead of waiting on.
   useEffect(() => {
     let live = true
-    const stored = currentInstallation().then(async (local) => !!local && await readerInstalled()).catch(() => false)
+    const stored = offlineHere().catch(() => false)
+    void stored.then((here) => {
+      if (live) setOffline(here && opensReader(window.location.pathname))
+    })
     startSession(sessionNow, stored).then(
       (s) => {
         if (live) setSession(s)
@@ -176,7 +182,7 @@ export default function App() {
   )
 
   if (error) return <Unreachable error={error} onRetry={load} />
-  if (!session) return <Loading what="Connecting" />
+  if (!session) return <Connecting offline={offline} />
   // The link from `chiro passkeys enroll` works before anyone is signed in.
   if (window.location.pathname === '/enroll') return <Enroll onSignedIn={load} />
   // The code of `chiro import --server` from another computer, which may make the vault itself.
@@ -214,6 +220,20 @@ export default function App() {
         navigate('/')
       }}
     />
+  )
+}
+
+/** Whether this browser holds offline documents, or the sample, and the app to open them. */
+const offlineHere = async () => !!(await currentInstallation() ?? await testRecord()) && await readerInstalled()
+
+/** Until the server says who is signed in. Nobody has to wait for it to read what is on the device. */
+function Connecting({ offline }: { offline: boolean }) {
+  return (
+    <main className="sign-in">
+      <h1><Wordmark /></h1>
+      <Loading what="Connecting" />
+      {offline && <p><a href="/offline">Open offline documents</a></p>}
+    </main>
   )
 }
 
