@@ -8,10 +8,10 @@ const TEST = 'offline-test'
 const READER = '/offline'
 /** The pages the installed app opens. Never an approval or an enrolment link, nor what the server answers itself. */
 const PAGES = /^\/$|^\/(inbox|vault|search|browse|documents|offline-access|chat|plans|requests|trash|clients|ai|mirrors|policies|secrets|encryption|ocr|import|backups|doctor|setup|passkeys|server)(\/|$)/
-/** How long a page waits for the server before the offline reader opens instead. */
+/** How long the server may take for a page, and then for a newer build's files, before the stored app starts instead. */
+const HEAD_START = 800
+/** How long a share waits to learn whether the server answers. */
 const PATIENCE = 4000
-/** … and for the files of a page from another build, which are not stored here. */
-const PATIENCE_FILES = 10_000
 /** Those files, from their arrival until the page they came for asks: path to response. */
 const arrived = new Map()
 const SHARE_PATH = '/inbox/shared'
@@ -164,18 +164,25 @@ async function serve(request, path) {
   return await caches.match(path, { cacheName }).catch(() => undefined) ?? fetch(request)
 }
 
-/** A page of the archive from the server. Where it does not answer, the offline reader, if it is here. */
+/**
+ * A page of the archive from the server. Where it does not come at once, the app as it is stored here
+ * starts instead: its loading page leads to the offline documents, and gives up on the server by
+ * itself (src/offlineStart.ts). Where there is no server at all, the offline reader opens.
+ */
 async function online(request) {
   const answer = fetch(request)
-  const ready = async () => await caches.match('/index.html', { cacheName }) && await prepared()
-  if (!(await ready().catch(() => false))) return answer
-  const page = await within(PATIENCE, answer.then(whole))
-  // A proxy in front of a server that is off answers for it.
-  if (page && ![502, 503, 504].includes(page.response.status)) {
-    // Without its script a page stays blank, and nothing on it could give up on the server.
-    if (page.missing.length === 0 || await within(PATIENCE_FILES, bring(page.missing))) return page.response
+  const ready = async () => {
+    const shell = await caches.match('/index.html', { cacheName })
+    return shell && await prepared() ? shell : undefined
   }
-  return Response.redirect(READER, 302)
+  const shell = await ready().catch(() => undefined)
+  if (!shell) return answer
+  const page = await within(HEAD_START, answer.then(whole, () => 'none'))
+  // A proxy in front of a server that is off answers for it.
+  if (page === 'none' || [502, 503, 504].includes(page?.response.status)) return Response.redirect(READER, 302)
+  // Without its script a page stays blank: one of a newer build only opens with its files.
+  if (page && (page.missing.length === 0 || await within(HEAD_START, bring(page.missing)))) return page.response
+  return shell
 }
 
 /** What [work] gives, or undefined when it fails or takes longer than [time]. */

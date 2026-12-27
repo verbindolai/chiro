@@ -94,7 +94,7 @@ test('the worker serves only the exact build paths and never answers for the ser
   assert.equal(serve('/api/device-mirrors/preview', 'cors', 'POST'), undefined)
 })
 
-test('a page opens from the server while it answers and in the offline reader when it does not', async () => {
+test('a page opens from the server while it answers, else in the stored app or the offline reader', async () => {
   const answer = (status: number, text = '') => ({ status, clone: () => ({ text: async () => text }) })
   const page = answer(200, '<script src="/assets/main.js"></script>')
   assert.equal(await worker({ fetch: async () => page })('/'), page)
@@ -102,7 +102,8 @@ test('a page opens from the server while it answers and in the offline reader wh
   assert.equal(await worker({ fetch: async () => missing })('/vault'), missing)
   for (const path of ['/', '/vault?q=example', '/documents/1', '/offline-access']) {
     assert.equal(await worker()(path), 'redirect /offline')
-    assert.equal(await worker({ fetch: () => new Promise(() => {}) })(path), 'redirect /offline')
+    // No answer yet: the stored app starts, and waits where it can be left.
+    assert.equal(await worker({ fetch: () => new Promise(() => {}) })(path), '/index.html')
     assert.equal(await worker({ fetch: async () => answer(502) })(path), 'redirect /offline')
     // Nothing stored here: the browser's own error page is the truth.
     await assert.rejects(worker({ data: false })(path) as unknown as Promise<unknown>)
@@ -110,7 +111,7 @@ test('a page opens from the server while it answers and in the offline reader wh
   }
 })
 
-test('a page of a newer build opens once its files are here, and the offline reader when they do not come', async () => {
+test('a page of a newer build opens once its files are here, and the stored app when they do not come', async () => {
   const page = { status: 200, clone: () => ({ text: async () => '<script src="/assets/next.js"></script><link href="/assets/main.css">' }) }
   const net = (file: Net): Net => async (request) => (typeof request === 'string' ? file(request) : page)
   const good = worker({ fetch: net(async () => ({ ok: true, headers: {}, blob: async () => 'code' })) })
@@ -118,11 +119,11 @@ test('a page of a newer build opens once its files are here, and the offline rea
   assert.ok(good('/assets/next.js', 'cors'))
   // The page has it now; another one asks the server.
   assert.equal(good('/assets/next.js', 'cors'), undefined)
-  assert.equal(await worker({ fetch: net(() => new Promise(() => {})) })('/'), 'redirect /offline')
-  assert.equal(await worker({ fetch: net(async () => ({ ok: false, status: 502 })) })('/'), 'redirect /offline')
+  assert.equal(await worker({ fetch: net(() => new Promise(() => {})) })('/'), '/index.html')
+  assert.equal(await worker({ fetch: net(async () => ({ ok: false, status: 502 })) })('/'), '/index.html')
   // The page itself starts to come and stops.
   const cut = { status: 200, clone: () => ({ text: () => new Promise(() => {}) }) }
-  assert.equal(await worker({ fetch: async () => cut })('/'), 'redirect /offline')
+  assert.equal(await worker({ fetch: async () => cut })('/'), '/index.html')
 })
 
 test('the start gives up on a server that hangs only where offline documents can open instead', async () => {
