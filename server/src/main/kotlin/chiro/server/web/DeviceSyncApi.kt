@@ -59,6 +59,8 @@ private data class SyncProof(
 @Serializable
 private data class SyncAck(
     val generation: String,
+    /** Whether the browser promised to keep the documents. */
+    val kept: Boolean? = null,
 )
 
 /**
@@ -274,11 +276,11 @@ internal fun Route.deviceSyncRoutes(
     post("/device-mirrors/{id}/ack") {
         val active = active(call)
         val proof = proofs.require(call, active)
-        val generation = call.receive<SyncAck>().generation
+        val (generation, kept) = call.receive<SyncAck>()
         val issued =
             proof.issued?.takeIf { it.generation == generation }
                 ?: throw ApiException(HttpStatusCode.Conflict, "The selection changed. Sync again.")
-        call.respond(registry.synced(active.device.id, proof.version, issued.copy(at = Instant.now().toString())))
+        call.respond(registry.synced(active.device.id, proof.version, issued.copy(at = Instant.now().toString()), kept))
     }
 }
 

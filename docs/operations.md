@@ -674,6 +674,10 @@ use it from its icon. Each browser profile and each installed app has its own st
 3. **Download to this device** asks for your passkey and starts the download. Keep chiro open until
    the page says **Ready offline**. An interrupted download goes on where it stopped.
 
+chiro only stores documents where the browser promises not to delete them by itself. Chrome promises
+that to an installed app. If chiro refuses the setup, install it as an app, open it from its icon and
+try again.
+
 Later, open chiro as always. When the server does not answer, the app opens the offline documents
 instead. **Open offline documents** on the loading page does not wait for that, and the address
 `/offline` opens them at any time. The passkey unlocks them. Search covers
@@ -730,16 +734,22 @@ passkey on **Passkeys**; its copy stays protected by the passkey on that device.
   passkey protects that key. Readable are only random names, sizes and what is needed to unlock.
 - Files are complete originals, including personal data that an AI client would get redacted.
   An agent that controls your unlocked browser sees what you see.
-- The browser may clear its storage when space runs low; **Offline access** then offers the
-  download again. Your vault is never changed.
+- The browser promised to keep the documents when space runs low, and chiro asks again at each
+  unlock. A device from before chiro asked shows a warning while it has no such promise. Nothing
+  protects the documents when you clear the browser's data for chiro or uninstall the browser.
+- When the documents are gone, chiro says so at its next start and offers to set the device up again.
+  **Mirrors** shows the device as **Documents deleted**, with the time it noticed, and the server's
+  log has a line about it. If all of chiro's data in the browser was cleared, the device cannot
+  notice: **Offline access** then lists the devices that are set up, so you can tell. Your vault is
+  never changed.
 - Files that other apps share with chiro are encrypted as they arrive, names included. The page the
   share opens also has them in memory, so with a connection you add them without unlocking. If you
   leave that page first, they wait until you unlock and add them.
 - Sharing works without a connection too; adding needs one. A device that was set up before chiro
   could encrypt shares takes them without a connection only after you unlock its offline documents
   once. Until then a share is only in memory: if you leave the page before adding it, share it again.
-- The server keeps each device's name, selection, public key and last complete sync in
-  `device-mirrors.json` in the data folder, outside the vault. If that file is lost or the vault's
+- The server keeps each device's name, selection, public key, last complete sync, and whether its
+  browser keeps or deleted the documents, in `device-mirrors.json` in the data folder, outside the vault. If that file is lost or the vault's
   folder is replaced, devices stop syncing until you set them up again.
 
 ## Mirrors

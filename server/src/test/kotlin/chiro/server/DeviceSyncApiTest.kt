@@ -126,12 +126,15 @@ class DeviceSyncApiTest {
         suspend fun file(document: JsonElement): HttpResponse =
             fetch("files/${document.str("id")}?sha256=${document.str("sha256")}")
 
-        suspend fun ack(generation: String): HttpResponse =
+        suspend fun ack(
+            generation: String,
+            kept: Boolean? = null,
+        ): HttpResponse =
             owner.client.post("$base/$id/ack") {
                 contentType(ContentType.Application.Json)
                 header("X-Chiro-CSRF", owner.csrf)
                 header("X-Chiro-Device-Proof", proof)
-                setBody("""{"generation":"$generation"}""")
+                setBody("""{"generation":"$generation"${kept?.let { ",\"kept\":$it" }.orEmpty()}}""")
             }
     }
 
@@ -242,6 +245,42 @@ class DeviceSyncApiTest {
                     .single()
                     .obj
             assertTrue(changed["synced"] in setOf(null, JsonNull))
+        }
+
+    @Test
+    fun `a device says whether its browser keeps the documents, and when it deleted them`() =
+        testApplication {
+            val phone = installation()
+            assertEquals(HttpStatusCode.NotFound, phone.owner.post("$base/${phone.id}/lost", "{}").status)
+            phone.save("\"10-19\"", "open", true)
+            phone.prove()
+
+            suspend fun listed() =
+                phone.owner
+                    .json(base)
+                    .obj["devices"]!!
+                    .jsonArray
+                    .single()
+                    .obj
+            val generation = phone.manifest().str("generation")!!
+            // An app from before this says nothing about it.
+            assertEquals(HttpStatusCode.OK, phone.ack(generation).status)
+            assertTrue(listed()["kept"] in setOf(null, JsonNull))
+            assertEquals(HttpStatusCode.OK, phone.ack(generation, kept = false).status)
+            assertEquals("false", listed().str("kept"))
+            assertEquals(HttpStatusCode.OK, phone.owner.post("$base/${phone.id}/lost", "{}").status)
+            val lost = listed().str("lost")
+            assertTrue(lost != null)
+            // It says so at every start: the first time stands, and the last sync stays on record.
+            assertEquals(HttpStatusCode.OK, phone.owner.post("$base/${phone.id}/lost", "{}").status)
+            assertEquals(lost, listed().str("lost"))
+            assertEquals(generation, listed()["synced"]!!.str("generation"))
+            assertEquals(HttpStatusCode.OK, phone.ack(generation, kept = true).status)
+            assertTrue(listed()["lost"] in setOf(null, JsonNull))
+            assertEquals("true", listed().str("kept"))
+            val retire = "{\"version\":${phone.version}}"
+            assertEquals(HttpStatusCode.OK, phone.owner.post("$base/${phone.id}/retire", retire).status)
+            assertEquals(HttpStatusCode.Gone, phone.owner.post("$base/${phone.id}/lost", "{}").status)
         }
 
     @Test

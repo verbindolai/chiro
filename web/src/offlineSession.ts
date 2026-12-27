@@ -6,6 +6,7 @@ import { api } from './api.ts'
 import { connect, sessionNow } from './offlineRemote.ts'
 import { currentInstallation, devicesPath, findDevice, forgetInstallation, SYNC_LOCK, type Devices } from './deviceMirrors.ts'
 import { browserDisk } from './offlineDisk.ts'
+import { protectStorage } from './offlineKept.ts'
 import { channelName, installReader, lockOtherReaders, readerInstalled, type Signal } from './offlineShell.ts'
 import { DamagedError, LockedError, openCopy, readEncrypted, type Catalog, type Entry, type OpenCopy } from './offlineStore.ts'
 import { SyncError, synchronize, type Problem, type Progress } from './offlineSync.ts'
@@ -26,6 +27,8 @@ export type OfflineState = {
   progress: Progress | null
   /** Why the last sync did not finish. */
   problem: { kind: Problem | 'other'; message: string } | null
+  /** Whether the browser promised to keep the documents, once it was asked. */
+  kept?: boolean
 }
 
 let state: OfflineState = { catalog: null, syncing: false, progress: null, problem: null }
@@ -87,6 +90,8 @@ export async function adopt(opened: OpenCopy) {
   hidden = false
   touch()
   update({ catalog: opened.catalog, problem: null })
+  // The browser may say yes later than at the setup: once the app is installed, or used more.
+  void protectStorage().then((kept) => update({ kept }))
   // From now on this device can take shared files again, encrypted.
   shareKey(opened).catch(() => undefined)
   void sync()

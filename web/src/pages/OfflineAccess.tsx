@@ -8,6 +8,7 @@ import { GUIDE } from '../docs.ts'
 import { bytes, count, formatDate, relative } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
 import { browserDisk } from '../offlineDisk.ts'
+import { lostCopy, requireProtection } from '../offlineKept.ts'
 import { adopt, sync, unlockCopy, useOffline } from '../offlineSession.ts'
 import { readerBytes, readerInstalled } from '../offlineShell.ts'
 import { prepareSample, type Sample } from '../offlineTest.ts'
@@ -71,6 +72,13 @@ function TierChanges({ device, view }: { device: Device; view: Choices }) {
   )
 }
 
+/** Its browser deleted the documents, or may. */
+function Kept({ device: { lost, kept } }: { device: Device }) {
+  if (lost) return <Notice kind="warn">The browser on this device deleted the offline documents. The device noticed {relative(lost)}. Set it up again there, or retire it here.</Notice>
+  if (kept === false) return <Notice kind="warn">The browser on this device may delete the offline documents when space runs low. Install chiro there as an app and unlock them again.</Notice>
+  return null
+}
+
 /** Management works from any signed-in browser, even one without local storage. */
 export function DeviceMirrors({ view }: { view: MirrorsView }) {
   const list = useLoad(registeredDevices, [])
@@ -105,21 +113,21 @@ export function DeviceMirrors({ view }: { view: MirrorsView }) {
       <ul className="fold-list">
         {active?.map((device) => {
           // What the device last reported. It says nothing about what the device holds since.
-          const { scope, synced } = device
+          const { scope, synced, lost } = device
           return (
             <FoldRow
               key={device.id}
               icon="phone"
               name={device.name}
-              notice={<TierChanges device={device} view={choices} />}
+              notice={<><Kept device={device} /><TierChanges device={device} view={choices} /></>}
               main={
                 <MirrorLine
                   name={device.name}
                   flag={current?.id === device.id ? 'This device' : undefined}
                   what={carried(device, choices)}
-                  holds={synced ? count(scope.originals ? synced.files : synced.documents, 'document') : ''}
-                  dot={synced ? 'dot-ok' : 'dot-busy'}
-                  state={synced ? relative(synced.at) : 'Not fully synced yet'}
+                  holds={synced && !lost ? count(scope.originals ? synced.files : synced.documents, 'document') : ''}
+                  dot={lost ? 'dot-warn' : synced ? 'dot-ok' : 'dot-busy'}
+                  state={lost ? 'Documents deleted' : synced ? relative(synced.at) : 'Not fully synced yet'}
                 />
               }
             >
@@ -174,9 +182,10 @@ async function checkDevice() {
     navigator.storage.estimate?.(),
   ])
   const free = storage?.quota == null || storage.usage == null ? undefined : Math.max(0, storage.quota - storage.usage)
+  const lost = local ? undefined : await lostCopy()
   const size = await readerInstalled() ? 0 : await readerBytes()
   const preferred = [local?.credential, sample?.credential, key.credential].find((id) => key.passkeys.some((p) => p.credential === id))
-  return { sample, local, stored: !!local && head?.id === local.id, shares: shares && !local, key, free, size, preferred }
+  return { sample, local, lost, stored: !!local && head?.id === local.id, shares: shares && !local, key, free, size, preferred }
 }
 
 /** A name to start from; the owner may change it. */
@@ -201,6 +210,10 @@ export default function OfflineAccess() {
   const data = check.data
   const local = data?.local
   const device = devices.data && findDevice(local, devices.data)
+  // What this browser was before it deleted everything: the new setup starts from it and takes its place.
+  const before = data?.lost?.vault === devices.data?.vault ? devices.data?.devices.find((d) => d.id === data?.lost?.id && !d.retired) : undefined
+  // With all of chiro's data cleared this browser remembers nothing: only the owner can tell which device it was.
+  const others = local || data?.lost ? [] : devices.data?.devices.filter((d) => !d.retired) ?? []
   const choices = data?.key.passkeys ?? []
   const index = choices.findIndex((p) => p.credential === (selected ?? data?.preferred))
   const choice = choices[index]
@@ -214,16 +227,16 @@ export default function OfflineAccess() {
   }
 
   // A sync that ended or a retirement changes what this page says about the device.
-  const before = useRef(state.syncing)
+  const wasSyncing = useRef(state.syncing)
   const { reload: recheck } = check
   const { reload: relist } = devices
   const retired = !!device?.retired
   useEffect(() => {
-    if (retired || (before.current && !state.syncing)) {
+    if (retired || (wasSyncing.current && !state.syncing)) {
       recheck()
       if (!retired) relist()
     }
-    before.current = state.syncing
+    wasSyncing.current = state.syncing
   }, [state.syncing, retired]) // oxlint-disable-line react-hooks/exhaustive-deps
 
   /** Runs what a button asks for; a refusal stands on the page. */
@@ -235,10 +248,12 @@ export default function OfflineAccess() {
   function save(name: string, scope: Scope) {
     if (!choice) return
     act(async () => {
-      void navigator.storage.persist?.().catch(() => false)
+      if (!data?.stored) await requireProtection()
       try {
         const copy = await saveDevice(name, scope, device ? local!.credential : choice.credential, device)
         await adopt(copy)
+        // Its entry goes only now that this one stands; one that stays can be retired under Mirrors.
+        if (before) await api.post(`${devicesPath}/${before.id}/retire`, { version: before.version }).catch(() => undefined)
       } catch (e) {
         // The registration may have reached the server although this ended: the page then goes on from there.
         if (!local && await currentInstallation().catch(() => undefined)) {
@@ -289,7 +304,7 @@ export default function OfflineAccess() {
                   : <div role="status"><Synced device={device} /></div>}
                 <SyncProblem problem={state.problem} />
               </>}
-              <StorageNote />
+              {data.stored && <StorageNote state={state} />}
               <ActionBar start={<RemoveDevice onRemoved={(told) => { setRemoved(told); refresh() }} />}>
                 <button type="button" disabled={busy || state.syncing} onClick={() => setMode('setup')}>Change selection</button>
                 {data.stored && <button type="button" disabled={busy || state.syncing} onClick={() => (state.catalog ? void sync() : act(unlockCopy))}>
@@ -297,13 +312,22 @@ export default function OfflineAccess() {
                 </button>}
                 {data.stored ? <a className="button primary" href="/offline">Open offline documents</a>
                   : <button type="button" className="primary" disabled={busy || !!blocked} onClick={() => act(async () => {
+                    await requireProtection()
                     await adopt(await startCopy(data.key.rpId))
                     check.reload()
                   })}>Download now</button>}
               </ActionBar>
               <p className="setting-help"><Link to="/mirrors">All devices</Link></p>
             </> : <>
-              <button type="button" className="primary" disabled={!!blocked} onClick={() => { setRemoved(undefined); setMode('setup') }}>Set up this device</button>
+              {data.lost && <Notice kind="warn"><span><strong>The browser deleted the offline documents on this device.</strong> Your vault didn’t change.</span></Notice>}
+              <button type="button" className="primary" disabled={busy || !!blocked} onClick={() => act(async () => {
+                await requireProtection()
+                setRemoved(undefined)
+                setMode('setup')
+              })}>{data.lost ? 'Set up again' : 'Set up this device'}</button>
+              {others.length > 0 && <p className="setting-help">
+                Already set up: {others.map((d) => d.name + (d.synced ? ` (synced ${relative(d.synced.at)})` : '')).join(', ')}. If one of them was this device, its browser data was cleared. Set it up again and retire the old entry under <Link to="/mirrors">Mirrors</Link>.
+              </p>}
             </>}
           </section>
           {(!device || data.sample) && <details>
@@ -323,7 +347,7 @@ export default function OfflineAccess() {
               window.location.assign('/offline')
             })}>{busy ? 'Preparing…' : 'Prepare sample'}</button>
           </ActionBar>
-        </section> : <Setup view={data.key} device={device} busy={busy} blocked={!!blocked} submit={save} free={data.free} cancel={cancel} passkey={passkey}
+        </section> : <Setup view={data.key} device={device} before={before} busy={busy} blocked={!!blocked} submit={save} free={data.free} cancel={cancel} passkey={passkey}
           unlocks={!!choices.find((p) => p.credential === (device ? local?.credential : choice?.credential))?.unlocks} />}
         {error && <ErrorBox error={error} />}
       </>}
@@ -331,18 +355,21 @@ export default function OfflineAccess() {
   )
 }
 
-function Setup({ view, device, busy, blocked, submit, free, cancel, passkey, unlocks }: {
+function Setup({ view, device, before, busy, blocked, submit, free, cancel, passkey, unlocks }: {
   /** The passkey opens encrypted documents too. */
   unlocks: boolean
+  /** The device this one takes the place of: its name and selection to start from. */
+  before?: Device
   view: Choices; device?: Device; busy: boolean; blocked: boolean; free?: number; cancel: ReactNode; passkey: ReactNode
   submit: (name: string, scope: Scope) => void
 }) {
-  const [name, setName] = useState(() => device?.name ?? deviceName())
+  const [name, setName] = useState(() => (device ?? before)?.name ?? deviceName())
   const [scope, setScope] = useState<Scope>(() => {
     const offered = offlineTiers(view.tiers, view.tiers.at(-1)?.id ?? '')
-    const before = device && offlineTiers(view.tiers, device.scope.tierLimit).at(-1)
-    const tierLimit = (before ?? offered[0])?.id ?? ''
-    return { areas: [], originals: true, ...device?.scope, tierLimit, tiers: offlineTiers(view.tiers, tierLimit).map((t) => t.id) }
+    const last = (device ?? before)?.scope
+    const limit = last && offlineTiers(view.tiers, last.tierLimit).at(-1)
+    const tierLimit = (limit ?? offered[0])?.id ?? ''
+    return { areas: [], originals: true, ...last, tierLimit, tiers: offlineTiers(view.tiers, tierLimit).map((t) => t.id) }
   })
   const [preview, setPreview] = useState<{ scope: Scope; result?: Preview; error?: string }>()
   const { areas, tierLimit, originals } = scope

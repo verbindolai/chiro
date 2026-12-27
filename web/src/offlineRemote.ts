@@ -123,7 +123,8 @@ export async function connect(local: Installation, signal: AbortSignal): Promise
       return watched(response.body ?? new Blob([]).stream())
     },
     async acknowledge(generation) {
-      await request('POST', '/ack', { generation })
+      const kept = await navigator.storage.persisted().catch(() => false)
+      await request('POST', '/ack', { generation, kept })
     },
   }
 }
