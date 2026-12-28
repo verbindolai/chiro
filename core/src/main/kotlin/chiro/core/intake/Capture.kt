@@ -181,7 +181,10 @@ class Capture(
                 if (VaultScanner.isIgnored(name) || VaultScanner.isIgnored(name.lowercase())) {
                     throw Refused(Reason.TYPE, "chiro does not take temporary files.")
                 }
-                Importer.refusal(ext)?.let { throw Refused(Reason.TYPE, "chiro does not take this file: it is $it.") }
+                SourceScanner
+                    .refusal(
+                        ext,
+                    )?.let { throw Refused(Reason.TYPE, "chiro does not take this file: it is $it.") }
             } else if (ext !in TYPES) {
                 throw Refused(Reason.TYPE, "chiro takes PDFs, images and text files, not .$ext files.")
             }

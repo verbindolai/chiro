@@ -77,7 +77,7 @@ data class ImportMapping(
         if (nfcMap.keys.any { key.startsWith("$it/") }) return null
         val vault = vaultFolders.map { Location.of(it) }.filter { it.zone == Location.Zone.VAULT }
         val segments = key.split('/')
-        Importer.ID_CODE.find(segments.last())?.value?.let { code ->
+        SourceScanner.ID_CODE.find(segments.last())?.value?.let { code ->
             return vault.firstOrNull { it.id?.code == code }?.folder
         }
         val source = Location.of(key)
