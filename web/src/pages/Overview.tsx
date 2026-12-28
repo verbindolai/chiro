@@ -1,7 +1,7 @@
 import { GUIDE } from '../docs.ts'
 import { api } from '../api.ts'
 import type { Coverage, DocSummary, Overview as OverviewData, SetupState, VaultFacts } from '../types.ts'
-import { bytes, count, formatDate, relative } from '../format.ts'
+import { bytes, count, formatDate, grouped, relative } from '../format.ts'
 import { useLoad } from '../hooks.ts'
 import { Icon, type IconName } from '../icons.tsx'
 import { DocListHead, DocRow, DocsLink, Empty, ErrorBox, Link, Loading, PageHeader, TierBadge } from '../ui.tsx'
@@ -31,7 +31,7 @@ export default function Overview() {
                 count={data.inbox}
                 one="document in the inbox"
                 many="documents in the inbox"
-                quarantine={(data.quarantinedInbox ?? 0) > 0 ? `${data.quarantinedInbox} of them in quarantine` : undefined}
+                quarantine={(data.quarantinedInbox ?? 0) > 0 ? `${grouped(data.quarantinedInbox!)} of them in quarantine` : undefined}
               />
               <Need
                 to="/requests"
@@ -46,7 +46,7 @@ export default function Overview() {
                 count={data.pendingPlans}
                 one="plan to review"
                 many="plans to review"
-                note={data.clientPlans > 0 ? `${data.clientPlans} from clients` : undefined}
+                note={data.clientPlans > 0 ? `${grouped(data.clientPlans)} from clients` : undefined}
               />
               {(data.doctor?.open ?? 0) > 0 && (
                 <Need
@@ -99,7 +99,7 @@ export default function Overview() {
                   }
                 >
                   {data.inbox > 0
-                    ? `Nothing filed yet; ${data.inbox === 1 ? 'one document waits' : `${data.inbox} documents wait`} in the inbox.`
+                    ? `Nothing filed yet; ${data.inbox === 1 ? 'one document waits' : `${grouped(data.inbox)} documents wait`} in the inbox.`
                     : 'Nothing filed yet.'}
                 </Empty>
               )}
@@ -117,7 +117,7 @@ export default function Overview() {
           <aside className="surface overview-side" aria-label="The vault">
             <h2>Vault</h2>
             <p className="overview-total">
-              <span className="big-number">{data.filed}</span> {data.filed === 1 ? 'document' : 'documents'} filed
+              <span className="big-number">{grouped(data.filed)}</span> {data.filed === 1 ? 'document' : 'documents'} filed
             </p>
             <TierBar tiers={data.tiers} />
             {data.facts && <Facts data={data} facts={data.facts} />}
@@ -206,7 +206,7 @@ function Need({
   return (
     <Link to={to} className={`need${zero ? ' zero' : ''}`}>
       <Icon name={icon} />
-      <span className="need-count">{count}</span>
+      <span className="need-count">{grouped(count)}</span>
       <span className="need-label">
         {count === 1 ? one : many}
         {note && <span className="need-note">{note}</span>}
@@ -291,7 +291,7 @@ function TierBar({ tiers }: { tiers: OverviewData['tiers'] }) {
               key={t.tier}
               className={`tier-fill tier-${t.tier}`}
               style={{ flexGrow: t.documents }}
-              title={`${t.name}: ${t.documents}`}
+              title={`${t.name}: ${grouped(t.documents)}`}
             />
           ))}
       </div>
@@ -300,7 +300,7 @@ function TierBar({ tiers }: { tiers: OverviewData['tiers'] }) {
           <li key={t.tier}>
             <Link to={`/vault?tier=${t.tier}`}>
               <TierBadge tier={t.tier} />
-              <span className="tier-count">{t.documents}</span>
+              <span className="tier-count">{grouped(t.documents)}</span>
             </Link>
           </li>
         ))}
@@ -349,7 +349,7 @@ function Facts({ data, facts }: { data: OverviewData; facts: VaultFacts }) {
           <dt>Kinds</dt>
           <dd>
             {Object.entries(facts.kinds)
-              .map(([kind, n]) => (KINDS[kind] ? count(n, ...KINDS[kind]) : `${n} ${kind}`))
+              .map(([kind, n]) => (KINDS[kind] ? count(n, ...KINDS[kind]) : `${grouped(n)} ${kind}`))
               .join(' · ') || 'none'}
           </dd>
           <dt>Types</dt>
@@ -366,16 +366,16 @@ function Facts({ data, facts }: { data: OverviewData; facts: VaultFacts }) {
           <dd>
             {text.files === 0
               ? 'no scans or images'
-              : `${text.withText + text.ocr} of ${count(text.files, 'scan or image', 'scans and images')} have text`}
-            {text.ocr > 0 && <span className="muted"> · {text.ocr} by chiro’s OCR</span>}
+              : `${grouped(text.withText + text.ocr)} of ${count(text.files, 'scan or image', 'scans and images')} have text`}
+            {text.ocr > 0 && <span className="muted"> · {grouped(text.ocr)} by chiro’s OCR</span>}
             {text.needOcr > 0 && (
               <>
                 {' · '}
-                <Link to="/ocr">{text.needOcr} need OCR</Link>
+                <Link to="/ocr">{grouped(text.needOcr)} need OCR</Link>
               </>
             )}
-            {text.noText > 0 && <span className="muted"> · {text.noText} without any</span>}
-            {text.unchecked > 0 && <span className="muted"> · {text.unchecked} not checked yet</span>}
+            {text.noText > 0 && <span className="muted"> · {grouped(text.noText)} without any</span>}
+            {text.unchecked > 0 && <span className="muted"> · {grouped(text.unchecked)} not checked yet</span>}
           </dd>
           <CoverageRow label="Personal data" coverage={data.piiCoverage} verb="analysed" />
           <CoverageRow label="Injection check" coverage={data.injectionCoverage} verb="checked" />
@@ -385,7 +385,7 @@ function Facts({ data, facts }: { data: OverviewData; facts: VaultFacts }) {
             {versions.length > 1 && (
               <span className="muted">
                 {' '}
-                · notes files {versions.map(([v, n]) => `${n} at ${v}`).join(', ')}
+                · notes files {versions.map(([v, n]) => `${grouped(n)} at ${v}`).join(', ')}
               </span>
             )}
           </dd>
@@ -401,7 +401,7 @@ function CoverageRow({ label, coverage, verb }: { label: string; coverage?: Cove
     <>
       <dt>{label}</dt>
       <dd>
-        {coverage.done} of {count(coverage.of, 'document')} {verb}
+        {grouped(coverage.done)} of {count(coverage.of, 'document')} {verb}
       </dd>
     </>
   )

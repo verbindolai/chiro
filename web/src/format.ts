@@ -40,9 +40,14 @@ export function relative(value?: string | null): string {
   return rtf.format(Math.round(amount), 'year')
 }
 
+/** A number grouped as the reader writes it: "12,480" in English, "12.480" in German. Only tests name a [locale]. */
+export function grouped(n: number, locale?: string): string {
+  return n.toLocaleString(locale, { maximumFractionDigits: 1 })
+}
+
 /** A number with its noun: "1 document", "6 documents"; [plural] where adding an s is wrong. */
-export function count(n: number, noun: string, plural = `${noun}s`): string {
-  return `${n} ${n === 1 ? noun : plural}`
+export function count(n: number, noun: string, plural = `${noun}s`, locale?: string): string {
+  return `${grouped(n, locale)} ${n === 1 ? noun : plural}`
 }
 
 /** A document type as people write it: `bank-statement` reads "Bank statement". The vault keeps the id. */
@@ -56,12 +61,13 @@ export function byWhom(by?: string | null): string {
   return by === 'user' ? 'you' : (by ?? '')
 }
 
-export function bytes(n?: number | null): string {
+/** A size in the unit that fits it: "812 KB", "1.5 MB", or "1,5 MB" for a German reader. */
+export function bytes(n?: number | null, locale?: string): string {
   if (n === undefined || n === null) return ''
   if (n < 1024) return `${n} B`
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`
-  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`
-  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`
+  if (n < 1024 * 1024) return `${grouped(Math.round(n / 1024), locale)} KB`
+  if (n < 1024 * 1024 * 1024) return `${grouped(n / 1024 / 1024, locale)} MB`
+  return `${grouped(n / 1024 / 1024 / 1024, locale)} GB`
 }
 
 /** The last segment of a vault path, without the Johnny.Decimal number. */
@@ -146,12 +152,12 @@ export function scriptsLine(groups: ScriptGroup[], more = 0): string {
   const different = more + groups.reduce((n, g) => n + 1 + (g.alike?.length ?? 0), 0)
   // What is not shown has uses of its own, which nobody counted here.
   if (more > 0 || uses === different) return count(different, 'script')
-  return `${count(different, 'script')}, used ${uses} times`
+  return `${count(different, 'script')}, used ${grouped(uses)} times`
 }
 
 /** "Used 1750 times, when you click a link". */
 export function scriptLine(g: ScriptGroup): string {
-  const often = g.uses === 1 ? 'Used once' : `Used ${g.uses} times`
+  const often = g.uses === 1 ? 'Used once' : `Used ${grouped(g.uses)} times`
   return `${often}, ${g.runs?.length ? g.runs.join(' and ') : 'chiro can’t tell what runs it'}`
 }
 

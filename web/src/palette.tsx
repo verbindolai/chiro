@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { api, query } from './api.ts'
 import { askable, hand, remembered } from './ask.ts'
-import { PALETTE_KEY, areaOf, formatDate, splitFolderName } from './format.ts'
+import { PALETTE_KEY, areaOf, count, formatDate, grouped, splitFolderName } from './format.ts'
 import { useInView, useLoad, useMedia } from './hooks.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { fold, searchFolders } from './match.ts'
@@ -360,7 +360,7 @@ function Row({ item }: { item: Item }) {
               <FolderName path={n.path} name={n.name} />
             </span>
             <span className="palette-meta">
-              {[...up, `${n.documents} ${n.documents === 1 ? 'document' : 'documents'}`].join(' · ')}
+              {[...up, count(n.documents, 'document')].join(' · ')}
             </span>
           </span>
         </>
@@ -456,7 +456,7 @@ function Preview({ item }: { item: Item }) {
           <dl className="palette-facts">
             <div>
               <dt>Documents</dt>
-              <dd>{n.documents}</dd>
+              <dd>{grouped(n.documents)}</dd>
             </div>
             <div>
               <dt>Tier</dt>
