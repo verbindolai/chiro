@@ -175,6 +175,8 @@ class OcrTools(
                     .let { it.out + "\n" + it.err }
                     .lines()
                     .map { it.trim() }
+                    // Its first line is a heading: `List of available languages in "/usr/share/…" (3):`.
+                    .filter { it.isNotEmpty() && ' ' !in it }
                     .toSet()
             } catch (e: IOException) {
                 emptySet()
@@ -184,7 +186,7 @@ class OcrTools(
             "OCRmyPDF ${ocrVersion.removePrefix("ocrmypdf").trim()}, " +
                 "Tesseract ${tesseractVersion.removePrefix("tesseract").trim()}, $languages"
         return Probe(
-            missing.takeIf { it.isNotEmpty() }?.let { "Tesseract has no data for ${it.joinToString()}" },
+            missing.takeIf { it.isNotEmpty() }?.let { noData(it, installed) },
             described,
             rotate = "osd" in installed,
         )
@@ -204,6 +206,26 @@ class OcrTools(
         private val NICE = listOf("/usr/bin/nice", "/bin/nice").firstOrNull { Files.isExecutable(Path.of(it)) }
         private val NULL_FILE =
             java.io.File(if (System.getProperty("os.name").startsWith("Windows")) "NUL" else "/dev/null")
+
+        /** More installed languages than this are not listed: Homebrew's Tesseract comes with over a hundred. */
+        private const val MOST_LISTED = 10
+
+        /** What to do about [missing] languages, given the ones Tesseract says are [installed]. */
+        internal fun noData(
+            missing: List<String>,
+            installed: Set<String>,
+        ): String {
+            // `osd` finds a page's rotation; it reads no language.
+            val has = (installed - "osd").sorted()
+            val only = if (has.size in 1..MOST_LISTED) ", only for ${and(has)}" else ""
+            // Debian's package names have `-` where the language's own has `_` (chi_sim).
+            val packages = missing.map { "tesseract-ocr-${it.lowercase().replace('_', '-')}" }
+            return "Tesseract has no data for ${and(missing)}$only. Install ${and(packages)}, with Docker in an " +
+                "image of your own (docs/configuration.md, CHIRO_OCR_LANGUAGES)"
+        }
+
+        private fun and(names: List<String>): String =
+            if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString() + " and " + names.last()
 
         private val OFF = setOf("off", "false", "no", "0")
 

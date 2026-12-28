@@ -152,10 +152,6 @@ fun main() {
         folders.error(it)
         exitProcess(1)
     }
-    // A folder chiro cannot write fails later and less clearly; say who owns it now.
-    System.getenv("CHIRO_VAULT")?.takeIf { it.isNotBlank() }?.let { v ->
-        Environment.unwritable(Path.of(v), "the vault folder")?.let { folders.error(it) }
-    }
     val unusable =
         Environment.unwritable(DataDir.named(), "the data folder")
             ?: DataDir.named().takeIf { Files.isDirectory(it) && Mounts.inContainerLayer(it) }?.let {
@@ -214,12 +210,20 @@ fun Application.chiroModule(
         ImportSessions.folder(vault?.vault, warn = { LoggerFactory.getLogger("chiro.import").warn(it) }),
     /** chiro's environment as the owner's Server page shows it; tests pass their own. */
     environment: Environment = Environment.current,
-    /** Why this chiro serves no vault, when its folder holds files but none: the log. */
+    /** Why this chiro serves no vault, when its folder holds files but none, or it cannot write there: the log. */
     onNotAVault: (String) -> Unit = { LoggerFactory.getLogger("chiro.setup").error(it) },
 ) {
+    // A folder chiro cannot write fails later and less clearly, at the first write: this chiro serves no
+    // vault, starts no watcher and makes no setup link, and says who owns the folder.
+    val unwritable = vault?.let { Environment.unwritable(it.vault, "the vault folder") }
+    unwritable?.let { onNotAVault("Setup: waiting. $it. Then start chiro again.") }
+
     // A folder that holds files but no vault: this chiro serves no vault, starts no watcher and
     // writes nothing there, and says so in the log and on the web app's first page.
-    val foreign = vault?.let { v -> runCatching { VaultFolder.refusal(v.vault) }.getOrNull() }
+    val foreign =
+        vault?.takeIf { unwritable == null }?.let { v ->
+            runCatching { VaultFolder.refusal(v.vault) }.getOrNull()
+        }
     foreign?.let {
         onNotAVault(
             "Vault folder: $it, so this chiro serves no vault and writes nothing into it. ${VaultFolder.ADVICE} " +
@@ -229,7 +233,7 @@ fun Application.chiroModule(
     }
 
     @Suppress("NAME_SHADOWING")
-    val vault = vault.takeIf { foreign == null }
+    val vault = vault.takeIf { foreign == null && unwritable == null }
 
     // The injection scanner's classifier, in the same service, for every text a client can read.
     val injection =
@@ -675,19 +679,27 @@ fun Application.chiroModule(
                 ),
             )
         } else {
-            if (foreign == null) {
+            if (foreign == null && unwritable == null) {
                 LoggerFactory
                     .getLogger("chiro.setup")
                     .warn("No vault: set CHIRO_VAULT to the vault's folder (the image mounts it at /vault)")
             }
             // The web app asks this first; without a vault it says which variable to set, and for a
-            // folder of someone's files that chiro leaves it alone.
-            val state = if (foreign != null) "foreign" else "none"
+            // folder of someone's files that chiro leaves it alone, and for one it cannot write why.
+            val state =
+                when {
+                    unwritable != null -> "unwritable"
+                    foreign != null -> "foreign"
+                    else -> "none"
+                }
+            val reason = unwritable?.let(::sentence)
             get("/api/session") {
-                call.respond(SessionInfo(signedIn = false, setup = SetupInfo(open = false, vault = state)))
+                call.respond(
+                    SessionInfo(signedIn = false, setup = SetupInfo(open = false, vault = state, reason = reason)),
+                )
             }
             // The rest of the API and the gateway say so too, never with the web app's page.
-            val why = if (foreign != null) FOREIGN_VAULT else NO_VAULT
+            val why = reason ?: if (foreign != null) FOREIGN_VAULT else NO_VAULT
             route("/api/{rest...}") { handle { call.respond(HttpStatusCode.ServiceUnavailable, ApiError(why)) } }
             route("/mcp") { handle { call.respondText(why, status = HttpStatusCode.ServiceUnavailable) } }
         }
