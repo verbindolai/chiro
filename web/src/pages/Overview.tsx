@@ -1,5 +1,6 @@
 import { GUIDE } from '../docs.ts'
-import { api } from '../api.ts'
+import { useState } from 'react'
+import { api, message } from '../api.ts'
 import type { Coverage, DocSummary, Overview as OverviewData, SetupState, VaultFacts } from '../types.ts'
 import { bytes, count, formatDate, grouped, relative } from '../format.ts'
 import { useLoad } from '../hooks.ts'
@@ -76,7 +77,8 @@ export default function Overview() {
                   All in the Vault
                 </Link>
               </div>
-              {recent.error && <ErrorBox error={recent.error} />}
+              {recent.error && <ErrorBox error={recent.error} onRetry={recent.reload} />}
+              {!recent.data && !recent.error && <Loading />}
               {recent.data?.length === 0 && (
                 // A new vault: the way to its first documents, not only that there are none.
                 <Empty
@@ -147,8 +149,13 @@ export default function Overview() {
  */
 function SetupCard() {
   const setup = useLoad(() => api.get<SetupState>('/api/setup'), [])
+  const [error, setError] = useState<string | null>(null)
   const data = setup.data
   if (!data?.card) return null
+  function hide() {
+    setError(null)
+    api.post('/api/setup/card', { hidden: true }).then(setup.reload, (e: unknown) => setError(message(e)))
+  }
   const done = data.steps.filter((s) => s.done).length
   const next = data.steps.find((s) => !s.done)
   return (
@@ -157,10 +164,11 @@ function SetupCard() {
         <h2 id="setup-card-title">
           Setup: {done} of {data.steps.length} done
         </h2>
-        <button type="button" className="ghost small" onClick={() => void api.post('/api/setup/card', { hidden: true }).then(setup.reload)}>
+        <button type="button" className="ghost small" onClick={hide}>
           Hide
         </button>
       </div>
+      {error && <ErrorBox error={error} />}
       <ol className="setup-checklist">
         {SETUP_STEPS.map((s) => {
           const step = data.steps.find((x) => x.id === s.id)

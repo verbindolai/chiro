@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { api, CHANGED, message } from '../api.ts'
+import { api, ApiError, CHANGED, message } from '../api.ts'
 import { GUIDE } from '../docs.ts'
 import { byWhom, bytes, count, relative } from '../format.ts'
 import { useFlight, useLoad } from '../hooks.ts'
@@ -648,15 +648,26 @@ function PreviewView({
   )
 }
 
+/** Deletes [path], for a ConfirmButton: the reason when it fails, which its dialog shows. What is gone already is done. */
+async function remove(path: string, onDone: () => void): Promise<string | undefined> {
+  try {
+    await api.del(path)
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 404)) return message(e)
+  }
+  onDone()
+}
+
 function Sessions() {
   const sessions = useLoad(() => api.get<ImportStatus[]>('/api/imports'), [])
-  if (!sessions.data || sessions.data.length === 0) return null
+  if (!sessions.error && !sessions.data?.length) return null
   return (
     <section className="panel">
       <h2>Imports on the server</h2>
+      {sessions.error && <ErrorBox error={sessions.error} onRetry={sessions.reload} />}
       <table className="list compact phone-cards">
         <tbody>
-          {sessions.data.map((s) => (
+          {(sessions.data ?? []).map((s) => (
             <tr key={s.id}>
               <td>{s.name}</td>
               <td className="muted">{s.by}</td>
@@ -672,7 +683,7 @@ function Sessions() {
                     title={`End the import ${s.name}?`}
                     confirm="Delete its files"
                     className="ghost"
-                    onConfirm={() => api.del(`/api/imports/${s.id}`).then(sessions.reload, sessions.reload)}
+                    onConfirm={() => remove(`/api/imports/${s.id}`, sessions.reload)}
                   >
                     <p>The uploaded files are deleted from the server. What is already in the vault stays.</p>
                   </ConfirmButton>
@@ -702,7 +713,7 @@ export function CliKeys({ keys, onChanged }: { keys: CliKey[]; onChanged: () => 
                 title={`Revoke the key of ${k.name}?`}
                 confirm="Revoke now"
                 className="ghost"
-                onConfirm={() => api.del(`/api/cli/keys/${k.id}`).then(onChanged, onChanged)}
+                onConfirm={() => remove(`/api/cli/keys/${k.id}`, onChanged)}
               >
               </ConfirmButton>
             </td>

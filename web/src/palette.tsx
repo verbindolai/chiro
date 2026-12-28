@@ -9,7 +9,7 @@ import { beside, openPanel } from './chatpanel.ts'
 import { navigate } from './router.ts'
 import { Thumb } from './thumbs.tsx'
 import type { AttachedView, ChatClientView, ChatView, DocSummary, FolderNode, SearchAnswer } from './types.ts'
-import { AreaTab, FolderName, QuarantineBadge, TierBadge } from './ui.tsx'
+import { AreaTab, ErrorBox, FolderName, QuarantineBadge, TierBadge } from './ui.tsx'
 import { vaultUrl } from './vault.ts'
 
 /** A page of the app the palette can go to. */
@@ -227,36 +227,40 @@ export function SearchPalette({
           </button>
         </div>
         <div className="palette-body">
-          <div className="palette-list" id={`${id}-list`} role="listbox" aria-label="Results">
-            {sections.map((section) => (
-              <div key={section.title} role="group" aria-labelledby={`${id}-${section.title}`}>
-                {section.title === 'Vault' && nothing && <p className="palette-note">No document fits “{typed}”.</p>}
-                <div className="palette-section" id={`${id}-${section.title}`} role="presentation">
-                  {section.title}
+          {/* The listbox holds options only: what failed, with its button, stands beside it. */}
+          <div className="palette-list">
+            {typed && tree.error && <ErrorBox error={`The folders did not load: ${tree.error}`} onRetry={tree.reload} />}
+            <div id={`${id}-list`} role="listbox" aria-label="Results">
+              {sections.map((section) => (
+                <div key={section.title} role="group" aria-labelledby={`${id}-${section.title}`}>
+                  {section.title === 'Vault' && nothing && <p className="palette-note">No document fits “{typed}”.</p>}
+                  <div className="palette-section" id={`${id}-${section.title}`} role="presentation">
+                    {section.title}
+                  </div>
+                  {section.items.map((item) => {
+                    index += 1
+                    const i = index
+                    return (
+                      <div
+                        key={keyOf(item)}
+                        id={`${id}-${i}`}
+                        role="option"
+                        aria-selected={i === sel}
+                        className={`palette-item${i === sel ? ' selected' : ''}`}
+                        onMouseMove={() => i !== sel && setSelected(i)}
+                        onClick={() => open(item)}
+                      >
+                        <Row item={item} />
+                      </div>
+                    )
+                  })}
                 </div>
-                {section.items.map((item) => {
-                  index += 1
-                  const i = index
-                  return (
-                    <div
-                      key={keyOf(item)}
-                      id={`${id}-${i}`}
-                      role="option"
-                      aria-selected={i === sel}
-                      className={`palette-item${i === sel ? ' selected' : ''}`}
-                      onMouseMove={() => i !== sel && setSelected(i)}
-                      onClick={() => open(item)}
-                    >
-                      <Row item={item} />
-                    </div>
-                  )
-                })}
-              </div>
-            ))}
-            {pick && typed && !searching && !found.error && items.length === 0 && (
-              <p className="palette-note">No filed document and no folder fits “{typed}”.</p>
-            )}
-            {typed && !searching && found.error && <p className="palette-note">The search failed: {found.error}</p>}
+              ))}
+              {pick && typed && !searching && !found.error && items.length === 0 && (
+                <p className="palette-note">No filed document and no folder fits “{typed}”.</p>
+              )}
+            </div>
+            {typed && !searching && found.error && <ErrorBox error={`The search failed: ${found.error}`} onRetry={found.reload} />}
           </div>
           {wide && (
             <aside className="palette-preview" aria-live="polite">
