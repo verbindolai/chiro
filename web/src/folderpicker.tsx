@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Combobox, type ComboOption } from './combobox.tsx'
 import { NewCategoryFields } from './folderforms.tsx'
 import { FolderTree, Sheet } from './foldertree.tsx'
-import { splitFolderName } from './format.ts'
+import { grouped, splitFolderName } from './format.ts'
 import { Icon } from './icons.tsx'
 import { nextId, nextNumber, searchAreas, searchCategories, searchFolders } from './match.ts'
 import type { FolderNode } from './types.ts'
@@ -281,7 +281,7 @@ function FolderOption({ node, why }: { node: FolderNode; why?: string }) {
         <span className="folder-option-up">{why ? `${why} · ${up}` : up}</span>
       </span>
       <span className="folder-option-side">
-        <span className="term-count">{node.documents}</span>
+        <span className="term-count">{grouped(node.documents)}</span>
         <TierBadge tier={node.tier} compact />
       </span>
     </span>

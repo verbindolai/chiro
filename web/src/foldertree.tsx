@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useInView } from './hooks.ts'
-import { tierName } from './format.ts'
+import { grouped, tierName } from './format.ts'
 import { Icon } from './icons.tsx'
 import type { FolderNode } from './types.ts'
 import { FolderName, Link, TierBadge } from './ui.tsx'
@@ -130,7 +130,7 @@ export function FolderTree({ root, selected, hits, total, linkFor, onSelect, onP
               )}
               {count === null ? (
                 <span className="tree-count">
-                  {node.documents}
+                  {grouped(node.documents)}
                   <span className="visually-hidden"> documents</span>
                 </span>
               ) : (
