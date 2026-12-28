@@ -145,10 +145,12 @@ data class SetupInfo(
     /** The setup code opens the first passkey. */
     val open: Boolean,
     /**
-     * `none` (no `CHIRO_VAULT`), `blank` (no vault in the folder yet), `ready`, or `foreign`: the
-     * folder holds files but no vault, and chiro writes nothing into it.
+     * `none` (no `CHIRO_VAULT`), `blank` (no vault in the folder yet), `ready`, `foreign` (the
+     * folder holds files but no vault, and chiro writes nothing into it), or `unwritable`.
      */
     val vault: String,
+    /** For `unwritable`: why chiro cannot write the folder, and the command that fixes it. */
+    val reason: String? = null,
 )
 
 @Serializable
