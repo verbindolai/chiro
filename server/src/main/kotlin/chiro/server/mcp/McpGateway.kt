@@ -4,6 +4,7 @@ import chiro.core.BuildInfo
 import chiro.core.clients.ApiClient
 import chiro.core.clients.ClientRegistry
 import chiro.core.gateway.Gateway
+import chiro.core.gateway.GatewayTools
 import chiro.core.gateway.ToolOutput
 import chiro.core.gateway.ToolSpec
 import chiro.core.service.VaultService
@@ -75,7 +76,7 @@ fun Route.mcpGateway(
         McpServer
             .builder()
             .serverInfo(Implementation.builder("chiro", BuildInfo.version).build())
-            .instructions(Gateway.INSTRUCTIONS)
+            .instructions(GatewayTools.INSTRUCTIONS)
             .feature(
                 ToolsFeature.ofSync(ChiroTools(gateway), JSON, ChiroChecksArguments, 0, McpSchema.CacheScope.PRIVATE),
             ).build()

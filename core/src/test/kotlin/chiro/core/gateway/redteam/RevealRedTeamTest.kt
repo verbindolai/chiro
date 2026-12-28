@@ -8,6 +8,7 @@ import chiro.core.clients.ClientRegistry
 import chiro.core.clients.Tokens
 import chiro.core.gateway.DocumentText
 import chiro.core.gateway.Gateway
+import chiro.core.gateway.GatewayMessages
 import chiro.core.gateway.PlanTools
 import chiro.core.gateway.ToolOutput
 import chiro.core.knownsecrets.KnownSecrets
@@ -189,7 +190,7 @@ class RevealRedTeamTest {
     /** The placeholders in an answer, without the examples its note gives. */
     private fun placeholdersIn(text: String) =
         PlanTools.PLACEHOLDER
-            .findAll(text.replace(Gateway.REDACTED_NOTE, ""))
+            .findAll(text.replace(GatewayMessages.REDACTED_NOTE, ""))
             .map { it.value }
             .toSet()
 
@@ -304,7 +305,7 @@ class RevealRedTeamTest {
         val denied = reveal(desktop, document, p)
         assertTrue(denied.isError)
         assertEquals(Gateway.DENIED, lastDecision().decision)
-        assertEquals(Gateway.REVEAL_DENIED_MESSAGE, denied.text)
+        assertEquals(GatewayMessages.REVEAL_DENIED, denied.text)
 
         // An approval the client did not use within the hour is gone; asking again starts anew.
         val (second, q) = asks[1]
