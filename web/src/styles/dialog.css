@@ -1,0 +1,76 @@
+/* A question before a change that matters (ui.tsx ConfirmDialog). */
+dialog.confirm-dialog {
+  border: none;
+  padding: 0;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  width: min(28rem, calc(var(--view-width) - 2rem));
+  max-width: none;
+  max-height: calc(var(--view-height) - 2rem);
+  scroll-padding: 3.5rem 0 5rem;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 30%);
+}
+
+@media (min-width: 641px) {
+  dialog.confirm-dialog.wide {
+    width: min(42rem, calc(var(--view-width) - 2rem));
+  }
+}
+
+dialog.confirm-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+/* The question on top and the buttons at the bottom stay in view; what is between them scrolls. */
+.dialog-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  padding: 0 1.4rem;
+}
+
+.dialog-body > h2 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 1.25rem;
+  background: var(--surface);
+}
+
+.dialog-body .action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: 0;
+  padding: 0.5rem 0 1.25rem;
+  background: var(--surface);
+}
+
+.dialog-body .action-bar button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* Their parts are rows of the dialog, so that the buttons stick to its bottom and not to theirs. */
+.dialog-body .unlock,
+.dialog-body .unlock-key {
+  display: contents;
+}
+
+/* Very low, as a phone on its side: the room is for the text. */
+@media (max-height: 26rem) {
+  .dialog-body > h2 {
+    position: static;
+  }
+}
+
+.dialog-body h2,
+.dialog-body p {
+  margin: 0;
+}
+
+.dialog-body p {
+  color: var(--muted);
+}

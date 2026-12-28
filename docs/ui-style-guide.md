@@ -1,8 +1,9 @@
 # UI style guide
 
 How chiro's web app looks, and which element is used when. It applies to every page in `web/`. The
-shared pieces are in `web/src/ui.tsx` and `web/src/index.css`: use them, do not write a variant for
-one page. A pattern this guide does not have is added here in the same pull request.
+shared pieces are in `web/src/ui.tsx` and `web/src/styles/`, one file per part of the app in the
+order `web/src/index.css` lists: use them, do not write a variant for one page. A pattern this guide
+does not have is added here in the same pull request.
 
 ## Order on a page
 

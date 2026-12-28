@@ -1,0 +1,78 @@
+/* --- Folders you make and rename ------------------------------------------------- */
+
+.vault-head .folder-form {
+  margin-top: 0.8rem;
+}
+
+.folder-form h2 {
+  margin-bottom: 0.15rem;
+}
+
+.folder-form-lead {
+  margin: 0 0 0.85rem;
+  font-size: var(--fs-small);
+}
+
+.folder-form-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.85rem;
+}
+
+.folder-form-number input {
+  width: 6.5rem;
+  font-family: var(--mono);
+}
+
+.folder-form-name {
+  flex: 1 1 14rem;
+}
+
+.folder-form-number,
+.folder-form-name,
+.folder-form-tier {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.folder-form-fixed {
+  display: inline-block;
+  padding: 0.45rem 0;
+  font-size: 1.05em;
+}
+
+.new-category {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  width: 100%;
+}
+
+.new-category-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  width: 100%;
+}
+
+.new-category-row input:not(.new-category-number) {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.new-category-label {
+  flex-basis: 100%;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+input.new-category-number,
+span.new-category-number {
+  width: 4.5rem;
+  font-family: var(--mono);
+}

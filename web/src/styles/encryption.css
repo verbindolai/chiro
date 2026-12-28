@@ -1,0 +1,240 @@
+/* --- Encryption ---------------------------------------------------------------------------- */
+
+.unlock {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.unlock-other {
+  justify-self: start;
+}
+
+.unlock-key {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.locked-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--sealed);
+}
+
+.locked-head strong {
+  color: var(--text);
+}
+
+.unlocked-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.unlocked-bar .muted {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.unlocked-actions {
+  display: inline-flex;
+  gap: 0.5rem;
+}
+
+.pdf-pages canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #fff;
+  border-radius: 2px;
+  box-shadow: var(--shadow);
+}
+
+.costs {
+  display: grid;
+  gap: 0.5rem;
+  padding-left: 1.2rem;
+}
+
+.recovery-sheet code {
+  overflow-wrap: anywhere;
+}
+
+.recovery-words {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.35rem 1rem;
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: word;
+  font-family: var(--mono);
+}
+
+.recovery-words li {
+  counter-increment: word;
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.3rem 0.5rem;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+
+.recovery-words li::before {
+  content: counter(word);
+  min-width: 1.4rem;
+  color: var(--muted);
+  text-align: right;
+}
+
+.recovery-line {
+  font-size: var(--fs-small);
+}
+
+.recovery-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.word-check {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 12rem));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 600px) {
+  .recovery-words {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .word-check {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The recovery key on paper: the sheet alone, black on white. */
+@media print {
+  body:has(.recovery-sheet) * {
+    visibility: hidden;
+  }
+
+  body:has(.recovery-sheet) .recovery-sheet,
+  body:has(.recovery-sheet) .recovery-sheet * {
+    visibility: visible;
+  }
+
+  body:has(.recovery-sheet) .recovery-sheet {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    border: 0;
+    color: #000;
+    background: #fff;
+  }
+
+  .recovery-words li {
+    background: none;
+    border: 1px solid #999;
+  }
+}
+
+.offline-areas {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+.offline-areas .check {
+  min-height: 2.5rem;
+}
+
+/* The offline reader: a page of its own, without the navigation that needs the server. */
+.offline {
+  max-width: 60rem;
+  margin-inline: auto;
+  padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(3rem + env(safe-area-inset-bottom));
+}
+
+.offline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.offline-bar .wordmark {
+  font-size: 1.6rem;
+}
+
+.offline-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+button.doc-row {
+  width: 100%;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.offline-ready {
+  display: inline-flex;
+  color: var(--ok);
+}
+
+.offline-foot {
+  margin-top: 1.5rem;
+}
+
+.offline .filters select {
+  max-width: 16rem;
+}
+
+@media (max-width: 640px) {
+  .filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filters :is(select, input:not([type='checkbox'])) {
+    width: 100%;
+  }
+
+  .filters :is(.check, .wide) {
+    grid-column: 1 / -1;
+  }
+
+  .filters > button {
+    justify-self: start;
+  }
+}
+
+.copy-status progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.offline article h2 {
+  margin-top: 1.5rem;
+}
+
+.mirror-editor .settings-group > .check,
+.mirror-editor .settings-group > .setting-help + .setting-field {
+  margin-top: 1rem;
+}
+
+.panel > .action-bar + .setting-help {
+  margin-top: 1rem;
+}

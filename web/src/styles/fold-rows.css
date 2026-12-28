@@ -1,0 +1,177 @@
+/* A state in one line at the top of the page it is about (StateHead). */
+.state-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.state-head > .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.state-head.ok > .icon {
+  color: var(--ok);
+}
+
+.state-head.warn > .icon {
+  color: var(--warn);
+}
+
+.state-head.bad > .icon {
+  color: var(--danger);
+}
+
+.state-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .state-head {
+    flex-wrap: wrap;
+  }
+
+  .state-head-text {
+    flex-basis: calc(100% - 3rem);
+  }
+
+  .state-head-actions,
+  .state-head-actions > button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* A list whose rows open in place (FoldRow). */
+.fold-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fold-row-line {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.fold-row-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.fold-row-icon.warn {
+  color: var(--warn);
+}
+
+.fold-row-icon.bad {
+  color: var(--danger);
+}
+
+.fold-row-main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fold-row-action {
+  flex: none;
+}
+
+/* Under the name, past the icon. */
+.fold-row-body {
+  margin: 0.75rem 0 0.25rem;
+  padding-left: calc(20px + 0.9rem);
+}
+
+.fold-row-body:empty {
+  display: none;
+}
+
+.fold-row-body > :last-child:not(dialog) {
+  margin-bottom: 0;
+}
+
+.fold-row-body code {
+  overflow-wrap: anywhere;
+}
+
+.icon.turned {
+  transform: rotate(180deg);
+}
+
+button.quiet {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+/* A mirror's row: name and what it holds, how many, how it stands. */
+.mirror-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9rem 12rem;
+  align-items: center;
+  gap: 0.1rem 1rem;
+}
+
+@media (max-width: 640px) {
+  .mirror-line {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .mirror-line > div {
+    grid-column: 1 / -1;
+  }
+
+  .mirror-line > span {
+    font-size: var(--fs-small);
+  }
+
+  .fold-row-body {
+    padding-left: 0;
+  }
+}
+
+/* A column, not a grid: a grid item sticks only inside its own row, and the form's bar sticks. */
+.mirror-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+
+.mirror-areas {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.mirror-sample,
+.mirror-problems {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+
+/* Backups off the server without a password: one quiet bar above every page. */
+.warning-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warn) 11%, var(--bg));
+  color: var(--text);
+  font-size: var(--fs-small);
+}
+
+.warning-bar code {
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,183 @@
+/* --- Policies as one form -------------------------------------------------------- */
+
+/* A tier, a rule or a group of settings: what it says, and the button that opens its fields. */
+.policy-row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.policy-row-main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.policy-tier,
+.policy-rule {
+  display: grid;
+  align-items: center;
+  gap: 0.2rem 1rem;
+}
+
+/* As wide open as closed, so that the columns beside it stay where they are. */
+.policy-row > button {
+  flex: none;
+  min-width: 4.5rem;
+  justify-content: center;
+}
+
+.policy-tier {
+  grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr);
+}
+
+.policy-rule {
+  grid-template-columns: minmax(0, 1fr) 9rem 9rem;
+}
+
+.policy-tier-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.policy-tier-never {
+  grid-column: span 2;
+}
+
+.policy-tier-more {
+  font-size: var(--fs-small);
+}
+
+.policy-fact {
+  display: grid;
+}
+
+.policy-fact > .muted {
+  font-size: var(--fs-small);
+}
+
+.policy-fields {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem 0 0.5rem;
+}
+
+.policy-fields .settings-group {
+  padding: 0;
+}
+
+.policy-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.policy-grid.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.policy-grid :is(input, select) {
+  width: 100%;
+}
+
+.policy-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.5rem;
+}
+
+.policy-fields-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: var(--fs-small);
+}
+
+.policy-years {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--fs-body);
+  color: var(--text);
+}
+
+.policy-years input {
+  max-width: 5rem;
+}
+
+.policy-rules-read {
+  padding-left: 1.1rem;
+}
+
+.policy-review:empty {
+  display: none;
+}
+
+/* Scrolled to after a review: clear of the sticky actions below it. */
+.policy-review {
+  scroll-margin-bottom: calc(var(--tabbar) + 5rem);
+}
+
+.impact-list {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+}
+
+/* The form's actions, there once something changed: they stay in view at the bottom. */
+.policy-actions {
+  position: sticky;
+  bottom: var(--tabbar);
+  z-index: 10;
+  padding: 0.75rem 0;
+  margin-bottom: 1.75rem;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+
+.policy-actions > .action-bar {
+  margin-top: 0;
+}
+
+/* Without room for the columns, what a row says stands under its name. */
+@media (max-width: 1040px) {
+  .policy-tier {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .policy-tier-name,
+  .policy-tier-never,
+  .policy-tier-more {
+    grid-column: 1 / -1;
+  }
+
+  .policy-grid.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .policy-rule {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .policy-rule > div {
+    grid-column: 1 / -1;
+  }
+
+  .policy-rule > span:empty {
+    display: none;
+  }
+
+  .policy-grid,
+  .policy-grid.four {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .policy-actions .muted {
+    display: none;
+  }
+}

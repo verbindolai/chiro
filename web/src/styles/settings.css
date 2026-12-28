@@ -1,0 +1,191 @@
+/* --- Settings ------------------------------------------------------------------------------ */
+
+label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+}
+
+label.check > input {
+  flex: none;
+}
+
+.client.inactive {
+  opacity: 0.75;
+}
+
+/* Revoked clients, folded away under the list. */
+.clients-revoked {
+  margin-top: 1.5rem;
+}
+
+.client-body {
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+table.compact td,
+table.compact th {
+  padding: 0.3rem 0.5rem;
+}
+
+/* A client's audit log: days as small headings, a request per row, its time in a
+   narrow column, the sentence beside it. Lines wrap; nothing scrolls sideways on a phone. */
+.activity-day h3 {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  margin: 1rem 0 0.2rem;
+}
+
+.activity-day ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.activity-row {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  gap: 0 0.75rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.activity-row time {
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  padding-top: 0.15rem;
+}
+
+.activity-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity-what p {
+  margin: 0;
+}
+
+.activity-outcome,
+.activity-note {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.activity-outcome.bad {
+  color: var(--danger);
+}
+
+.activity-outcome.wait {
+  color: var(--ask);
+}
+
+.activity-taken {
+  color: var(--ok);
+  font-size: var(--fs-small);
+}
+
+.activity-docs {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.activity-docs li {
+  display: grid;
+}
+
+/* A folder in a sentence stays one piece: its area tab never ends a line without its number. */
+.activity-docs .folder-name {
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.activity-docs .folder-label {
+  white-space: nowrap;
+}
+
+.activity-sent {
+  margin: 0.35rem 0 0;
+}
+
+.activity-sent > summary {
+  font-size: var(--fs-small);
+}
+
+.sent-text {
+  margin: 0.4rem 0 0;
+  padding: 0.6rem 0.75rem;
+  max-height: 24rem;
+  overflow: auto;
+  background: var(--surface-2);
+  border-radius: var(--radius-lg);
+  font-family: var(--mono);
+  font-size: var(--fs-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.progress {
+  height: 0.5rem;
+  background: var(--surface-2);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+/* AI providers: a row each; what is wrong and the open form in a row of their own under it. */
+table.providers td {
+  vertical-align: top;
+}
+
+table.providers tr.with-more td {
+  border-bottom: none;
+}
+
+table.providers tr.more td {
+  padding-top: 0;
+}
+
+.provider-state,
+.provider-trust {
+  white-space: nowrap;
+}
+
+.provider-trust .icon {
+  vertical-align: -0.15rem;
+}
+
+.provider-api {
+  margin: 0;
+}
+
+.provider-budget {
+  margin-top: 0.4rem;
+  max-width: 14rem;
+}
+
+.provider-budget.spent > span {
+  background: var(--warn);
+}
+
+@media (max-width: 640px) {
+  table.providers.phone-cards tr.with-more {
+    border-bottom: none;
+  }
+
+  table.providers.phone-cards td[data-label] > div div {
+    font-size: var(--fs-small);
+  }
+}

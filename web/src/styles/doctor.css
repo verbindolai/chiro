@@ -1,0 +1,79 @@
+/* The Doctor page: what a finding is about, and two equal documents side by side. */
+.doctor-places {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+/* What is wrong at the left, its button at the right end. */
+.doctor-place-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.doctor-place-row > div {
+  min-width: 0;
+}
+
+.doctor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* On a phone the buttons go below the sentence, and the arrow stays beside it. */
+@media (max-width: 640px) {
+  .doctor-list .fold-row-line {
+    flex-wrap: wrap;
+  }
+
+  .doctor-list .fold-row-main {
+    flex-basis: calc(100% - 7rem);
+  }
+
+  .doctor-list .fold-row-action {
+    order: 1;
+    width: 100%;
+    padding-left: calc(20px + 0.9rem);
+  }
+}
+
+/* One picture for equal files, and beside it each place they are filed in. */
+.doctor-compare {
+  display: flex;
+  gap: 1.2rem;
+  align-items: flex-start;
+}
+
+.doctor-compare > ul {
+  flex: 1;
+  min-width: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.doctor-compare li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.doctor-compare li > div {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .doctor-compare > .thumb {
+    display: none;
+  }
+}

@@ -1,0 +1,119 @@
+/* --- Inbox and forms ----------------------------------------------------------------------- */
+
+.inbox {
+  display: grid;
+  grid-template-columns: minmax(14rem, 19rem) 1fr;
+  gap: 2rem;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .inbox {
+    grid-template-columns: 1fr;
+  }
+}
+
+.inbox-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.inbox-item {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 1.1rem minmax(0, 1fr);
+  column-gap: 0.65rem;
+  align-items: start;
+  white-space: normal;
+  border: none;
+  background: none;
+  padding: 0.55rem 0.6rem;
+  border-radius: var(--radius);
+}
+
+.inbox-item.selected {
+  background: var(--accent-soft);
+}
+
+.file-form {
+  display: grid;
+  gap: 1rem;
+}
+
+iframe.pdf.small {
+  height: 26rem;
+  min-height: 0;
+}
+
+/* A PDF's pages as pictures, where the browser has no PDF viewer (pdfview.tsx). */
+.pdf-pages {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.pdf-pages img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--surface);
+  border-radius: 2px;
+  box-shadow: var(--shadow);
+}
+
+.pdf-pages.small {
+  max-height: 26rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* On a phone the open inbox document takes the page; this bar leads back to the list. */
+.inbox-back {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+  font-size: var(--fs-body);
+}
+
+.inbox-back button.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-weight: 600;
+  margin-left: -0.3rem;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem 1rem;
+  align-items: end;
+}
+
+.form-grid .wide {
+  grid-column: 1 / -1;
+}
+
+/* Fields with help lines of different lengths under them: the labels line up, not the last lines. */
+.form-grid.hinted {
+  align-items: start;
+}
+
+.request pre.extracted {
+  max-height: none;
+  background: none;
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0;
+  padding: 0.15rem 0 0.15rem 0.9rem;
+  margin: 0.3rem 0;
+}

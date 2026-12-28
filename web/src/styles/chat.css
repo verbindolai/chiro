@@ -1,0 +1,838 @@
+/* --- Chat ---------------------------------------------------------------------------------- */
+
+/* The conversations: a row each, its title and under it whom it is with and when. */
+.chat-list {
+  list-style: none;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  max-width: 56rem;
+}
+
+.chat-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-right: 0.35rem;
+  border-top: 1px solid var(--line);
+}
+
+.chat-row:first-child {
+  border-top: none;
+}
+
+.chat-row-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.6rem 0.5rem;
+  color: var(--text);
+}
+
+.chat-row-main:hover {
+  text-decoration: none;
+}
+
+.chat-row-main:hover .chat-row-title {
+  text-decoration: underline;
+}
+
+.chat-row-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-row-meta {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.chat-answering {
+  color: var(--accent);
+}
+
+.chat-keeping {
+  max-width: 56rem;
+}
+
+.chat-keeping p {
+  margin: 0 0 0.6rem;
+}
+
+.chat-keep {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+/* One conversation fills the screen's height: the field for the next question stands at its
+   bottom, above the tab bar on a phone, and the page under it ends there. */
+.content:has(.chat-thread) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+
+.frame:has(.chat-thread) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.chat-thread {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 47.5rem;
+  margin-inline: auto;
+}
+
+/* A conversation's head: back to all of them, its title, and its actions as icons. */
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  min-height: 2.35rem;
+  margin-bottom: 1rem;
+}
+
+.chat-head h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0 0.4rem;
+  font-size: var(--fs-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-head-back {
+  display: inline-flex;
+  padding: 0.4rem;
+  margin-left: -0.4rem;
+  color: var(--muted);
+}
+
+.chat-head-back:hover {
+  color: var(--text);
+}
+
+/* A new conversation: the question in the middle of the page, the last conversations under it. */
+.chat-thread.start {
+  justify-content: center;
+  padding-bottom: 12vh;
+}
+
+.chat-start-title {
+  margin: 0 0 1.25rem;
+  text-align: center;
+}
+
+.chat-recent {
+  margin-top: 2rem;
+}
+
+.chat-recent h2 {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.chat-recent ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chat-recent li a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  color: var(--text);
+}
+
+.chat-recent li .chat-row-title {
+  font-weight: 400;
+}
+
+.chat-recent li a > :last-child {
+  flex: none;
+  font-size: var(--fs-small);
+}
+
+@media (max-width: 760px) {
+  .chat-thread.start {
+    padding-bottom: 2rem;
+  }
+
+  .chat-head-back {
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+  }
+}
+
+.chat-turns {
+  flex: 1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.chat-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+/* What you asked: at the right, set apart as a bubble. */
+.chat-question {
+  align-self: flex-end;
+  max-width: min(88%, 36rem);
+  margin: 0;
+  padding: 0.6rem 1rem;
+  background: var(--surface-2);
+  border-radius: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-answer {
+  min-width: 0;
+}
+
+.chat-answer .markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.chat-answer .markdown p,
+.chat-answer .markdown ul,
+.chat-answer .markdown ol {
+  margin: 0 0 0.6rem;
+}
+
+.chat-answer .markdown h2,
+.chat-answer .markdown h3,
+.chat-answer .markdown h4 {
+  font-size: var(--fs-body);
+  margin: 0.9rem 0 0.3rem;
+}
+
+/* What the model asked chiro for, a line each. Only what waits for you stands out. */
+.chat-tools {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.chat-tool {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-tool .icon,
+.chat-note .icon {
+  margin-top: 0.15rem;
+}
+
+.chat-tool.wait {
+  color: var(--text);
+}
+
+.chat-tool.wait .icon {
+  color: var(--ask);
+}
+
+.chat-tool.running,
+.chat-waiting {
+  animation: chat-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes chat-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-tool.running,
+  .chat-waiting {
+    animation: none;
+  }
+}
+
+.chat-waiting,
+.chat-note,
+.chat-usage {
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.chat-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  color: var(--muted);
+}
+
+.chat-note.bad {
+  color: var(--danger);
+}
+
+.chat-usage {
+  margin-top: 1rem;
+}
+
+/* What waits for you in a conversation stands where the model asked: a request as a card with
+   your answer, the edge in the Ask colour; a proposed plan as chiro renders it everywhere. */
+.chat-ask {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  border-left: 4px solid var(--ask);
+}
+
+.chat-ask-label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.chat-ask-label .icon {
+  color: var(--ask);
+}
+
+.chat-ask h2 {
+  margin: 0;
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+
+.ask-facts {
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.ask-facts .tier {
+  font-size: var(--fs-small);
+}
+
+.ask-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.ask-head h2 {
+  margin: 0;
+}
+
+.ask-head .small {
+  flex: none;
+}
+
+.ask-fresh {
+  color: var(--accent);
+  font-size: var(--fs-small);
+}
+
+/* Clients whose hour runs, above what waits. */
+.hours {
+  list-style: none;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  max-width: 56rem;
+}
+
+.hours .row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.hours p {
+  margin: 0.15rem 0 0;
+}
+
+.hours button {
+  flex: none;
+}
+
+/* An hour covers more than the ticks above it: it stands apart from their buttons. */
+.ask-hour {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.request .ask-hour p {
+  margin: 0;
+  max-width: 34rem;
+}
+
+.ask-hour button {
+  flex: none;
+}
+
+/* Several documents decided together: a row each, with a tick. */
+.ask-docs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 26rem;
+  overflow-y: auto;
+}
+
+/* On Approvals the page scrolls, not the card: every ticked document is there to be seen. */
+.request .ask-docs {
+  max-height: none;
+}
+
+.ask-docs li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.45rem 0;
+}
+
+.ask-docs li + li {
+  border-top: 1px solid var(--line);
+}
+
+.ask-docs label {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.6rem;
+  color: var(--text);
+  font-size: var(--fs-body);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.ask-docs input {
+  margin-top: 0.2rem;
+  flex: none;
+}
+
+.ask-docs .ask-facts,
+.surface .ask-docs .payload {
+  margin-left: 1.6rem;
+}
+
+@media (max-width: 760px) {
+  .ask-hour {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ask-hour button {
+    justify-content: center;
+  }
+
+  /* A finger's height for each tick. */
+  .ask-docs label {
+    padding: 0.7rem 0 0.4rem;
+  }
+}
+
+.chat-ask .handle {
+  justify-self: start;
+}
+
+.chat-ask .notice,
+.chat-ask .payload,
+.chat-ask pre.extracted {
+  margin: 0;
+}
+
+.chat-ask pre.extracted {
+  max-height: 24rem;
+  overflow: auto;
+  background: none;
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0;
+  padding: 0.15rem 0 0.15rem 0.9rem;
+}
+
+.chat-plan .plan {
+  margin: 0;
+}
+
+.chat-sources {
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+}
+
+.chat-sources h2 {
+  margin: 0 0 0.25rem;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.chat-sources ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.chat-sources li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.chat-sources a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-thread > .notice {
+  margin-top: 1rem;
+}
+
+.chat-composer {
+  position: sticky;
+  bottom: var(--tabbar);
+  z-index: 10;
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 1rem;
+  padding: 0.25rem 0 1rem;
+  background: var(--bg);
+}
+
+.start > .chat-composer {
+  position: static;
+  margin-top: 0;
+  padding: 0;
+}
+
+.chat-composer .notice {
+  margin: 0;
+}
+
+/* The field: one box with the question, and under it what to attach, who answers, and Send. */
+.chat-field {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  padding: 0.5rem;
+  cursor: text;
+}
+
+.chat-field:focus-within {
+  border-color: var(--accent);
+}
+
+.chat-field textarea {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  max-height: 20rem;
+  padding: 0.45rem 0.6rem;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: none;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.start .chat-field textarea {
+  min-height: 5.5rem;
+}
+
+.chat-field-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.chat-answerer {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: var(--fs-small);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.chat-answerer .icon {
+  flex: none;
+}
+
+.chat-answerer-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-answerer select {
+  min-width: 0;
+  max-width: 12rem;
+  padding: 0.25rem 0;
+  border-color: transparent;
+  background-color: transparent;
+  font-size: var(--fs-small);
+  color: var(--text);
+}
+
+.chat-answerer select:hover {
+  background-color: var(--surface-2);
+}
+
+.chat-field-foot > :first-child:last-child,
+.chat-field-foot > .icon-only + .chat-send {
+  margin-left: auto;
+}
+
+button.chat-send {
+  flex: none;
+  width: 2.35rem;
+  height: 2.35rem;
+  min-height: 0;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+@media (max-width: 760px) {
+  button.chat-send {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.chat-composer-note {
+  margin: 0;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.chat-composer-note.warn {
+  color: var(--warn);
+}
+
+/* What a question points at: documents and folders as chips, above the field and under a question sent. */
+.chat-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.chat-chips.asked {
+  align-self: flex-end;
+  justify-content: flex-end;
+  max-width: min(88%, 36rem);
+  margin-top: -0.3rem;
+}
+
+.chat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.15rem 0.3rem 0.15rem 0.55rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: var(--fs-small);
+}
+
+.chat-chips.asked .chat-chip {
+  padding-right: 0.6rem;
+}
+
+.chat-chip > .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.chat-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-chip .flag {
+  flex: none;
+}
+
+.chat-chip.bad {
+  border-color: var(--warn);
+}
+
+.chat-chip.bad .flag {
+  color: var(--warn);
+}
+
+.chat-chip-remove {
+  flex: none;
+  display: inline-flex;
+  border: none;
+  background: none;
+  padding: 0.2rem;
+  border-radius: 999px;
+  color: var(--muted);
+}
+
+.chat-chip-remove:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+@media (max-width: 760px) {
+  .content:has(.chat-thread) {
+    padding-bottom: var(--tabbar);
+  }
+}
+
+/* The chat beside a page: a column of its own, with its head and the field always in sight. */
+.shell.beside {
+  grid-template-columns: 15rem minmax(0, 1fr) 25rem;
+}
+
+.chat-panel {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+}
+
+.chat-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.6rem 0.5rem 0.6rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-panel-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-body);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-panel-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 1rem 0;
+}
+
+/* Until there is room for all three, the navigation keeps to its icons while the chat stands there. */
+@media (max-width: 1499px) {
+  .shell.beside {
+    grid-template-columns: 3.75rem minmax(0, 1fr) 25rem;
+  }
+
+  .shell.beside .sidebar {
+    padding-inline: 0.5rem;
+  }
+
+  .shell.beside .sidebar-brand,
+  .shell.beside .nav-group-title,
+  .shell.beside .sidebar-search > :not(.icon),
+  .shell.beside .sidebar-foot a > :not(.icon) {
+    display: none;
+  }
+
+  /* Out of sight, and still the link's name for a screen reader. */
+  .shell.beside .nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .shell.beside .sidebar li a {
+    position: relative;
+    justify-content: center;
+  }
+
+  .shell.beside .sidebar-search,
+  .shell.beside .sidebar-foot a {
+    justify-content: center;
+  }
+
+  .shell.beside .sidebar-foot {
+    flex-direction: column;
+    padding-inline: 0;
+  }
+
+  .shell.beside .sidebar-foot a {
+    flex: none;
+    padding: 0.35rem;
+  }
+
+  .shell.beside .sidebar .count {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+}
+
+/* A new chat on the Clients page: its name, then where its model runs. */
+.chat-add {
+  max-width: 55rem;
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1.5rem;
+}
+
+.chat-add h2,
+.chat-add p {
+  margin: 0;
+}

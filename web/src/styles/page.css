@@ -1,0 +1,471 @@
+/* --- Page parts ---------------------------------------------------------------------------- */
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+}
+
+/* The title with the link to its docs on one line, the description under both. */
+.page-title {
+  flex: 1;
+  min-width: min(100%, 16rem);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
+.page-title > h1:last-child,
+.page-title > h1:has(+ .page-description) {
+  grid-column: 1 / -1;
+}
+
+.page-docs {
+  font-size: var(--fs-small);
+}
+
+.page-description {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  max-width: 52rem;
+}
+
+/* A long name breaks rather than widen the page. */
+.page-header h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.page-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Shorter labels on a phone: the long one wide, the short one narrow. */
+.narrow-only {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .wide-only {
+    display: none;
+  }
+
+  .narrow-only {
+    display: inline;
+  }
+}
+
+.lead {
+  font-size: var(--fs-body);
+  color: var(--muted);
+  margin: 0 0 1.25rem;
+  max-width: 52rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small-print {
+  font-size: var(--fs-small);
+  margin-top: 2rem;
+}
+
+.break {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  color: var(--muted);
+  padding: 0.5rem 0;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.empty p {
+  margin: 0;
+}
+
+.empty:has(.empty-action) {
+  flex-wrap: wrap;
+}
+
+.empty-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.empty .icon {
+  color: var(--faint);
+}
+
+.loading {
+  margin: 0;
+}
+
+/* Lines (docs/ui-style-guide.md): a strong one between two sections of a page, a light one between
+   two rows of a list. None under a header or a heading, none after the last row. */
+
+/* A section of a page: no box, and the strong line only where another section stands before it. */
+.panel {
+  margin: 0 0 2rem;
+}
+
+:not(.page-header, .notice, .warning-bar, .tabs, .loading, .surface, .backup-cards) + .panel:not(.surface),
+.overview-main > section + section {
+  border-top: 1px solid var(--line-strong);
+  padding-top: 1.5rem;
+}
+
+/* A row of a list that opens in place or carries a button: the light line between two of them. */
+.row {
+  padding: 0.75rem 0.5rem;
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.panel > h2:first-child,
+.panel > header:first-child h2 {
+  margin-top: 0;
+}
+
+/* A surface: a tinted plane for what is set apart (details, an open form, a decision). No border,
+   no shadow, never one inside another. */
+.surface,
+.panel.surface {
+  background: var(--surface-2);
+  border: none;
+  border-radius: var(--radius-lg);
+  padding: 1.1rem 1.25rem;
+}
+
+.notice {
+  border-radius: var(--radius-lg);
+  padding: 0.65rem 0.9rem;
+  margin: 0.6rem 0 1rem;
+  border: none;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.notice.error {
+  background: color-mix(in srgb, var(--danger) 9%, var(--bg));
+  color: var(--danger);
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.notice.warn {
+  background: color-mix(in srgb, var(--warn) 11%, var(--bg));
+}
+
+.notice.ok {
+  background: color-mix(in srgb, var(--ok) 10%, var(--bg));
+}
+
+.folder-path {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.25rem;
+}
+
+.folder-path-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--muted);
+}
+
+.folder-path .jd {
+  color: inherit;
+}
+
+.inbox-folder {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.status-list,
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.35rem 1rem;
+  margin: 0;
+}
+
+.status-list dt,
+.facts dt {
+  color: var(--muted);
+}
+
+.status-list dd,
+.facts dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  margin-right: 0.45rem;
+  vertical-align: 0.05rem;
+  background: var(--muted);
+}
+
+.dot-ok {
+  background: var(--ok);
+}
+
+.dot-busy {
+  background: var(--accent);
+}
+
+.dot-bad {
+  background: var(--danger);
+}
+
+.dot-warn {
+  background: var(--warn);
+}
+
+.tier-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  gap: 2px;
+  margin: 0.6rem 0 0.75rem;
+}
+
+.tier-fill {
+  min-width: 4px;
+}
+
+.tier-fill.tier-open {
+  background: var(--open);
+}
+
+.tier-fill.tier-redacted {
+  background: color-mix(in srgb, var(--redacted) 55%, transparent);
+}
+
+.tier-fill.tier-ask {
+  background: var(--ask);
+}
+
+.tier-fill.tier-sealed {
+  background: var(--sealed);
+}
+
+.tier-legend {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.tier-legend a {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--text);
+  padding: 0.1rem 0;
+}
+
+.tier-count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The overview: what needs the owner and what came in lately; beside it, the archive's state. */
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 19rem;
+  gap: 2.5rem;
+  align-items: start;
+}
+
+.overview-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  min-width: 0;
+}
+
+.overview-side h2 {
+  margin: 0;
+}
+
+.overview-side h2 ~ h2 {
+  margin-top: 1.25rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--line-strong);
+}
+
+.overview-total {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+}
+
+/* The vault's facts under its total. */
+.vault-facts {
+  margin-top: 0.9rem;
+  font-size: var(--fs-small);
+}
+
+.vault-facts-more {
+  margin: 0.6rem 0 0;
+  font-size: var(--fs-small);
+}
+
+.vault-facts-more > .vault-facts {
+  margin-top: 0.5rem;
+}
+
+.big-number {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.need {
+  display: grid;
+  grid-template-columns: 1.4rem 2.75rem minmax(0, 1fr) auto;
+  column-gap: 0.75rem;
+  align-items: center;
+  padding: 0.65rem 0.5rem;
+  color: var(--text);
+}
+
+.need + .need {
+  border-top: 1px solid var(--line);
+}
+
+.need:hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
+
+.need > .icon {
+  color: var(--muted);
+}
+
+.need-count {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  text-align: right;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.need-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.need-note {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.quarantine-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--quarantine);
+}
+
+.need.zero .need-count,
+.need.zero .need-label {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.section-head h2,
+.section-head h3 {
+  margin: 0;
+}
+
+/* A section whose items have headings of their own: room between the two. */
+h2 + .mirror-new,
+.section-head + .mirror-new {
+  margin-top: 1rem;
+}
+
+/* A section's action does not push its heading away from what is under it. */
+.section-head > button {
+  margin-block: -0.45rem;
+}
+
+.small-link {
+  font-size: var(--fs-small);
+}
+
+.services {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.6rem 0 0.5rem;
+}
+
+.service {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.service dt {
+  display: flex;
+  align-items: center;
+}
+
+.service dd {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  text-align: right;
+}
+
+.small {
+  font-size: var(--fs-small);
+}
+
+@media (max-width: 960px) {
+  .overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

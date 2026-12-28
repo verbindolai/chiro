@@ -1,0 +1,305 @@
+/* --- Plans --------------------------------------------------------------------------------- */
+
+/* The plan a document's page asked for: brought into view clear of the phone's bars, and focused. */
+.plan-shown {
+  scroll-margin-top: 4.5rem;
+  scroll-margin-bottom: calc(var(--tabbar) + 1rem);
+  border-radius: var(--radius);
+}
+
+.plan-shown:focus {
+  outline: none;
+}
+
+.plan-shown:focus > .plan {
+  box-shadow: 0 0 0 3px var(--focus), var(--shadow);
+}
+
+.plan {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 0.9rem 1rem;
+  margin: 0 0 1rem;
+  box-shadow: var(--shadow);
+}
+
+/* A quarantine's plan has one edge: its stripes, not the accent as well. */
+.plan.quarantined {
+  border-left: 1px solid var(--line);
+  padding-left: 1.4rem;
+  overflow: hidden;
+}
+
+.flag-plan-what {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.quarantine-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--quarantine);
+}
+
+.flag-plan-title {
+  font-weight: 600;
+  font-size: var(--fs-body);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.plan-details {
+  margin-top: 0.6rem;
+}
+
+.plan-details > summary {
+  font-size: var(--fs-small);
+}
+
+.plan-details[open] > summary {
+  margin-bottom: 0.5rem;
+}
+
+.plan-details p {
+  margin: 0.4rem 0;
+}
+
+.flag-passage {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.75rem;
+  border-left: 3px solid var(--warn);
+  background: var(--surface-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.plan-details-risks {
+  margin: 0.4rem 0;
+  padding-left: 1.2rem;
+}
+
+.plan.from-client {
+  border-left-color: var(--ask);
+}
+
+.plan-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+/* A long word, such as an address or a model's name, breaks before it pushes the button out. */
+.plan-head > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.plan-actions,
+.form-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.bulk-actions {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+}
+
+.bulk-actions p {
+  margin: 0;
+}
+
+/* "Not an attack" asked before it happens: it waits for an answer. */
+.not-an-attack {
+  margin: 0.75rem 0 0.25rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+
+.not-an-attack p {
+  margin: 0 0 0.5rem;
+}
+
+/* Several flagged files to tick, then one answer. */
+.naa-files {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  max-height: 22rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.naa-files li + li {
+  border-top: 1px solid var(--line);
+}
+
+.naa-files label {
+  display: flex;
+  flex-direction: row;
+  color: var(--text);
+  font-size: var(--fs-body);
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.5rem 0.7rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.naa-files input {
+  margin-top: 0.2rem;
+  flex: none;
+}
+
+.naa-title {
+  font-weight: 400;
+}
+
+/* In a quarantine banner's actions it takes a row of its own. */
+.quarantine-actions .not-an-attack {
+  flex-basis: 100%;
+  margin: 0.25rem 0 0;
+}
+
+.risks {
+  margin: 0.75rem 0 0.25rem;
+  padding: 0.5rem 0.75rem 0.5rem 1.8rem;
+  background: color-mix(in srgb, var(--warn) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line));
+  border-radius: var(--radius);
+  color: var(--warn);
+  font-weight: 400;
+}
+
+.flag-why {
+  margin: 0.25rem 0 1rem;
+}
+
+.why-flagged {
+  margin: 0.5rem 0 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.why-flagged summary {
+  cursor: pointer;
+  font-weight: 400;
+}
+
+.why-flagged blockquote {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.75rem;
+  border-left: 3px solid var(--warn);
+  background: var(--surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.why-flagged p {
+  margin: 0.4rem 0;
+}
+
+.plan-danger {
+  color: var(--danger);
+}
+
+.plan-group {
+  margin-top: 0.75rem;
+}
+
+.plan-group > h3 {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.plan-group > p {
+  margin: 0;
+}
+
+.plan-items {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+}
+
+.plan-items > li {
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.plan-item-name {
+  overflow-wrap: anywhere;
+}
+
+/* What changes on a document: the property, then before → after. */
+.plan-rows {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.1rem 1rem;
+  margin: 0.2rem 0 0.1rem;
+  font-size: var(--fs-small);
+}
+
+.plan-rows > div {
+  display: contents;
+}
+
+.plan-rows dt {
+  color: var(--muted);
+}
+
+.plan-rows dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.plan-rows .before {
+  color: var(--muted);
+}
+
+.done-title {
+  font-weight: 600;
+}
+
+del {
+  color: var(--danger);
+}
+
+ins {
+  color: var(--ok);
+  text-decoration: none;
+}
+
+pre.diff {
+  font-size: var(--fs-small);
+  max-height: 24rem;
+  overflow: auto;
+  padding: 0.4rem 0.6rem;
+}
+
+pre.diff .add {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
+pre.diff .del {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}

@@ -1,0 +1,105 @@
+/* Every dialog stays inside what the screen shows (hooks.ts useInView), and starts its own text: a
+   table cell it is opened from may not wrap, and is aligned to the right. */
+dialog.sheet,
+dialog.confirm-dialog {
+  --view-width: calc(100% - var(--view-left, 0px) - var(--view-right, 0px));
+  --view-height: calc(100% - var(--view-top, 0px) - var(--view-bottom, 0px));
+  inset: var(--view-top, 0px) var(--view-right, 0px) var(--view-bottom, 0px) var(--view-left, 0px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+dialog.sheet {
+  margin: auto 0 0;
+  width: var(--view-width);
+  max-width: none;
+  max-height: calc(var(--view-height) * 0.85);
+  border: none;
+  border-radius: 18px 18px 0 0;
+  padding: 0.5rem 0.75rem calc(1rem + env(safe-area-inset-bottom));
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 -10px 40px rgb(0 0 0 / 30%);
+}
+
+dialog.sheet::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  position: sticky;
+  top: -0.5rem;
+  z-index: 1;
+  background: var(--surface);
+  padding: 0.6rem 0 0.4rem;
+}
+
+.sheet-head h2 {
+  margin: 0;
+  font-size: var(--fs-body);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet-grab {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 2.4rem;
+  height: 0.25rem;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.sheet .tree-row {
+  padding-top: 0.32rem;
+  padding-bottom: 0.32rem;
+}
+
+@media (max-width: 900px) {
+  .vault {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vault-main {
+    margin-top: 0.6rem;
+  }
+
+  .vault-tree,
+  .vault-search .scope-chip {
+    display: none;
+  }
+
+  .scope-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 0.6rem;
+    min-width: 0;
+  }
+
+  /* The folder's name gives way; the button beside it keeps its size. */
+  .scope-row .chip {
+    flex: none;
+  }
+
+  .scope-row .folder-button {
+    flex: 0 1 auto;
+    padding: 0.3rem 0.75rem;
+    font-size: var(--fs-small);
+  }
+
+  .folder-button .folder-name {
+    overflow: hidden;
+  }
+}

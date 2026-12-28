@@ -1,0 +1,116 @@
+/* Phones: every control at least 44 px high, and fields' text at 16 px, so iOS does not
+   zoom in on a field. A small button and a chip stay smaller in a line of them, at 36 px; a link
+   inside a sentence keeps the sentence's height. */
+@media (max-width: 760px) {
+  button:not(.link),
+  .button,
+  select,
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']) {
+    min-height: 44px;
+  }
+
+  button.small,
+  button.chip,
+  .chip {
+    min-height: 36px;
+  }
+
+  input,
+  select,
+  textarea,
+  label > input,
+  label > select,
+  label > textarea,
+  .vault-search input,
+  .palette-input input,
+  .setting-field input,
+  .setting-field select,
+  .field input {
+    font-size: 16px;
+  }
+
+  /* A fold's handle is a target too. */
+  summary {
+    padding-block: 0.6rem;
+  }
+
+  button.icon-only {
+    min-width: 44px;
+  }
+
+  .sidebar-foot .icon-button {
+    min-width: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* The More drawer's pages, the inbox's way back to its list and a fold's handle are controls
+     standing on their own, not links inside a sentence. */
+  .sidebar li a,
+  .sidebar-foot a,
+  .inbox-back button.link,
+  button.link.handle {
+    min-height: 44px;
+  }
+
+  /* Three buttons do not fit side by side (an approval's answers, a setup step): full-width rows, the
+     way forward on top, not staggered rows of different widths. */
+  .action-bar:not(.sticky):has(.action-end > :nth-child(3)),
+  .action-bar:not(.sticky) .action-end:has(> :nth-child(3)),
+  .request-actions .action-bar,
+  .request-actions .action-start,
+  .request-actions .action-end {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  .action-bar:not(.sticky):has(.action-end > :nth-child(3)) button,
+  .action-bar:not(.sticky):has(.action-end > :nth-child(3)) .button,
+  .request-actions .action-bar button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* Forms that open inside a list page keep to the form column. */
+.mirror-editor,
+.mirror-new,
+.client-add,
+.client-token {
+  max-width: 55rem;
+}
+
+/* A new client's token and how to connect it. */
+.client-token {
+  margin-bottom: 1.5rem;
+}
+
+.client-token h2 {
+  margin: 0 0 0.5rem;
+}
+
+.mirror-new {
+  margin-bottom: 1.5rem;
+}
+
+.client-add {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1.5rem;
+}
+
+.client-add h2,
+.client-add p {
+  margin: 0;
+}
+
+/* Where passkeys cannot work: the sign-in and the setup share it; long commands wrap on a phone. */
+.https-help code {
+  overflow-wrap: anywhere;
+}
+
+.https-help h2 {
+  margin-top: 1.5rem;
+}
