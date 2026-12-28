@@ -10,7 +10,7 @@ export type Session = {
   commit?: string | null
   passkeys?: { ready: boolean; message?: string | null; origin?: string | null; enrolled: boolean } | null
   /** First setup: whether the setup code is open, and whether the folder holds a vault yet. */
-  setup?: { open: boolean; vault: 'none' | 'blank' | 'ready' | 'foreign' } | null
+  setup?: { open: boolean; vault: 'none' | 'blank' | 'ready' | 'foreign' | 'unwritable'; reason?: string | null } | null
 }
 
 export type PasskeyInfo = {

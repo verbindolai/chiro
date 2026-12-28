@@ -52,18 +52,24 @@ export function send(method: string, path: string, body?: unknown, options: { he
   })
 }
 
+/** What a request that never got through says: the server is stopped, or the network is gone. */
+const NO_ANSWER = 'chiro does not answer. Check the connection, then try again.'
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const response = await send(method, path, body)
+  const response = await send(method, path, body).catch((e: unknown) => {
+    // The browser's own words for it are "Failed to fetch", or "Load failed" in Safari.
+    throw e instanceof TypeError ? new Error(NO_ANSWER, { cause: e }) : e
+  })
   if (response.status === 401 && path !== '/api/session') {
     signedOut.forEach((listener) => listener())
   }
   if (!response.ok) {
-    let message = `HTTP ${response.status}`
+    let message = `chiro answered with an error (HTTP ${response.status}). A proxy in between may be the cause.`
     try {
       const data = (await response.json()) as { error?: string }
       if (data.error) message = data.error
     } catch {
-      // Not JSON: keep the status.
+      // Not JSON, so not chiro's own answer: a proxy's error page, or its timeout.
     }
     throw new ApiError(response.status, message)
   }

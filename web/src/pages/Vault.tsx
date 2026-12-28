@@ -416,7 +416,7 @@ function VaultHeader({
           </span>
           <span aria-hidden="true">·</span>
           <span>
-            {node.documents} {node.documents === 1 ? 'document' : 'documents'} here and below
+            {count(node.documents, 'document')} here and below
           </span>
           {/* The open settings panel shows these itself. */}
           {!open &&
@@ -596,7 +596,7 @@ function Folders({ nodes, p, view }: { nodes: FolderNode[]; p: VaultParams; view
                 </span>
                 <span className="folder-tile-name">{label}</span>
                 <span className="folder-tile-count">
-                  {c.documents} {c.documents === 1 ? 'document' : 'documents'}
+                  {count(c.documents, 'document')}
                 </span>
               </Link>
             )
@@ -612,7 +612,7 @@ function Folders({ nodes, p, view }: { nodes: FolderNode[]; p: VaultParams; view
                 <span className="folder-row-name">{label}</span>
                 <span>{c.ownTier && <TierBadge tier={c.ownTier} compact title={`Its folder note sets ${c.ownTier}`} />}</span>
                 <span className="folder-row-count">
-                  {c.documents} {c.documents === 1 ? 'document' : 'documents'}
+                  {count(c.documents, 'document')}
                 </span>
               </Link>
             )

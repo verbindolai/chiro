@@ -958,7 +958,7 @@ function Setup({ data, draft: d, apply, onClose }: { data: BackupView; draft: Dr
         </ProgressLine>
       </ul>
       {failed && f && (
-        <div className="notice error backup-setup-failed">
+        <div className="notice error backup-setup-failed" role="alert">
           <div>
             <p>{sentence(f.words)}</p>
             {f.hint && <p className="muted">{sentence(f.hint)}</p>}
