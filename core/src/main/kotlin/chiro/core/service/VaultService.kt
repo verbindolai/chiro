@@ -9,11 +9,9 @@ import chiro.core.init.NotAVault
 import chiro.core.init.VaultInitializer
 import chiro.core.intake.ExampleStore
 import chiro.core.journal.AuditLog
-import chiro.core.journal.AuditRecord
 import chiro.core.journal.ChangeDetector
 import chiro.core.journal.Journal
 import chiro.core.journal.JournalEvent
-import chiro.core.journal.LogMarks
 import chiro.core.journal.VaultState
 import chiro.core.plan.Decrypt
 import chiro.core.plan.Encrypt
@@ -23,51 +21,30 @@ import chiro.core.plan.Plan
 import chiro.core.plan.PlanEngine
 import chiro.core.plan.PlanRejected
 import chiro.core.plan.PlanStore
-import chiro.core.plan.UndoLog
 import chiro.core.plan.UndoRecord
 import chiro.core.policy.Policies
-import chiro.core.policy.TierResolver
 import chiro.core.search.Embedder
-import chiro.core.search.EmbeddingException
 import chiro.core.search.SearchIndex
 import chiro.core.text.TextExtractor
 import chiro.core.text.Thumbnails
 import chiro.core.util.DurableFile
-import chiro.core.util.Ulid
-import chiro.core.vault.CacheDir
-import chiro.core.vault.Document
 import chiro.core.vault.FingerprintCache
 import chiro.core.vault.Location
 import chiro.core.vault.NotesCache
-import chiro.core.vault.TrashedFolderNote
 import chiro.core.vault.VaultScanner
 import chiro.core.vault.VaultSnapshot
 import java.io.InputStream
-import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.FileTime
-import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
-import java.util.concurrent.locks.ReentrantLock
 import kotlin.io.path.exists
 import kotlin.io.path.isDirectory
-import kotlin.io.path.isRegularFile
-import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -119,7 +96,14 @@ class VaultService(
     private val stateFile = cacheDir.resolve("state.json")
     private val fullScanFile = cacheDir.resolve("full-scan")
     private val plans = PlanStore(cacheDir.resolve("plans"))
+    private val lock = VaultLock(vault, cacheDir)
+    private val logs = VaultLogs(vault, cacheDir, clock)
+    private val trash = VaultTrash(vault, zone)
+    private val setAside = SetAsideFiles(vault, cacheDir)
+    private val encryptionWatch = EncryptionWatch(keyPin)
     val index = SearchIndex(vault, embedder)
+    private val search =
+        SearchUpkeep(index, embedder, embedInBackground, indexInBackground, { snapshot }, { lock.held(it) })
 
     /** The notes files earlier scans read: a scan reads only those that changed. */
     private val notes = NotesCache()
@@ -138,53 +122,19 @@ class VaultService(
     @Volatile
     private var watched = false
 
-    private val embedding: ScheduledExecutorService? =
-        if (embedInBackground && embedder != null) {
-            Executors.newSingleThreadScheduledExecutor { Thread(it, "chiro-embed").apply { isDaemon = true } }
-        } else {
-            null
-        }
-    private val embeddingQueued = AtomicBoolean(false)
-
-    private val indexer: ExecutorService? =
-        if (indexInBackground) {
-            Executors.newSingleThreadExecutor { Thread(it, "chiro-index").apply { isDaemon = true } }
-        } else {
-            null
-        }
-
-    /** The newest snapshot the index should show; the indexer takes it, so requests fold into one rebuild. */
-    private val indexWanted = AtomicReference<VaultSnapshot?>(null)
-
     /**
      * The filed documents as the suggester learns from them, kept between uploads and brought up to
      * date after each sync. With [indexInBackground] the indexer's thread does that after
      * the index, whose text cache it reads; an upload then only reads its own files.
      */
-    val examples = ExampleStore(vault, cacheDir.resolve("text"), indexer)
-
-    @Volatile
-    private var embedProgress: Pair<Int, Int>? = null
-
-    @Volatile
-    private var embedFailure: String? = null
+    val examples = ExampleStore(vault, cacheDir.resolve("text"), search.indexer)
 
     /**
      * Where semantic search stands: `ready`, `building 312/2270` (chunks), `queued`, `waiting: …`
      * after a failure (it retries), `getting embeddinggemma from Ollama: 43%` while Ollama gets the
      * model, or `not built` in a `chiro` command; null without an embedder.
      */
-    val semanticSearch: String?
-        get() =
-            when {
-                embedder == null -> null
-                embedder.status != null -> embedder.status
-                index.hasVectors -> "ready"
-                embedding == null -> "not built (chiro reindex builds it)"
-                embedProgress != null -> embedProgress!!.let { (done, total) -> "building $done/$total" }
-                embedFailure != null -> "waiting: $embedFailure"
-                else -> "queued"
-            }
+    val semanticSearch: String? get() = search.semanticSearch
 
     @Volatile
     var snapshot: VaultSnapshot? = null
@@ -206,7 +156,7 @@ class VaultService(
      * file instead of trusting the fingerprint cache: slower, but it catches bit rot.
      */
     @Synchronized
-    fun sync(full: Boolean = false): List<JournalEvent> = locked { syncLocked(full) }
+    fun sync(full: Boolean = false): List<JournalEvent> = lock.held { syncLocked(full) }
 
     /**
      * The owner says the change to the document [id], which a full scan took for damage
@@ -216,7 +166,7 @@ class VaultService(
      */
     @Synchronized
     fun acceptChange(id: String): Boolean =
-        locked {
+        lock.held {
             syncLocked(full = false)
             val document = snapshot!!.document(id)
             val accepts =
@@ -238,18 +188,18 @@ class VaultService(
         val started = System.nanoTime()
         expireLocked()
         val scanned = scan(full)
-        clearEncrypting(scanned)
-        watchEncryption(scanned)
+        setAside.clearEncrypting(scanned)
+        encryptionWatch.check(scanned)
         val scannedIn = millisSince(started)
         val state = VaultState.of(scanned)
         val previous = VaultState.load(stateFile)
         val events = previous?.let { ChangeDetector.diff(it, state) } ?: emptyList()
-        val written = journal(scanned)?.append(events) ?: events
+        val written = logs.journal(scanned)?.append(events) ?: events
         // Nothing changed: the file on disk says the same; a slow disk need not take it again.
         if (state != previous) state.save(stateFile)
         snapshot = scanned
         scannedAt = scanMark
-        searchModel(scanned)
+        search.keepModel(scanned)
         lastSync = clock.instant()
         if (full && scanned.rot.isNotEmpty()) {
             logger.log(
@@ -260,48 +210,53 @@ class VaultService(
             )
         }
         val repaired = if (repair) repairLocked(previous) else emptyList()
-        if (repaired.isEmpty() && (events.isNotEmpty() || !index.exists)) refreshIndex(scanned) else scheduleEmbedding()
+        if (repaired.isEmpty() &&
+            (events.isNotEmpty() || !index.exists)
+        ) {
+            search.refresh(scanned)
+        } else {
+            search.scheduleEmbedding()
+        }
         // After the index on the same thread: the texts of newly filed PDFs are in its cache by then.
         examples.refreshLater(snapshot!!)
-        if (full) {
-            // No log in the vault keeps text of a document that is encrypted.
-            forgetEncrypted(snapshot!!)
-            // Text read from PDFs that are gone, or by an older version of the check.
-            val pruned = TextExtractor.prune(cacheDir.resolve("text"), scanned.hashes.values.toSet())
-            if (pruned > 0) logger.log(System.Logger.Level.INFO, "removed $pruned cached text(s) no document needs")
-            // Pictures of files that are gone or changed.
-            val thumbs = Thumbnails.prune(cacheDir.resolve("thumbs"), scanned.hashes.values.toSet())
-            if (thumbs > 0) logger.log(System.Logger.Level.INFO, "removed $thumbs cached picture(s) no document needs")
-            // What the cloud classifier's calls sent and got back, kept for `keep_sent` days, and each
-            // chat's by its own entry (the default for a chat that is revoked).
-            val days = ClassifierClient.of(scanned)?.keepSent ?: AuditLog.KEEP_SENT_DAYS
-            val chats = ChatClient.of(scanned).associate { it.id to it.keepSent }
-            val sent =
-                AuditLog.pruneSent(cacheDir.resolve(AuditLog.SENT), days, clock.instant()) +
-                    AuditLog.pruneSentOfChats(cacheDir.resolve(AuditLog.SENT), clock.instant()) {
-                        chats[it] ?: AuditLog.KEEP_SENT_DAYS
-                    }
-            if (sent > 0) {
-                logger.log(
-                    System.Logger.Level.INFO,
-                    "removed $sent text(s) a model was sent or sent back, past their keep_sent days",
-                )
-            }
-            // Files a browser decrypted for a plan that is gone.
-            val waiting = pendingPlans().map { it.id }.toSet()
-            runCatching {
-                cacheDir.resolve(DECRYPT).takeIf { it.exists() }?.listDirectoryEntries()?.forEach {
-                    if (it.name !in waiting) clearDecrypted(it, scanned)
-                }
-            }
-            runCatching { fullScanFile.writeText(clock.instant().toString()) }
-        }
+        if (full) tidy(scanned)
         val took = millisSince(started)
         logger.log(
             if (took >= SLOW_MILLIS) System.Logger.Level.INFO else System.Logger.Level.DEBUG,
             "${if (full) "full" else "quick"} sync in $took ms (scan $scannedIn ms), ${written.size + repaired.size} event(s)",
         )
         return written + repaired
+    }
+
+    /** What a full sync does besides reading: removes what the logs and caches need not keep any more. */
+    private fun tidy(scanned: VaultSnapshot) {
+        // No log in the vault keeps text of a document that is encrypted.
+        logs.forgetEncrypted(snapshot!!)
+        // Text read from PDFs that are gone, or by an older version of the check.
+        val pruned = TextExtractor.prune(cacheDir.resolve("text"), scanned.hashes.values.toSet())
+        if (pruned > 0) logger.log(System.Logger.Level.INFO, "removed $pruned cached text(s) no document needs")
+        // Pictures of files that are gone or changed.
+        val thumbs = Thumbnails.prune(cacheDir.resolve("thumbs"), scanned.hashes.values.toSet())
+        if (thumbs > 0) logger.log(System.Logger.Level.INFO, "removed $thumbs cached picture(s) no document needs")
+        // What the cloud classifier's calls sent and got back, kept for `keep_sent` days, and each
+        // chat's by its own entry (the default for a chat that is revoked).
+        val days = ClassifierClient.of(scanned)?.keepSent ?: AuditLog.KEEP_SENT_DAYS
+        val chats = ChatClient.of(scanned).associate { it.id to it.keepSent }
+        val sent =
+            AuditLog.pruneSent(cacheDir.resolve(AuditLog.SENT), days, clock.instant()) +
+                AuditLog.pruneSentOfChats(cacheDir.resolve(AuditLog.SENT), clock.instant()) {
+                    chats[it] ?: AuditLog.KEEP_SENT_DAYS
+                }
+        if (sent > 0) {
+            logger.log(
+                System.Logger.Level.INFO,
+                "removed $sent text(s) a model was sent or sent back, past their keep_sent days",
+            )
+        }
+        // Files a browser decrypted for a plan that is gone.
+        val waiting = pendingPlans().map { it.id }.toSet()
+        setAside.clearDecryptedExcept(waiting, scanned)
+        runCatching { fullScanFile.writeText(clock.instant().toString()) }
     }
 
     /**
@@ -321,7 +276,7 @@ class VaultService(
         asScanned: ((VaultSnapshot) -> Boolean)? = null,
         read: (VaultSnapshot) -> T,
     ): T =
-        locked {
+        lock.held {
             repeat(SCAN_ATTEMPTS) {
                 val before = noticed.get()
                 val known = complete?.takeIf { watched && it.noticed == before && it.basis === snapshot }?.scan
@@ -335,7 +290,7 @@ class VaultService(
                 val result = read(scan)
                 if (before == noticed.get()) {
                     complete = CompleteScan(before, snapshot, scan)
-                    return@locked result
+                    return@held result
                 }
             }
             error("The vault keeps changing during the scan.")
@@ -399,9 +354,9 @@ class VaultService(
                 rebaseline()
                 return emptyList()
             }
-        val written = journal(current)?.append(applied.events) ?: applied.events
-        forgetText(current, applied.sealed, applied.notesOnly, plan)
-        undoLog(current)?.append(applied.undo)
+        val written = logs.journal(current)?.append(applied.events) ?: applied.events
+        logs.forgetText(current, applied.sealed, applied.notesOnly, plan)
+        logs.undoLog(current)?.append(applied.undo)
         rebaseline()
         logger.log(System.Logger.Level.INFO, "repaired: ${plan.effects.joinToString("; ") { it.summary }}")
         return written
@@ -415,11 +370,11 @@ class VaultService(
      */
     @Synchronized
     fun backfillFiled(): List<JournalEvent> =
-        locked {
+        lock.held {
             val current = currentLocked()
-            val journal = journal(current) ?: return@locked emptyList()
+            val journal = logs.journal(current) ?: return@held emptyList()
             val ops = FiledBackfill(current, journal.read(), zone).ops()
-            if (ops.isEmpty()) return@locked emptyList()
+            if (ops.isEmpty()) return@held emptyList()
             val engine = engine(current)
             val applied =
                 try {
@@ -427,10 +382,10 @@ class VaultService(
                 } catch (e: Exception) {
                     logger.log(System.Logger.Level.WARNING, "filed: not written from the journal", e)
                     rebaseline()
-                    return@locked emptyList()
+                    return@held emptyList()
                 }
             val written = journal.append(applied.events)
-            undoLog(current)?.append(applied.undo)
+            logs.undoLog(current)?.append(applied.undo)
             rebaseline()
             logger.log(System.Logger.Level.INFO, "filed: written from the journal into ${ops.size} notes file(s)")
             written
@@ -454,70 +409,6 @@ class VaultService(
             logger.log(System.Logger.Level.INFO, "plan ${plan.id} by ${plan.by} expired, never applied")
         }
         decided(expired)
-    }
-
-    /** Queues one background embedding when the index lacks vectors; requests meanwhile fold into it. */
-    private fun scheduleEmbedding(delayMinutes: Long = 0) {
-        val pool = embedding ?: return
-        if (index.hasVectors) return
-        if (embeddingQueued.compareAndSet(false, true)) pool.schedule(::embedPending, delayMinutes, TimeUnit.MINUTES)
-    }
-
-    /**
-     * Embeds outside the lock, since it takes minutes, then rebuilds under it from the now complete
-     * cache, which takes seconds. Changes that came in meanwhile queue the next round.
-     */
-    private fun embedPending() {
-        embeddingQueued.set(false)
-        val current = snapshot ?: return
-        try {
-            index.embedMissing(current) { done, total -> embedProgress = done to total }
-            embedFailure = null
-        } catch (e: EmbeddingException) {
-            embedFailure = e.message
-            embedProgress = null
-            scheduleEmbedding(delayMinutes = RETRY_MINUTES)
-            return
-        }
-        embedProgress = null
-        val now = snapshot ?: return
-        if (indexer != null) {
-            refreshIndex(now)
-        } else {
-            locked { snapshot?.let { index.rebuild(it, embedMissing = false) } }
-            scheduleEmbedding()
-        }
-    }
-
-    /**
-     * Rebuilds the index from [current]: at once, or with [indexInBackground] on its own thread and
-     * outside the vault lock, so neither a change nor a reader waits for it. The first index of a
-     * vault is built at once, so search has one from the start.
-     */
-    private fun refreshIndex(current: VaultSnapshot) {
-        val pool = indexer
-        if (pool == null || !index.exists) {
-            index.rebuild(current, embedMissing = false)
-            scheduleEmbedding()
-            return
-        }
-        if (indexWanted.getAndSet(current) == null) {
-            try {
-                pool.execute(::indexPending)
-            } catch (_: RejectedExecutionException) {
-                indexWanted.set(null)
-            }
-        }
-    }
-
-    private fun indexPending() {
-        val current = indexWanted.getAndSet(null) ?: return
-        try {
-            index.rebuild(current, embedMissing = false)
-        } catch (e: Exception) {
-            logger.log(System.Logger.Level.WARNING, "search index not rebuilt; the next change tries again", e)
-        }
-        scheduleEmbedding()
     }
 
     /**
@@ -546,7 +437,7 @@ class VaultService(
         by: String,
         risks: List<String> = emptyList(),
     ): Proposal =
-        locked {
+        lock.held {
             val current = snapshot ?: run { syncLocked(false) }.let { snapshot!! }
             store(
                 engine(current)
@@ -579,7 +470,7 @@ class VaultService(
     fun planStatus(planId: String): Pair<String, String>? {
         plan(planId)?.let { return it.by to "pending" }
         val snapshot = snapshot ?: return null
-        return undoLog(snapshot)?.find(planId)?.let { it.by to "applied" }
+        return logs.undoLog(snapshot)?.find(planId)?.let { it.by to "applied" }
     }
 
     /** Pending plan [planId]; null when there is none, or it has expired. */
@@ -587,214 +478,20 @@ class VaultService(
 
     @Synchronized
     fun reject(planId: String) {
-        val plan = locked { plans.load(planId).also { plans.delete(planId) } }
+        val plan = lock.held { plans.load(planId).also { plans.delete(planId) } }
         plan?.let { decided(listOf(it)) }
-    }
-
-    /**
-     * A plain file an `encrypt` set aside in `.chiro/encrypting/` and did not clear: chiro
-     * stopped in the middle, or a plan broke off and could not put it back. It goes only when
-     * the vault holds its document whole, encrypted from these bytes or plain with them; a file
-     * chiro cannot account for that way may be the only copy, and stays (`chiro doctor` names it).
-     */
-    private fun clearEncrypting(current: VaultSnapshot) {
-        val staging = vault.resolve(PlanEngine.ENCRYPT_STAGING)
-        if (!staging.exists()) return
-        runCatching {
-            for (plan in staging.listDirectoryEntries()) {
-                for (held in plan.takeIf { it.isDirectory() }?.listDirectoryEntries().orEmpty()) {
-                    val doc = current.document(held.name)
-                    val there = doc != null && vault.resolve(doc.path).isRegularFile()
-                    val hash = if (there) VaultScanner.sha256(held) else null
-                    val whole =
-                        doc != null &&
-                            hash != null &&
-                            (if (doc.encrypted) doc.meta.plainSha256 else current.hashes[doc.path]) == hash
-                    if (whole) {
-                        Files.delete(held)
-                    } else {
-                        logger.log(
-                            System.Logger.Level.WARNING,
-                            "kept ${vault.relativize(held)}: a plain file set aside while it was encrypted, and " +
-                                "the vault does not hold its document whole. It may be the only copy",
-                        )
-                    }
-                }
-                if (plan.isDirectory() && plan.listDirectoryEntries().isEmpty()) Files.delete(plan)
-            }
-            if (staging.listDirectoryEntries().isEmpty()) Files.delete(staging)
-        }.onFailure { logger.log(System.Logger.Level.WARNING, "could not clear ${PlanEngine.ENCRYPT_STAGING}", it) }
-    }
-
-    /**
-     * Clears [dir], what waited in `.chiro/decrypt/` for a plan that is decided: the plain files
-     * the browser handed over go, and an encrypted file a `decrypt` set aside goes only when the
-     * vault holds its document's file; else it may be the only copy, and stays.
-     */
-    private fun clearDecrypted(
-        dir: Path,
-        current: VaultSnapshot?,
-    ) {
-        if (!dir.isDirectory()) return
-        for (file in dir.listDirectoryEntries()) {
-            val cipher = file.name.endsWith(Document.AGE)
-            val doc = if (cipher) current?.document(file.name.removeSuffix(Document.AGE)) else null
-            if (!cipher || (doc != null && vault.resolve(doc.path).isRegularFile())) {
-                file.toFile().deleteRecursively()
-            } else {
-                logger.log(
-                    System.Logger.Level.WARNING,
-                    "kept ${vault.relativize(file)}: an encrypted file set aside while it was decrypted, and " +
-                        "the vault does not hold its document's file. It may be the only copy",
-                )
-            }
-        }
-        if (dir.listDirectoryEntries().isEmpty()) Files.delete(dir)
     }
 
     /** What stands of the vault's encryption now: on, off, or on and refused, with the reason. */
     fun encryptionState(current: VaultSnapshot? = snapshot): EncryptionState =
         current?.let { EncryptionState.of(it, keyPin) } ?: EncryptionState(null, null)
 
-    /** Who hears when chiro notes a key it did not see turned on, or stops encrypting. */
-    private val encryptionAlerts = java.util.concurrent.CopyOnWriteArrayList<(String) -> Unit>()
-
-    /** The reason chiro last told of, so that one state is told once. */
-    @Volatile
-    private var toldRefused: String? = null
-    private var toldUnnoted = false
-
     /**
      * Calls [listener] with a sentence for the owner when `encryption.yaml` no longer is what
      * chiro turned on (gone, unreadable, another key), and when chiro notes the key of a vault
      * that came with encryption on. The server sends it as an urgent push.
      */
-    fun onEncryptionAlert(listener: (String) -> Unit): AutoCloseable {
-        encryptionAlerts += listener
-        return AutoCloseable { encryptionAlerts -= listener }
-    }
-
-    /**
-     * The vault's own logs keep no text of the documents [sealed], which are encrypted: the undo
-     * log's earlier records lose it ([UndoLog.redact]; [notesOnly] as there), and the texts chiro
-     * once gave clients about them go from `audit/released/` ([AuditLog.forget]). Both logs lie
-     * in the vault and in every backup of it. The audit log's records stay, and one more notes
-     * for each document that its texts went, with [plan] when a plan encrypted it: for the
-     * encrypted document, and for every other one a list named with it, whose text went with the
-     * list. A failure is logged: the next full sync does it again.
-     */
-    private fun forgetText(
-        current: VaultSnapshot,
-        sealed: Set<String>,
-        notesOnly: Set<String>,
-        plan: Plan? = null,
-    ) {
-        if (sealed.isEmpty()) return
-        runCatching { undoLog(current)?.redact(sealed, notesOnly) }
-            .onSuccess {
-                if (it != null &&
-                    it > 0
-                ) {
-                    logger.log(
-                        System.Logger.Level.INFO,
-                        "undo log: took the text of encrypted documents out of $it record(s)",
-                    )
-                }
-            }.onFailure {
-                logger.log(
-                    System.Logger.Level.WARNING,
-                    "undo log: the text of encrypted documents is still in it",
-                    it,
-                )
-            }
-        runCatching {
-            val audit = audit(current) ?: return@runCatching
-            for ((document, texts) in audit.forget(sealed)) {
-                val why = if (document in sealed) AuditLog.ENCRYPTED else AuditLog.LISTED_WITH_ENCRYPTED
-                audit.append(
-                    AuditRecord(
-                        by = plan?.by ?: CHIRO,
-                        request = Ulid.next(clock.instant()),
-                        tool = AuditLog.ENCRYPTION,
-                        decision = AuditLog.TEXT_REMOVED,
-                        doc = document,
-                        results = texts,
-                        plan = plan?.id,
-                        reasons = listOf(why),
-                    ),
-                )
-            }
-        }.onFailure {
-            logger.log(
-                System.Logger.Level.WARNING,
-                "audit log: texts released of encrypted documents are still kept",
-                it,
-            )
-        }
-    }
-
-    /**
-     * [forgetText] for every encrypted document: what a broken-off write, or a log put back from
-     * elsewhere, left. Every month of both logs is read for it, whatever was noted of them.
-     */
-    private fun forgetEncrypted(current: VaultSnapshot) {
-        undoMarks.clear()
-        auditMarks.clear()
-        val (encrypted, files) = encryptedOf(current)
-        forgetText(current, encrypted, files)
-    }
-
-    /**
-     * The encrypted documents of [current], and those of them that are files by their name, not
-     * Markdown documents: what [UndoRecord.withoutTextOf] takes.
-     */
-    private fun encryptedOf(current: VaultSnapshot): Pair<Set<String>, Set<String>> {
-        val encrypted = current.documents.filter { it.encrypted && it.meta.id != null }
-        return encrypted.mapTo(mutableSetOf()) { it.meta.id!! } to
-            encrypted
-                .filterNot {
-                    it.plainName.endsWith(
-                        ".md",
-                        ignoreCase = true,
-                    )
-                }.mapTo(mutableSetOf()) { it.meta.id!! }
-    }
-
-    private fun watchEncryption(current: VaultSnapshot) {
-        val pin = keyPin ?: return
-        val state = EncryptionState.of(current, pin)
-        val told = mutableListOf<String>()
-        val settings = state.settings
-        // Only where someone hears of it (the server): a `chiro` command notes no key on its own.
-        if (state.refused == null && settings != null && pin.read() == null && encryptionAlerts.isNotEmpty()) {
-            // A vault that came here with encryption on (moved, restored, or turned on by an older chiro).
-            runCatching { pin.write(settings.recipient) }
-                .onSuccess {
-                    told +=
-                        "This vault's encryption was not turned on here: chiro noted its public key, " +
-                        "${EncryptionState.short(settings.recipient)}, and encrypts to it from now on. If you did " +
-                        "not just move or restore the vault, check that your recovery key still unlocks."
-                }.onFailure {
-                    logger.log(System.Logger.Level.WARNING, "could not note the encryption key", it)
-                    // Once: the doctor keeps saying it while the folder cannot be written.
-                    if (!toldUnnoted) {
-                        toldUnnoted = true
-                        told +=
-                            "Encryption is on, but chiro could not note its public key in ${pin.folder} " +
-                            "(${it.message ?: it.javaClass.simpleName}). Until it can, another key put into " +
-                            "${Encryption.FILE} would go unnoticed: let chiro write that folder."
-                    }
-                }
-        }
-        if (state.refused != toldRefused) {
-            toldRefused = state.refused
-            state.refused?.let { told += "$it." }
-        }
-        for (sentence in told) {
-            logger.log(System.Logger.Level.WARNING, sentence)
-            for (listener in encryptionAlerts) runCatching { listener(sentence) }
-        }
-    }
+    fun onEncryptionAlert(listener: (String) -> Unit): AutoCloseable = encryptionWatch.onAlert(listener)
 
     /**
      * Changes `encryption.yaml` as [changeSystemFile] does, and with it the key chiro noted:
@@ -806,7 +503,7 @@ class VaultService(
     fun changeEncryption(
         edit: (text: String?, snapshot: VaultSnapshot) -> Pair<String?, List<JournalEvent>>,
     ): List<JournalEvent> =
-        locked {
+        lock.held {
             val noted = keyPin?.read()
             try {
                 changeSystemFile(Encryption.FILE) { text, current ->
@@ -834,7 +531,7 @@ class VaultService(
         }
 
     /** Who hears of a plan once it is decided: applied, rejected, dropped as moot or expired. */
-    private val deciders = java.util.concurrent.CopyOnWriteArrayList<(Plan) -> Unit>()
+    private val deciders = CopyOnWriteArrayList<(Plan) -> Unit>()
 
     /**
      * Calls [listener] with each plan once it is applied, rejected, dropped as moot or
@@ -850,7 +547,7 @@ class VaultService(
         for (plan in plans) {
             // What the browser decrypted for it: taken by the plan, or not needed any more.
             if (plan.ops.any { it is Decrypt }) {
-                runCatching { clearDecrypted(cacheDir.resolve(DECRYPT).resolve(plan.id), snapshot) }
+                setAside.clearDecrypted(plan.id, snapshot)
             }
             for (listener in deciders) {
                 runCatching { listener(plan) }
@@ -883,7 +580,7 @@ class VaultService(
     /** [apply], also naming the other waiting plans it made moot and dropped. */
     @Synchronized
     fun applyPlan(planId: String): ApplyResult {
-        val result = locked { applyLocked(planId) }
+        val result = lock.held { applyLocked(planId) }
         decided(listOfNotNull(result.plan) + result.dropped)
         return result
     }
@@ -911,9 +608,9 @@ class VaultService(
             }
         forgetVectors?.invoke()
         phases.mark("plan")
-        val written = journal(current)?.append(applied.events) ?: applied.events
-        forgetText(current, applied.sealed, applied.notesOnly, plan)
-        undoLog(current)?.append(applied.undo)
+        val written = logs.journal(current)?.append(applied.events) ?: applied.events
+        logs.forgetText(current, applied.sealed, applied.notesOnly, plan)
+        logs.undoLog(current)?.append(applied.undo)
         plans.delete(planId)
         phases.mark("logs")
         rebaseline(phases)
@@ -968,52 +665,14 @@ class VaultService(
         val plan = plan(planId) ?: throw IllegalArgumentException("no pending plan $planId")
         require(plan.ops.any { it is Decrypt && it.doc == docId }) { "plan $planId does not decrypt $docId" }
         val doc = snapshot?.document(docId) ?: throw IllegalArgumentException("no document $docId")
-        val expected = doc.meta.plainSha256
-        require(doc.encrypted && expected != null && ID.matches(planId) && ID.matches(docId)) {
-            "${doc.fileName} is not a file chiro encrypted"
-        }
-        // A plain file is never longer than its encrypted one.
-        val limit = runCatching { Files.size(vault.resolve(doc.path)) }.getOrDefault(0L)
-        val dir = cacheDir.resolve(DECRYPT).resolve(planId)
-        CacheDir.ensure(cacheDir)
-        Files.createDirectories(dir)
-        val part = Files.createTempFile(dir, "$docId-", ".part")
-        try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            var total = 0L
-            Files.newOutputStream(part).use { out ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    total += read
-                    require(total <= limit) { "that is not the file of ${doc.plainName}: it is longer" }
-                    digest.update(buffer, 0, read)
-                    out.write(buffer, 0, read)
-                }
-            }
-            val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            require(hash == expected) {
-                "that is not the file of ${doc.plainName}: its SHA-256 is not the one chiro kept when it encrypted it"
-            }
-            Files.move(part, dir.resolve(docId), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } finally {
-            Files.deleteIfExists(part)
-        }
+        setAside.keepDecrypted(planId, docId, doc, input)
     }
 
     /** Whether the plain file of [docId] waits for plan [planId] ([stageDecrypted]). */
     fun decryptedStaged(
         planId: String,
         docId: String,
-    ): Boolean =
-        ID.matches(planId) &&
-            ID.matches(docId) &&
-            cacheDir
-                .resolve(DECRYPT)
-                .resolve(planId)
-                .resolve(docId)
-                .exists()
+    ): Boolean = setAside.hasDecrypted(planId, docId)
 
     /** A new plan that reverses an applied one, for review like any other. */
     @Synchronized
@@ -1021,12 +680,12 @@ class VaultService(
         planId: String,
         by: String = "user",
     ): Plan =
-        locked {
+        lock.held {
             val current = snapshot ?: run { syncLocked(false) }.let { snapshot!! }
-            val found = undoLog(current)?.find(planId) ?: throw IllegalArgumentException("no applied plan $planId")
+            val found = logs.undoLog(current)?.find(planId) ?: throw IllegalArgumentException("no applied plan $planId")
             // Whatever the log still holds: no step writes earlier text of a document that is
             // encrypted today, where it would land in the readable notes beside the encrypted file.
-            val (encrypted, files) = encryptedOf(current)
+            val (encrypted, files) = logs.encryptedOf(current)
             val record = found.withoutTextOf(encrypted, files)
             // chiro's repairs leave nothing to undo: the next sync would only make them again.
             if (record.inverse.isEmpty()) {
@@ -1051,45 +710,11 @@ class VaultService(
      * Runs [block] while no plan applies and no sync writes: a backup's second pass reads the
      * vault so. Readers do not wait.
      */
-    fun <T> exclusive(block: () -> T): T = locked(block)
-
-    /**
-     * Serialises vault writers across processes (the server's watcher and a `chiro` command in the
-     * same container) with a lock on `.chiro/lock`; re-entrant within a thread. Refused with
-     * [NotAVault] on a folder that holds files but no vault: every write of this service starts
-     * here, so nothing is written there, not even `.chiro/`.
-     */
-    private fun <T> locked(block: () -> T): T {
-        // In-process first: a second file lock in the same JVM throws instead of waiting.
-        val local = LOCKS.computeIfAbsent(vault.toAbsolutePath().normalize()) { ReentrantLock() }
-        local.lock()
-        try {
-            if (local.holdCount > 1) return block()
-            NotAVault.of(vault)?.let { throw it }
-            CacheDir.ensure(cacheDir)
-            val lockFile = cacheDir.resolve("lock")
-            FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
-                channel.lock().use { return block() }
-            }
-        } finally {
-            local.unlock()
-        }
-    }
+    fun <T> exclusive(block: () -> T): T = lock.held(block)
 
     companion object {
-        private val LOCKS = ConcurrentHashMap<Path, ReentrantLock>()
-
-        /** How long the server waits before it tries embedding again after the embedder failed. */
-        private const val RETRY_MINUTES = 10L
-
         /** Who chiro's own scheduled jobs and repairs are, in plans and logs. */
-        private const val CHIRO = "chiro"
-
-        /** In `.chiro/`: the files the owner's browser decrypted, by plan and document. */
-        private const val DECRYPT = "decrypt"
-
-        /** A plan's or a document's id: a ULID. */
-        private val ID = Regex("[0-9A-HJKMNP-TV-Z]{26}")
+        internal const val CHIRO = "chiro"
 
         /** A sync or apply that takes this long is logged at INFO, with where the time went. */
         private const val SLOW_MILLIS = 1000L
@@ -1100,107 +725,21 @@ class VaultService(
         private fun millisSince(start: Long) = (System.nanoTime() - start) / 1_000_000
     }
 
-    /** A document in the trash, and when the daily purge deletes it. */
-    data class TrashEntry(
-        val document: Document,
-        /** The first day it may be purged; null when the entry lacks `trashed_at` or `trashed_from`. */
-        val purgeOn: LocalDate?,
-        /** Held: no purge deletes it, however old. */
-        val held: Boolean,
-    ) {
-        fun due(today: LocalDate) = purgeOn != null && !held && !today.isBefore(purgeOn)
-    }
-
     /** Everything in the trash, with its purge day: the nearest `trash_retention_days` on its original path. */
     @Synchronized
     fun trash(today: LocalDate = today()): List<TrashEntry> =
-        locked {
+        lock.held {
             val current = snapshot ?: run { syncLocked(false) }.let { snapshot!! }
-            trashEntries(current, today)
+            trash.documents(current, today)
         }
-
-    private fun trashEntries(
-        current: VaultSnapshot,
-        today: LocalDate,
-    ): List<TrashEntry> {
-        val policies = Policies.of(current)
-        // A folder that is gone still counts by the note it left in the trash.
-        val notes = current.folderNotesWithTrashed()
-        val resolver = policies?.let { TierResolver(it, notes, today) }
-        return current.documents
-            .filter { it.location.zone == Location.Zone.TRASH }
-            .sortedBy { it.path }
-            .map { document ->
-                val at = document.meta.trashedAt
-                val from = document.meta.trashedFrom
-                val home = from?.let { Location.of(it) }
-                val days =
-                    home?.chain?.reversed()?.firstNotNullOfOrNull { notes[it]?.trashRetentionDays }
-                        ?: policies?.trashRetentionDays
-                val purgeOn =
-                    if (at != null && days != null && home != null) {
-                        LocalDate.ofInstant(at, zone).plusDays(days.toLong())
-                    } else {
-                        null
-                    }
-                val held = home != null && resolver?.resolve(document.copy(location = home))?.held == true
-                TrashEntry(document, purgeOn, held)
-            }
-    }
-
-    /**
-     * A folder note in the trash: the first day the purge may take it, null without a
-     * `trashed_at`; whether it is held; and how many documents trashed from its folder are still in
-     * the trash, which keep it there.
-     */
-    data class TrashedFolderEntry(
-        val note: TrashedFolderNote,
-        val purgeOn: LocalDate?,
-        val held: Boolean,
-        val documents: Int,
-    ) {
-        fun due(today: LocalDate) = documents == 0 && purgeOn != null && !held && !today.isBefore(purgeOn)
-    }
 
     /** The folder notes in the trash, with their purge day. */
     @Synchronized
     fun trashedFolders(today: LocalDate = today()): List<TrashedFolderEntry> =
-        locked {
+        lock.held {
             val current = snapshot ?: run { syncLocked(false) }.let { snapshot!! }
-            trashedFolderEntries(current, today)
+            trash.folders(current, today)
         }
-
-    private fun trashedFolderEntries(
-        current: VaultSnapshot,
-        today: LocalDate,
-    ): List<TrashedFolderEntry> {
-        val policies = Policies.of(current)
-        val notes = current.folderNotesWithTrashed()
-        val trashed = current.documents.filter { it.location.zone == Location.Zone.TRASH }
-        return current.trashedFolderNotes.sortedBy { it.path }.map { entry ->
-            // Its own settings count for it, as for a document trashed from that folder.
-            val chain = Location.of(entry.folder).chain
-            val own = chain.associateWith { notes[it] } + (entry.folder to entry.note)
-            val days =
-                chain.reversed().firstNotNullOfOrNull { own[it]?.trashRetentionDays } ?: policies?.trashRetentionDays
-            val purgeOn =
-                entry.trashedAt?.let { at ->
-                    days?.let { LocalDate.ofInstant(at, zone).plusDays(it.toLong()) }
-                }
-            val held = chain.any { own[it]?.hold?.activeOn(today) == true }
-            TrashedFolderEntry(
-                entry,
-                purgeOn,
-                held,
-                trashed.count { d ->
-                    d.meta.trashedFrom
-                        ?.trim('/')
-                        ?.let { it == entry.folder || it.startsWith("${entry.folder}/") } ==
-                        true
-                },
-            )
-        }
-    }
 
     /**
      * Deletes trashed documents for good, the only way chiro removes a file: those
@@ -1217,52 +756,11 @@ class VaultService(
         /** Only these documents (by id), due or not; held ones still stay. */
         only: Set<String>? = null,
     ): List<JournalEvent> =
-        locked {
+        lock.held {
             val current = currentLocked()
-            if (Policies.of(current) == null) return@locked emptyList()
-            val purged = mutableListOf<JournalEvent>()
-            for (entry in trashEntries(current, today)) {
-                if (only != null && entry.document.meta.id !in only) continue
-                if (entry.held || !(everything || only != null || entry.due(today))) continue
-                val document = entry.document
-                // The document's own files, then its entry folder once that is empty: never more.
-                listOfNotNull(document.path, document.notesPath).forEach { Files.deleteIfExists(vault.resolve(it)) }
-                val folder = vault.resolve(document.location.folder)
-                if (document.location.folder != ".trash" && Files.isDirectory(folder)) {
-                    Files.list(folder).use { if (it.findAny().isEmpty) Files.delete(folder) }
-                }
-                purged +=
-                    JournalEvent(
-                        type = JournalEvent.DOCUMENT_PURGED,
-                        by = by,
-                        doc = document.meta.id,
-                        path = document.path,
-                    )
-            }
-            // Folder notes last: once nothing trashed from their folder is left, when due or emptied.
-            val left =
-                trashEntries(current, today)
-                    .filter { e -> purged.none { it.doc == e.document.meta.id && it.path == e.document.path } }
-                    .mapNotNull {
-                        it.document.meta.trashedFrom
-                            ?.trim('/')
-                    }.toSet()
-            for (entry in trashedFolderEntries(current, today)) {
-                val folder = entry.note.folder
-                if (only != null || entry.held || left.any { it == folder || it.startsWith("$folder/") }) continue
-                if (!everything && (entry.purgeOn == null || today.isBefore(entry.purgeOn))) continue
-                val file = vault.resolve(entry.note.path)
-                Files.deleteIfExists(file)
-                Files.list(file.parent).use { if (it.findAny().isEmpty) Files.delete(file.parent) }
-                purged +=
-                    JournalEvent(
-                        type = JournalEvent.FOLDER_PURGED,
-                        by = by,
-                        path = entry.note.path,
-                        from = entry.note.folder,
-                    )
-            }
-            val written = journal(current)?.append(purged) ?: purged
+            if (Policies.of(current) == null) return@held emptyList()
+            val purged = trash.purge(current, today, by, everything, only)
+            val written = logs.journal(current)?.append(purged) ?: purged
             if (purged.isNotEmpty()) rebaseline()
             written
         }
@@ -1282,9 +780,9 @@ class VaultService(
         name: String,
         edit: (text: String?, snapshot: VaultSnapshot) -> Pair<String?, List<JournalEvent>>,
     ): List<JournalEvent> =
-        locked {
+        lock.held {
             val current = currentLocked()
-            val folder = chiroFolder(current) ?: throw IllegalStateException("the vault has no policies.yaml")
+            val folder = logs.chiroFolder(current) ?: throw IllegalStateException("the vault has no policies.yaml")
             val file = folder.resolve(name)
             val (text, events) = edit(file.takeIf { it.exists() }?.readText(), current)
             val path = vault.relativize(file).joinToString("/")
@@ -1299,7 +797,7 @@ class VaultService(
             }
             // The snapshot does not show the new file: the next change reads the vault first.
             scannedAt = -1L
-            journal(current)?.append(events) ?: events
+            logs.journal(current)?.append(events) ?: events
         }
 
     /**
@@ -1315,7 +813,7 @@ class VaultService(
         folder: String,
         edit: (text: String?, snapshot: VaultSnapshot) -> Pair<String, List<JournalEvent>>,
     ): List<JournalEvent> =
-        locked {
+        lock.held {
             val current = currentLocked()
             val dir = vault.resolve(folder).normalize()
             require(dir.startsWith(vault.normalize()) && Files.isDirectory(dir)) { "no folder $folder" }
@@ -1327,7 +825,7 @@ class VaultService(
             }
             val (text, events) = edit(file.takeIf { it.exists() }?.readText(), current)
             DurableFile.replace(file, text, temp = dir.resolve(".$name.md.tmp"))
-            val written = journal(current)?.append(events) ?: events
+            val written = logs.journal(current)?.append(events) ?: events
             rebaseline()
             written
         }
@@ -1339,7 +837,7 @@ class VaultService(
      */
     @Synchronized
     fun create(make: (Path) -> Unit): List<JournalEvent> =
-        locked {
+        lock.held {
             require(
                 VaultInitializer.isBlank(vault),
             ) { "the vault folder is not empty: it holds a vault or other files" }
@@ -1347,22 +845,13 @@ class VaultService(
             syncLocked(full = false)
         }
 
-    fun journal(): Journal? = snapshot?.let { journal(it) }
+    fun journal(): Journal? = snapshot?.let { logs.journal(it) }
 
     /** Every applied plan in the undo log, oldest first: what the web app lists to undo. */
-    fun appliedPlans(): List<UndoRecord> = snapshot?.let { undoLog(it) }?.all().orEmpty()
+    fun appliedPlans(): List<UndoRecord> = snapshot?.let { logs.undoLog(it) }?.all().orEmpty()
 
     /** The audit log in `00-09 System/01 …/audit/`; null for a vault without policies.yaml. */
-    fun audit(): AuditLog? = snapshot?.let { audit(it) }
-
-    private fun audit(snapshot: VaultSnapshot): AuditLog? =
-        chiroFolder(snapshot)?.let {
-            AuditLog(it.resolve("audit"), clock, sent = cacheDir.resolve(AuditLog.SENT), marks = auditMarks)
-        }
-
-    /** What the months of the undo log and of the audit log hold, so that encrypting a document reads only some. */
-    private val undoMarks = LogMarks()
-    private val auditMarks = LogMarks()
+    fun audit(): AuditLog? = snapshot?.let { logs.audit(it) }
 
     val filedDocuments: Int get() = snapshot?.documents?.count { it.location.zone == Location.Zone.VAULT } ?: 0
     val inboxDocuments: Int get() = snapshot?.documents?.count { it.location.zone == Location.Zone.INBOX } ?: 0
@@ -1392,13 +881,6 @@ class VaultService(
         return scanned
     }
 
-    /** `search_model`, read on every sync so a change applies without a restart; the server only. */
-    private fun searchModel(current: VaultSnapshot) {
-        if (embedding == null || embedder == null) return
-        val keep = runCatching { Policies.of(current)?.searchModelKeep }.getOrNull() ?: return
-        embedder.keepLoaded(keep)
-    }
-
     /** Takes the vault as it is now as the known state, without journalling: chiro made the change. */
     private fun rebaseline(phases: Phases? = null) {
         val scanned = scan()
@@ -1406,28 +888,11 @@ class VaultService(
         VaultState.of(scanned).save(stateFile)
         snapshot = scanned
         scannedAt = scanMark
-        searchModel(scanned)
+        search.keepModel(scanned)
         lastSync = clock.instant()
         phases?.mark("state")
-        refreshIndex(scanned)
+        search.refresh(scanned)
         phases?.mark("index")
-    }
-
-    /** Where a change spent its time, for the log. */
-    private class Phases {
-        private val start = System.nanoTime()
-        private var last = start
-        private val parts = mutableListOf<String>()
-
-        fun mark(name: String) {
-            val now = System.nanoTime()
-            parts += "$name ${(now - last) / 1_000_000} ms"
-            last = now
-        }
-
-        val total: Long get() = (System.nanoTime() - start) / 1_000_000
-
-        override fun toString() = parts.joinToString(", ")
     }
 
     private fun engine(snapshot: VaultSnapshot): PlanEngine {
@@ -1435,18 +900,4 @@ class VaultService(
         val encryption = EncryptionState.of(snapshot, keyPin)
         return PlanEngine(vault, snapshot, Policies.of(snapshot), clock, zone, encryption.active, encryption.refused)
     }
-
-    private fun chiroFolder(snapshot: VaultSnapshot): Path? =
-        snapshot.systemFiles
-            .firstOrNull { it.endsWith("/policies.yaml") }
-            ?.let { vault.resolve(it.substringBeforeLast('/')) }
-
-    /** The logs live beside policies.yaml in `00-09 System/01 …`; a vault without one has none yet. */
-    private fun journal(snapshot: VaultSnapshot): Journal? =
-        chiroFolder(snapshot)?.let { Journal(it.resolve("journal"), clock) }
-
-    private fun undoLog(snapshot: VaultSnapshot): UndoLog? =
-        chiroFolder(snapshot)?.let {
-            UndoLog(it.resolve("undo"), clock, undoMarks)
-        }
 }
