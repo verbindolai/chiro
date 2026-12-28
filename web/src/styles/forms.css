@@ -1,0 +1,391 @@
+/* --- Shared pieces -------------------------------------------------------------- */
+
+/* A form or a wizard: the header across, an 880 px column under the title, the help rail beside it.
+   The column holds the form and its actions, so a sticky action bar sticks for the column's length. */
+.form-page {
+  display: grid;
+  grid-template-columns: minmax(0, 55rem);
+  column-gap: 2rem;
+  align-items: start;
+}
+
+.form-page.with-rail {
+  grid-template-columns: minmax(0, 55rem) 18rem;
+}
+
+.form-page-head {
+  grid-column: 1 / -1;
+  margin-bottom: 1.5rem;
+}
+
+.form-page-head .page-header {
+  margin-bottom: 0;
+}
+
+.form-page-column {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.form-page-main {
+  min-width: 0;
+}
+
+.form-page-actions {
+  position: sticky;
+  bottom: var(--tabbar);
+  z-index: 10;
+}
+
+/* The bar inside sticks with its cell. */
+.form-page-actions .action-bar.sticky {
+  position: static;
+}
+
+.help-rail {
+  background: var(--surface-2);
+  border-radius: var(--radius-lg);
+  padding: 1rem 1.1rem;
+  display: grid;
+  gap: 0.75rem;
+  font-size: var(--fs-small);
+  position: sticky;
+  top: 1.5rem;
+  min-width: 0;
+}
+
+.help-rail h2 {
+  margin: 0;
+}
+
+.help-rail p,
+.help-rail ul {
+  margin: 0;
+}
+
+.help-rail code {
+  overflow-wrap: anywhere;
+}
+
+/* Narrower: one column, the rail after the form and before its actions, which stick to the end. */
+@media (max-width: 1180px) {
+  .form-page.with-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    max-width: 55rem;
+  }
+
+  .form-page.with-rail .form-page-column {
+    display: contents;
+  }
+
+  .form-page.with-rail .form-page-actions {
+    order: 2;
+  }
+
+  .help-rail {
+    position: static;
+    margin-top: 1.25rem;
+  }
+}
+
+/* The buttons that end a form, a step or a dialog: the way forward at the right, Back far left. */
+.action-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.action-start {
+  display: flex;
+  gap: 0.5rem;
+  margin-right: auto;
+}
+
+.action-end {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Sticky at the bottom of the screen while the form scrolls; above the tab bar on a phone. */
+.action-bar.sticky {
+  position: sticky;
+  bottom: var(--tabbar);
+  z-index: 10;
+  margin-top: 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+/* In a surface the bar has the surface's colour, not the page's. */
+.surface .action-bar.sticky {
+  background: var(--surface-2);
+}
+
+/* Tiles: equal height in their grid, an icon, a name and one line. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 0.6rem;
+}
+
+.tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  column-gap: 0.75rem;
+  row-gap: 0.1rem;
+  min-height: 4rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  white-space: normal;
+}
+
+button.tile:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+
+button.tile[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--accent-soft);
+}
+
+.tile-icon {
+  grid-row: 1 / span 2;
+  color: var(--muted);
+}
+
+button.tile[aria-pressed='true'] .tile-icon {
+  color: var(--accent);
+}
+
+.tile.no-icon {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tile-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tile-line {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.tile.no-icon .tile-name,
+.tile.no-icon .tile-line {
+  grid-column: 1;
+}
+
+/* Unavailable: dashed and muted, and its line says why. */
+.tile.off {
+  background: none;
+  border-style: dashed;
+  border-color: var(--line-strong);
+}
+
+.tile.off .tile-name,
+.tile.off .tile-icon {
+  color: var(--faint);
+}
+
+/* A wizard's steps: one segment each, the done ones and the current in the accent. */
+.stepper {
+  margin-top: 1rem;
+}
+
+.stepper-bar {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+}
+
+.stepper-bar li {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.stepper-bar li.done,
+.stepper-bar li.current {
+  background: var(--accent);
+}
+
+.stepper-text {
+  margin: 0.45rem 0 0;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.stepper-text b {
+  color: var(--text);
+}
+
+.wizard-head {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.wizard-head .page-title {
+  min-width: 0;
+}
+
+.wizard-step {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.wizard-step h2 {
+  margin: 0;
+}
+
+/* A group of tiles under a small heading. */
+.tile-group {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.tile-group-name {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* A list of what something needs, each with its mark: ✓ set, ✕ missing, ! recommended. */
+.needs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.needs li {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  column-gap: 0.45rem;
+  row-gap: 0.1rem;
+  align-items: baseline;
+}
+
+.needs li > :not(.need-mark) {
+  grid-column: 2;
+}
+
+.need-mark {
+  font-weight: 600;
+  text-align: center;
+}
+
+.need-mark.ok {
+  color: var(--ok);
+}
+
+.need-mark.bad {
+  color: var(--danger);
+}
+
+.need-mark.warn {
+  color: var(--warn);
+}
+
+.need-mark.faint {
+  color: var(--faint);
+}
+
+/* Steps the owner takes by hand, numbered. */
+.how-steps {
+  margin: 0;
+  padding-left: 1.3rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.how-steps li::marker {
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  /* Tiles become full-width rows; the dialogs, sheets from below. */
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    gap: 0.45rem;
+  }
+
+  .tile {
+    min-height: 3.5rem;
+  }
+
+  .action-bar.sticky {
+    margin-inline: -0.9rem;
+    padding: 0.6rem 0.9rem calc(0.6rem);
+  }
+
+  .action-bar.sticky .action-end {
+    flex: 1;
+    flex-wrap: nowrap;
+  }
+
+  .action-bar.sticky .action-end > button {
+    flex: 1;
+    justify-content: center;
+  }
+
+  dialog.confirm-dialog {
+    margin: auto 0 0;
+    width: var(--view-width);
+    max-height: calc(var(--view-height) - 1rem - env(safe-area-inset-top));
+    border-radius: 16px 16px 0 0;
+  }
+
+  /* Side by side while they fit; else one above the other, the way forward on top. */
+  .dialog-body .action-bar,
+  .dialog-body .action-end {
+    flex-wrap: wrap-reverse;
+  }
+
+  .dialog-body .action-bar {
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  }
+
+  .dialog-body .action-end {
+    flex: 1;
+  }
+
+  .dialog-body .action-end > button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+/* A step's own numbered list holds the snippet under its line. */
+.how-lines {
+  display: grid;
+  gap: 0.6rem;
+}

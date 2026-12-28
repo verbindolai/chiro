@@ -1,0 +1,215 @@
+/* --- Document lists ------------------------------------------------------------------------ */
+
+/* One line per document: tier, title, from, number, date. Hairlines between rows, no box. */
+.doc-list {
+  display: flex;
+  flex-direction: column;
+  --doc-grid: 1.25rem minmax(0, 1fr) minmax(0, 9.5rem) 4.75rem 5.75rem;
+}
+
+.doc-head,
+.doc-row {
+  display: grid;
+  grid-template-columns: var(--doc-grid);
+  column-gap: 0.75rem;
+  align-items: center;
+}
+
+.doc-head {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  padding: 0 0.5rem 0.35rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.doc-row + .doc-row {
+  border-top: 1px solid var(--line);
+}
+
+.doc-row {
+  padding: 0.45rem 0.5rem;
+  color: var(--text);
+  min-height: 2.4rem;
+}
+
+.doc-row:hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
+
+.doc-tier {
+  display: flex;
+}
+
+.doc-main {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.doc-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.doc-from {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-where {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--fs-small);
+  color: var(--muted);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.doc-where .folder-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.doc-date {
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.jd {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1em;
+  color: var(--muted);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.folder-name {
+  display: inline-flex;
+  gap: 0.4em;
+  min-width: 0;
+  align-items: baseline;
+}
+
+.folder-name .area {
+  align-self: center;
+}
+
+.folder-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* On a phone a document takes two lines: the title, then date, from and number. */
+@media (max-width: 640px) {
+  .doc-head {
+    display: none;
+  }
+
+  .doc-row {
+    grid-template-columns: 1.25rem auto minmax(0, 1fr) auto;
+    grid-template-areas: 'tier main main main' 'tier date from where';
+    row-gap: 0.1rem;
+    padding: 0.6rem 0.25rem;
+    align-items: baseline;
+  }
+
+  .doc-tier {
+    grid-area: tier;
+    align-self: start;
+    padding-top: 0.15rem;
+  }
+
+  .doc-main {
+    grid-area: main;
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .doc-title {
+    white-space: normal;
+  }
+
+  .doc-date {
+    grid-area: date;
+    font-size: var(--fs-small);
+    text-align: left;
+  }
+
+  .doc-from {
+    grid-area: from;
+    font-size: var(--fs-small);
+  }
+
+  .doc-where {
+    grid-area: where;
+  }
+}
+
+/* Menu: a button with less used actions under it (ui.tsx). */
+.menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.3rem);
+  z-index: 20;
+  min-width: 12rem;
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-body);
+  text-align: left;
+  justify-content: flex-start;
+}
+
+.menu-item:hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
+
+/* The last item of a menu, under a hairline, when it loses something. Its dialog carries the red
+   fill; here only the text is red, so `button.danger`'s fill must not reach it. */
+.menu-item.danger,
+button.menu-item.danger,
+button.menu-item.danger:hover:not(:disabled) {
+  color: var(--danger);
+  background: none;
+  border-color: transparent;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 6px 6px;
+  margin-top: 0.2rem;
+  filter: none;
+}
+
+button.menu-item.danger:hover:not(:disabled) {
+  background: var(--surface-2);
+}

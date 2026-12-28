@@ -1,0 +1,328 @@
+/* --- Document ------------------------------------------------------------------------------ */
+
+.doc-headline {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: -0.9rem 0 1rem;
+}
+
+.document {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  /* minmax(0, …): the tab row scrolls in its column instead of widening the page on a phone. */
+  .document {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0.75rem;
+  overflow-x: auto;
+}
+
+.tab {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  padding: 0.45rem 0.7rem;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .tabs {
+    gap: 0;
+  }
+
+  .tab {
+    padding-inline: 0.55rem;
+  }
+}
+
+.tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+
+.tab:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+
+iframe.pdf {
+  width: 100%;
+  height: calc(100vh - 12rem);
+  min-height: 30rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.image-frame {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.5rem;
+  text-align: center;
+}
+
+.image-frame img {
+  max-width: 100%;
+  height: auto;
+}
+
+pre.extracted {
+  max-height: 70vh;
+  overflow: auto;
+  font-size: var(--fs-small);
+}
+
+mark.placeholder {
+  background: var(--ask-bg);
+  color: var(--ask);
+  border-radius: 4px;
+  padding: 0 0.15rem;
+  font-weight: 600;
+}
+
+.why {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.segmented button {
+  border: none;
+  border-radius: 0;
+  font-size: var(--fs-small);
+  padding: 0.25rem 0.7rem;
+  color: var(--muted);
+}
+
+.segmented button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.history {
+  list-style: none;
+  padding-left: 1rem;
+}
+
+.history li {
+  padding: 0.4rem 0;
+}
+
+.history li + li {
+  border-top: 1px solid var(--line);
+}
+
+.history-type {
+  font-weight: 600;
+}
+
+.move {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.markdown {
+  overflow-wrap: anywhere;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown blockquote {
+  border-left: 3px solid var(--line);
+  margin: 0.5rem 0;
+  padding-left: 0.8rem;
+  color: var(--muted);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+/* A table scrolls sideways rather than break its words letter by letter. */
+.markdown .table-wrap {
+  overflow-wrap: normal;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+tbody > tr:last-child > td {
+  border-bottom: none;
+}
+
+th {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* A list, as every other: rows with a line between them, no box. */
+table.list {
+  margin-bottom: 1rem;
+}
+
+table.list td {
+  padding-block: 0.6rem;
+}
+
+/* A row's button stands beside its first line without making the row higher. */
+table.list td.actions > button {
+  margin-block: -0.35rem;
+}
+
+/* A name without spaces breaks rather than push the buttons off the screen. */
+table.phone-cards td {
+  overflow-wrap: anywhere;
+}
+
+/* A table of class "phone-cards" turns into one card per row on a phone; each cell names its column. */
+@media (max-width: 640px) {
+  table.phone-cards,
+  table.phone-cards tbody,
+  table.phone-cards tr,
+  table.phone-cards td {
+    display: block;
+    width: 100%;
+  }
+
+  table.phone-cards thead {
+    display: none;
+  }
+
+  table.phone-cards tr {
+    display: grid;
+    gap: 0.3rem;
+    padding: 0.7rem 0.5rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  table.phone-cards tr:last-child {
+    border-bottom: none;
+  }
+
+  table.phone-cards td,
+  table.compact.phone-cards td {
+    padding: 0;
+    border: none;
+  }
+
+  table.phone-cards td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--muted);
+  }
+
+  /* "Trashed: 5 minutes ago by you" is one line. */
+  table.phone-cards td[data-label] > div {
+    display: inline;
+    margin-left: 0.3rem;
+  }
+
+  table.phone-cards td.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding-top: 0.2rem;
+  }
+
+  table.phone-cards td.actions > button {
+    margin-block: 0;
+  }
+
+  table.phone-cards td.actions:empty {
+    display: none;
+  }
+
+  /* A ghost button has no edge to see: its text lines up with the card's. */
+  table.phone-cards td.actions > button.ghost:first-child {
+    margin-left: -0.85rem;
+  }
+
+  /* A row with one button: beside the text, not under it. */
+  table.one-action tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+  }
+
+  table.one-action td {
+    grid-column: 1;
+  }
+
+  table.phone-cards.one-action td.actions {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    align-self: center;
+    width: auto;
+    padding: 0;
+  }
+
+  table.phone-cards.one-action td.actions > button.ghost {
+    margin: 0 -0.5rem 0 0;
+  }
+}
+
+td.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.inline-form {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0.5rem 0;
+}
+
+.inline-form input {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.inline-form + h3 {
+  margin-top: 1.25rem;
+}
+
+.pair-link {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}

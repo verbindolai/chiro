@@ -250,7 +250,7 @@ function Request({ r, onDecided }: { r: ApprovalView; onDecided: (message: strin
       </p>
       <Payload text={r.payload ?? '(no text)'} label={`Exactly what it would get${r.redacted ? ', redacted' : ''}`} />
       {error && <ErrorBox error={error} />}
-      {/* On a phone the three stand as full-width rows, the approval on top (index.css). */}
+      {/* On a phone the three stand as full-width rows, the approval on top (styles/phone.css). */}
       <div className="request-actions">
         <ActionBar
           start={

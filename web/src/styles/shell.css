@@ -1,0 +1,325 @@
+/* --- Shell --------------------------------------------------------------------------------- */
+
+.shell {
+  display: grid;
+  grid-template-columns: 15rem 1fr;
+  min-height: 100vh;
+}
+
+.icon {
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The wordmark: "ch", the keyhole as the "i", "ro". */
+.wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  font-weight: 750;
+  font-size: var(--fs-title);
+  letter-spacing: -0.035em;
+  line-height: 1;
+  color: var(--text);
+}
+
+.wordmark .keyhole {
+  height: 0.98em;
+  width: 0.4em;
+  margin: 0 0.035em 0 0.02em;
+  fill: var(--accent);
+  position: relative;
+  top: 0.02em;
+}
+
+.brand {
+  color: var(--text);
+  display: inline-flex;
+}
+
+.brand:hover {
+  text-decoration: none;
+}
+
+.topbar,
+.tabbar,
+.scrim {
+  display: none;
+}
+
+.sidebar {
+  background: var(--chrome);
+  border-right: 1px solid var(--line);
+  padding: 1.1rem 0.75rem 0.75rem;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.sidebar-brand {
+  padding: 0 0.6rem 0.4rem;
+}
+
+/* The search palette's button: it looks like a field and stays on every page. */
+.sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--fs-body);
+  text-align: left;
+}
+
+.sidebar-search span {
+  flex: 1;
+}
+
+.sidebar-search:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.topbar-search {
+  margin-left: auto;
+  color: var(--text);
+}
+
+/* A command that must not break at a hyphen. */
+.nowrap {
+  white-space: nowrap;
+}
+
+kbd {
+  font: var(--fs-small) var(--mono);
+  line-height: 1.35;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 0 0.3rem;
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.nav-group-title {
+  margin: 0.5rem 0.6rem 0.25rem;
+  font-size: var(--fs-small);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.sidebar ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sidebar li a {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.38rem 0.6rem;
+  border-radius: var(--radius);
+  color: var(--text);
+}
+
+.sidebar li a .icon {
+  color: var(--muted);
+}
+
+.sidebar li a:hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
+
+.sidebar li a.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.sidebar li a.active .icon {
+  color: var(--accent);
+}
+
+.nav-label {
+  flex: 1;
+}
+
+.sidebar .count,
+.tabbar .badge {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-radius: 999px;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  padding: 0 0.45rem;
+  line-height: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Which chiro this is, the way to the Server page, and beside it the reload. */
+.sidebar-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.4rem 0.25rem 0 0.6rem;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-small);
+}
+
+.sidebar-foot a {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+}
+
+.sidebar-foot .icon-button {
+  flex: none;
+  display: flex;
+}
+
+.content {
+  padding: 1.5rem 2rem 4rem;
+  width: 100%;
+  min-width: 0;
+}
+
+/* One container for every page: lists use all of it, forms a column inside it. Centred
+   once the screen is wider, so a page's title stands in the same place on every page. */
+.frame {
+  max-width: 87.5rem;
+  margin-inline: auto;
+}
+
+@media (max-width: 760px) {
+  :root {
+    --tabbar: calc(3.6rem + env(safe-area-inset-bottom));
+  }
+
+  .shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: calc(0.55rem + env(safe-area-inset-top)) 1rem 0.55rem;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+
+  .sidebar {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: var(--tabbar);
+    width: min(18rem, 85vw);
+    height: auto;
+    z-index: 40;
+    padding-top: calc(1.1rem + env(safe-area-inset-top));
+    box-shadow: 0 8px 32px rgb(0 0 0 / 30%);
+  }
+
+  .sidebar.open {
+    display: flex;
+  }
+
+  .sidebar-search kbd {
+    display: none;
+  }
+
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0 0 var(--tabbar);
+    background: rgb(0 0 0 / 35%);
+    z-index: 35;
+  }
+
+  .tabbar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    background: var(--chrome);
+    border-top: 1px solid var(--line);
+    padding: 0.3rem 0.25rem env(safe-area-inset-bottom);
+    height: var(--tabbar);
+  }
+
+  .tabbar a,
+  .tabbar button {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1rem;
+    font-size: var(--fs-small);
+    color: var(--muted);
+    border: none;
+    background: none;
+    padding: 0.2rem 0;
+    border-radius: var(--radius);
+  }
+
+  .tabbar a:hover,
+  .tabbar button:hover:not(:disabled) {
+    text-decoration: none;
+    background: none;
+    color: var(--text);
+  }
+
+  .tabbar .active {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .tabbar .badge {
+    position: absolute;
+    top: 0;
+    left: calc(50% + 0.35rem);
+    font-size: var(--fs-small);
+    line-height: 1rem;
+    padding: 0 0.32rem;
+  }
+
+  .content {
+    padding: 1rem 0.9rem calc(var(--tabbar) + 2rem);
+  }
+}

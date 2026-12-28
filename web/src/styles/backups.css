@@ -1,0 +1,303 @@
+/* Backups: a calm card per target, a wizard that adds one, the rhythm they share. */
+/* Side by side on a wide screen: one card fills the row, two or three share it. */
+.backup-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22.5rem), 1fr));
+  align-items: start;
+  gap: 0.75rem;
+  margin-bottom: 1.75rem;
+}
+
+.backup-card {
+  display: grid;
+  gap: 0.35rem;
+}
+
+/* The dot, the name, its action and the menu stay on one line; a long name wraps, not the buttons. */
+.backup-card-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.backup-card-head h2 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A disk's folder under its name, on one line; Details has it whole. */
+.backup-card-head .backup-folder {
+  display: block;
+  font-weight: 400;
+  font-size: var(--fs-small);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
+.backup-card-body {
+  display: grid;
+  gap: 0.35rem;
+  margin-left: 1.35rem;
+  min-width: 0;
+}
+
+.backup-card-body p,
+.backup-card-body ul {
+  margin: 0;
+}
+
+.backup-line.bad {
+  color: var(--danger);
+}
+
+/* How a target stands: a dot in the colour of its state; a ring that turns while it works. */
+.backup-dot {
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.backup-dot.ok {
+  background: var(--ok);
+}
+
+.backup-dot.bad {
+  background: var(--danger);
+}
+
+.backup-dot.warn {
+  background: var(--warn);
+}
+
+.backup-dot.busy,
+.backup-spinner,
+.busy-ring {
+  background: none;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  animation: backup-turn 0.9s linear infinite;
+}
+
+.backup-spinner,
+.busy-ring {
+  flex-shrink: 0;
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+}
+
+/* What chiro still does with the open document, above its fields. */
+.inbox-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+@keyframes backup-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backup-dot.busy,
+  .backup-spinner,
+  .busy-ring {
+    animation: none;
+  }
+}
+
+.backup-card code,
+.wizard-step code,
+.backup-shared code {
+  overflow-wrap: anywhere;
+}
+
+.backup-card .warn,
+.wizard-step .warn,
+.need-word.warn {
+  color: var(--warn);
+}
+
+.backup-card .bad,
+.need-word.bad {
+  color: var(--danger);
+}
+
+.backup-card .ok {
+  color: var(--ok);
+}
+
+.backup-card .faint {
+  color: var(--faint);
+}
+
+.backup-details summary,
+.backup-raw summary,
+.backup-left-out summary {
+  font-size: var(--fs-small);
+}
+
+.backup-left-out summary {
+  font-size: var(--fs-body);
+}
+
+.backup-details .facts {
+  margin: 0.5rem 0 0.25rem;
+  font-size: var(--fs-small);
+}
+
+.backup-raw pre {
+  margin: 0.4rem 0 0;
+  font-family: var(--mono);
+  font-size: var(--fs-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+
+.backup-problems {
+  padding-left: 1.1rem;
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+
+.backup-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 2rem 1.75rem;
+}
+
+.backup-empty h2,
+.backup-empty p {
+  margin: 0;
+  max-width: 34rem;
+}
+
+.backup-empty .icon.warn {
+  color: var(--warn);
+}
+
+.backup-empty .primary {
+  margin-top: 0.5rem;
+}
+
+.backup-shared-facts {
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: 0.5rem 1.25rem;
+}
+
+.backup-left-out {
+  margin: 0;
+}
+
+.backup-left-out ul {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.backup-form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 55rem;
+}
+
+.backup-keep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.backup-keep label {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.backup-keep input {
+  width: 4.5rem;
+}
+
+.setting-label {
+  color: var(--muted);
+}
+
+.backup-progress {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.backup-progress li {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  column-gap: 0.6rem;
+  row-gap: 0.1rem;
+  align-items: baseline;
+}
+
+.backup-mark {
+  font-weight: 600;
+  text-align: center;
+}
+
+.backup-var-help {
+  grid-column: 2;
+}
+
+.backup-step.done .backup-mark {
+  color: var(--ok);
+}
+
+.backup-step.failed .backup-mark {
+  color: var(--danger);
+}
+
+.backup-step.later {
+  color: var(--muted);
+}
+
+.backup-snippet {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.85rem 1rem;
+}
+
+.backup-snippet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.backup-snippet pre {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: var(--fs-small);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.backup-snippet p {
+  margin: 0;
+}
+
+.backup-setup-failed p {
+  margin: 0 0 0.25rem;
+}

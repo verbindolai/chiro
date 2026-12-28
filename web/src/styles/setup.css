@@ -1,0 +1,420 @@
+/* --- Sign-in ------------------------------------------------------------------------------- */
+
+.sign-in {
+  max-width: 38rem;
+  margin: 10vh auto;
+  padding: 0 1rem;
+}
+
+.sign-in h1 {
+  margin-bottom: 1rem;
+}
+
+.sign-in .wordmark {
+  font-size: 3rem;
+}
+
+/* --- First setup, in the Register look -------------------------------- */
+
+.setup code {
+  overflow-wrap: anywhere;
+}
+
+a.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+a.button.primary:hover {
+  filter: brightness(1.08);
+  background: var(--accent);
+}
+
+/* The steps above the setup link's page and the vault step. */
+.setup-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.5rem;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.setup-steps li.current {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.setup-steps li.done {
+  color: var(--ok);
+}
+
+.setup-how li,
+.setup-how-list li {
+  margin-bottom: 0.5rem;
+}
+
+.setup-how-list code,
+.facts code {
+  overflow-wrap: anywhere;
+}
+
+.setup-form .field {
+  max-width: 22rem;
+}
+
+.setup-choices {
+  border: none;
+  padding: 0;
+  margin: 1rem 0;
+}
+
+.setup-choices legend {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  margin-bottom: 0.4rem;
+  padding: 0;
+}
+
+/* A choice is a row; the chosen one is a surface. */
+.choice {
+  display: flex;
+  flex-direction: row;
+  font-size: var(--fs-body);
+  color: var(--text);
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.7rem 0.9rem;
+  margin: 0 0 0.25rem;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+}
+
+.choice:hover {
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}
+
+.choice:has(input:checked) {
+  background: var(--surface-2);
+}
+
+.choice input {
+  /* A radio keeps its size beside a long label; a flex item would shrink it to a sliver. */
+  flex: none;
+  margin-top: 0.3rem;
+  accent-color: var(--accent);
+}
+
+.choice strong,
+.choice .muted {
+  display: block;
+}
+
+.setup-language {
+  max-width: 12rem;
+  margin-bottom: 0.75rem;
+}
+
+/* Children and studies belong to private papers: indented under it, off without it. */
+.choice.nested {
+  margin-left: 1.75rem;
+}
+
+.choice:has(input:disabled) {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.choice:has(input:disabled):hover {
+  background: none;
+}
+
+.setup-country {
+  max-width: 28rem;
+  margin-bottom: 0.75rem;
+}
+
+.setup-country select {
+  max-width: 14rem;
+}
+
+.setup-tree {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.setup-tree ul {
+  padding-left: 1.1rem;
+  color: var(--muted);
+}
+
+.setup-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* An import in the setup shows the Import page's sections and table: room for them. */
+.sign-in.setup:has(.panel) {
+  max-width: 62rem;
+}
+
+.new-vault {
+  margin: 0.75rem 0;
+}
+
+.new-vault label {
+  color: var(--text);
+  font-size: var(--fs-body);
+}
+
+.new-vault select {
+  max-width: 100%;
+}
+
+/* The steps page: the steps beside the open one; on a phone, above it. */
+.setup-layout {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+.setup-nav {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  position: sticky;
+  top: 1rem;
+}
+
+.setup-nav a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+
+.setup-nav a:hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
+
+.setup-nav a.current {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--surface-2);
+}
+
+.setup-mark {
+  display: inline-flex;
+  justify-content: center;
+  width: 1rem;
+  font-family: var(--mono);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.setup-nav a.done .setup-mark,
+.setup-checklist li.done .setup-mark {
+  color: var(--ok);
+}
+
+.setup-body {
+  max-width: 46rem;
+  min-width: 0;
+}
+
+.setup-body > .action-bar {
+  margin-top: 1.25rem;
+}
+
+.setup-body h3 {
+  margin-top: 1.5rem;
+}
+
+.setup-tiers td {
+  vertical-align: top;
+}
+
+.setup-tier {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.setup-default {
+  max-width: 16rem;
+  margin: 1rem 0;
+}
+
+.setup-rules {
+  padding-left: 1.1rem;
+}
+
+.setup-rules li {
+  margin-bottom: 0.3rem;
+}
+
+.setup-services {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+
+.setup-service-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  flex-wrap: wrap;
+}
+
+.setup-service-head .muted {
+  margin-left: auto;
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+
+.setup-service-head .dot {
+  margin-right: 0;
+}
+
+.setup-service p {
+  margin: 0.25rem 0 0;
+}
+
+.setup-how {
+  margin: 0.4rem 0 0;
+}
+
+.setup-how summary {
+  font-size: var(--fs-small);
+}
+
+.setup-link {
+  display: flex;
+  gap: 1.25rem;
+  align-items: flex-start;
+  margin: 0.75rem 0 1rem;
+}
+
+.setup-link p:first-child {
+  margin-top: 0;
+}
+
+/* Dark on light in either theme: every camera reads it. */
+.qr {
+  width: 11rem;
+  height: 11rem;
+  flex: none;
+  border-radius: var(--radius);
+}
+
+.snippet {
+  position: relative;
+  margin: 0.5rem 0 0.75rem;
+}
+
+.snippet pre {
+  margin: 0;
+  padding-right: 4.5rem;
+  font-size: var(--fs-small);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.snippet > button {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+}
+
+.setup-config-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.setup-key {
+  max-width: 12rem;
+}
+
+.setup-client .field {
+  max-width: 22rem;
+}
+
+/* The Overview's checklist. */
+.setup-card {
+  margin-bottom: 1.75rem;
+}
+
+/* The Overview's offer of pushes: one line and its two answers, beside each other where there is room. */
+.push-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.push-hint > p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.push-hint-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.push-hint > .notice {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.setup-checklist {
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.3rem 1rem;
+}
+
+.setup-checklist li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.setup-checklist li.done a {
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  .setup-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .setup-nav {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem;
+  }
+
+  .setup-link {
+    flex-direction: column;
+  }
+}

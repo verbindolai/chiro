@@ -1,0 +1,161 @@
+/* --- Quarantine: documents a check flagged -------------------------------------- */
+
+.quarantine-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--quarantine);
+  vertical-align: -0.1rem;
+}
+
+.quarantine-badge.compact {
+  gap: 0;
+}
+
+/* Hazard stripes along the left edge: unmistakable, and more than a colour. */
+.quarantined {
+  position: relative;
+}
+
+.quarantine-banner {
+  border: 1.5px solid var(--quarantine);
+  background: var(--quarantine-bg);
+  border-radius: var(--radius-lg);
+  padding: 0.85rem 1rem 0.9rem;
+  margin: 0 0 1rem;
+}
+
+.quarantine-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.6rem;
+  font-size: var(--fs-body);
+  color: var(--quarantine);
+}
+
+.quarantine-banner dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.6rem 1rem;
+  margin: 0;
+}
+
+.quarantine-banner dt {
+  font-weight: 600;
+}
+
+.quarantine-banner dd {
+  margin: 0;
+  min-width: 0;
+}
+
+/* Each flag a sentence, its evidence collapsed under it: no bullets, no boxes. */
+.quarantine-found {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.quarantine-found > li + li {
+  margin-top: 0.5rem;
+}
+
+.quarantine-found p {
+  margin: 0;
+}
+
+.quarantine-banner .why-flagged {
+  margin: 0.15rem 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.quarantine-banner .why-flagged[open] {
+  padding-bottom: 0.25rem;
+}
+
+.quarantine-banner .why-flagged p {
+  margin: 0.35rem 0 0;
+}
+
+/* The file's own words, hidden text or the classifier's passage: set apart on paper, scrolled when long. */
+.quarantine-banner .flag-passage {
+  margin: 0.2rem 0 0;
+  padding: 0.35rem 0.65rem;
+  border-left: 2px solid var(--quarantine);
+  background: var(--surface);
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.hidden-runs {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+}
+
+.script-text {
+  font-family: var(--mono);
+  font-size: var(--fs-small);
+  max-height: 14rem;
+  overflow: auto;
+}
+
+.hidden-runs li + li {
+  margin-top: 0.6rem;
+}
+
+.hidden-runs .muted,
+.quarantine-banner .why-flagged > p.muted {
+  font-size: var(--fs-small);
+}
+
+.pattern-list {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.quarantine-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .quarantine-banner {
+    padding: 0.75rem 0.85rem 0.8rem;
+  }
+
+  .quarantine-banner dl {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+
+  /* Stacked, the labels step back: the findings carry the weight. */
+  .quarantine-banner dt {
+    font-size: var(--fs-small);
+    color: var(--muted);
+  }
+
+  .quarantine-banner dd {
+    margin-bottom: 0.6rem;
+  }
+
+  .quarantine-banner dd:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.inbox-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}

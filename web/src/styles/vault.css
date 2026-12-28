@@ -1,0 +1,315 @@
+/* The Vault: the register as its own column, the open folder and its list beside it. */
+.vault {
+  display: grid;
+  grid-template-columns: minmax(14rem, 16.5rem) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+.vault-col {
+  min-width: 0;
+}
+
+.vault-main {
+  margin-top: 1.25rem;
+}
+
+.vault-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.vault-title .area {
+  align-self: center;
+}
+
+.page-actions button.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.title-number {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .vault {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vault-main {
+    margin-top: 0.75rem;
+  }
+}
+
+/* The register's rows: areas set apart, levels drawn by guide lines (the nested lists' borders). */
+.tree-row.level-area {
+  font-weight: 600;
+  margin-top: 0.2rem;
+}
+
+.tree-row.level-area .jd {
+  color: var(--text);
+}
+
+.tree-row.dim .jd,
+.tree-row.dim .folder-label {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.tree-row .tier {
+  vertical-align: 0;
+}
+
+.tree-row .tier .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.hit-bar {
+  display: inline-block;
+  width: 1.4rem;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.hit-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+/* The folders inside the open one: rows, not cards. */
+.folder-table {
+  margin-bottom: 1.5rem;
+}
+
+.folder-row + .folder-row {
+  border-top: 1px solid var(--line);
+}
+
+.folder-row {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) 1.25rem 7rem;
+  column-gap: 0.75rem;
+  align-items: center;
+  padding: 0.45rem 0.5rem;
+  color: var(--text);
+}
+
+.folder-row:hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
+
+.folder-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-row-count {
+  color: var(--muted);
+  text-align: right;
+  font-size: var(--fs-small);
+}
+
+/* Tiles: the folders as tiles in their area's colour, documents with their first page. */
+.view-switch button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.55rem;
+}
+
+.folder-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.folder-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.75rem 0.85rem 0.8rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  color: var(--text);
+  min-width: 0;
+}
+
+.folder-tile:hover {
+  background: var(--accent-soft);
+  text-decoration: none;
+}
+
+.folder-tile-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.3rem;
+}
+
+.folder-tile-top .tier {
+  margin-left: auto;
+}
+
+.folder-tile-icon {
+  display: inline-flex;
+  color: var(--faint);
+}
+
+.folder-tile-icon .icon {
+  fill: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.folder-tile .jd {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.folder-tile-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.folder-tile-count {
+  color: var(--muted);
+  font-size: var(--fs-small);
+  margin-top: auto;
+  padding-top: 0.25rem;
+}
+
+.thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--surface-2);
+  color: var(--faint);
+  flex-shrink: 0;
+}
+
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  background: #fff;
+}
+
+/* A landscape picture (a photo, a card) shows whole; a page fills the tile from its top. */
+.thumb.wide img {
+  object-fit: contain;
+  object-position: center;
+  background: none;
+}
+
+.doc-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 1.25rem 1rem;
+  padding-top: 0.25rem;
+}
+
+.doc-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  color: var(--text);
+}
+
+.doc-tile:hover {
+  text-decoration: none;
+}
+
+.tile-thumb {
+  aspect-ratio: 4 / 5;
+  border-radius: var(--radius);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+  margin-bottom: 0.4rem;
+}
+
+.doc-tile:hover .tile-thumb {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.doc-tile:hover .tile-title {
+  color: var(--accent);
+}
+
+.tile-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.tile-from {
+  color: var(--muted);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.4rem;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.tile-where {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+
+.doc-list.tiled .doc-group {
+  margin-bottom: 1.25rem;
+}
+
+.doc-list.tiled .doc-group-head {
+  margin-bottom: 0.6rem;
+}
+
+@media (max-width: 640px) {
+  .doc-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 0.75rem;
+  }
+
+  .folder-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .thumb img {
+    filter: brightness(0.86);
+  }
+}

@@ -1,0 +1,356 @@
+/* --- Import -------------------------------------------------------------------------------- */
+
+.dropzone {
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  padding: 3rem 1.5rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dropzone.over {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+
+.dropzone p {
+  margin: 0;
+}
+
+.dropzone > .icon {
+  color: var(--muted);
+}
+
+details {
+  margin: 0.5rem 0;
+}
+
+/* A fold: a triangle and its label, muted. Accent is for what leads somewhere else. */
+details summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+details summary:hover {
+  color: var(--text);
+}
+
+/* --- Filing fields: suggestions, tags, the folder picker ------------------------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.field > label {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.field input {
+  font-size: var(--fs-body);
+}
+
+.combobox {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.combobox input {
+  width: 100%;
+}
+
+.combobox-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  min-width: 15rem;
+  z-index: 25;
+  margin: 0;
+  padding: 0.3rem;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  max-height: 18rem;
+  overflow: auto;
+}
+
+.combobox-list[hidden] {
+  display: none;
+}
+
+.combobox-list li[role='option'] {
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text);
+  font-size: var(--fs-small);
+}
+
+.combobox-list li.active {
+  background: var(--accent-soft);
+}
+
+.combobox-section {
+  padding: 0.45rem 0.5rem 0.15rem;
+  font-size: var(--fs-small);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.combobox-empty {
+  padding: 0.5rem;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.term {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.term .icon {
+  color: var(--muted);
+}
+
+.term-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.term-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.term-hint {
+  color: var(--muted);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.term-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 0.22rem 0.35rem;
+  min-height: 2.35rem;
+  cursor: text;
+}
+
+.tag-input:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus);
+}
+
+.tag-input .combobox {
+  min-width: 6rem;
+}
+
+.tag-input input {
+  border: none;
+  background: none;
+  padding: 0.15rem 0.2rem;
+}
+
+.tag-input input:focus-visible {
+  outline: none;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 0.05rem 0.2rem 0.05rem 0.55rem;
+  font-size: var(--fs-small);
+  font-weight: 400;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.tag-remove {
+  border: none;
+  background: none;
+  padding: 0.15rem;
+  color: inherit;
+  border-radius: 50%;
+}
+
+.tag-remove:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.folder-picker {
+  display: flex;
+  gap: 0.4rem;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.folder-value {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 0.45rem;
+  padding: 0.4rem 0.6rem;
+  white-space: normal;
+}
+
+.folder-value > .icon {
+  color: var(--muted);
+}
+
+.folder-value-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.3rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.folder-value-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--muted);
+}
+
+.folder-value-part:last-child {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.folder-value-change {
+  color: var(--accent);
+  font-size: var(--fs-small);
+}
+
+/* On a phone the way down takes the whole first line; "new" and Change go under it. */
+@media (max-width: 640px) {
+  .folder-value {
+    flex-wrap: wrap;
+    row-gap: 0.3rem;
+  }
+
+  .folder-value-path {
+    flex: 1 1 calc(100% - 1.6rem);
+  }
+
+  .folder-value > .icon:first-child {
+    align-self: flex-start;
+    margin-top: 0.25rem;
+  }
+}
+
+.browse-button {
+  flex-shrink: 0;
+}
+
+.folder-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.folder-option > .icon {
+  color: var(--muted);
+}
+
+.folder-option-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.folder-option-up {
+  color: var(--muted);
+  font-size: var(--fs-small);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-option-side {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.tree-pick {
+  border: none;
+  background: none;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  color: var(--text);
+  text-align: left;
+}
+
+.tree-pick:hover:not(:disabled) {
+  background: none;
+}
+
+.tree-new {
+  padding: 0.1rem;
+}
+
+.sheet-note {
+  font-size: var(--fs-small);
+  margin: 0.7rem 0 0;
+}
+
+@media (min-width: 901px) {
+  dialog.sheet {
+    margin: auto;
+    max-width: 34rem;
+    max-height: calc(var(--view-height) * 0.8);
+    border-radius: 16px;
+    padding-bottom: 1rem;
+  }
+
+  .sheet-grab {
+    display: none;
+  }
+}
+
+.undo-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
