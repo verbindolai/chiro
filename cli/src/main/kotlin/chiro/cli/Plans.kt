@@ -933,7 +933,7 @@ class ImportCommand : CliktCommand(name = "import") {
                 return null
             }
         if (!tools.available) {
-            echo("OCR: unavailable (${tools.problem}); scans and images come in without text.")
+            echo("OCR: unavailable: ${tools.problem}. Scans and images come in without text.")
             return null
         }
         echo("OCR: ${tools.version}. Scans and images are OCR'd while the plans are made.")
