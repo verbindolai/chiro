@@ -14,7 +14,7 @@ import { ErrorBox, FolderName, Link, Loading, TierBadge } from './ui.tsx'
  */
 export function Activity({ id }: { id: string }) {
   const activity = useLoad(() => api.get<ActivityEntry[]>(`/api/clients/${id}/activity?limit=40`), [id])
-  if (activity.error) return <ErrorBox error={activity.error} />
+  if (activity.error) return <ErrorBox error={activity.error} onRetry={activity.reload} />
   if (!activity.data) return <Loading />
   if (activity.data.length === 0) return <p className="muted">No requests in the audit log yet.</p>
   return (
@@ -415,16 +415,19 @@ function failure(error?: string | null): string {
 function Kept({ client, request, part }: { client: string; request: string; part: 'sent' | 'reply' }) {
   const [kept, setKept] = useState<KeptText | null>(null)
   const [error, setError] = useState<string | null>(null)
+  function load() {
+    setError(null)
+    api.get<KeptText>(`/api/clients/${client}/activity/${request}/${part}`).then(setKept, (e: unknown) => setError(message(e)))
+  }
   return (
     <details
       className="activity-sent"
       onToggle={(event) => {
-        if (!(event.currentTarget as HTMLDetailsElement).open || kept) return
-        api.get<KeptText>(`/api/clients/${client}/activity/${request}/${part}`).then(setKept, (e: unknown) => setError(message(e)))
+        if ((event.currentTarget as HTMLDetailsElement).open && !kept) load()
       }}
     >
       <summary>{part === 'sent' ? 'What exactly was sent' : 'What exactly came back'}</summary>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onRetry={load} />}
       {!kept && !error && <Loading />}
       {kept?.check === 'verified' && <p className="activity-taken">Verified: it matches the SHA-256 in the audit log.</p>}
       {kept?.check === 'mismatch' && (

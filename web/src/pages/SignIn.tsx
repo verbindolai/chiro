@@ -5,6 +5,7 @@ import { useLoad } from '../hooks.ts'
 import { HttpsHelp } from '../https.tsx'
 import { Wordmark } from '../icons.tsx'
 import type { Session } from '../types.ts'
+import { ErrorBox } from '../ui.tsx'
 import { countShared } from '../shared.ts'
 import { passkeyError, passkeysAvailable, getPasskey } from '../webauthn.ts'
 
@@ -72,7 +73,7 @@ export default function SignIn({ session, onSignedIn }: { session: Session; onSi
               Sign in with a passkey
             </button>
           </p>
-          {error && <p className="notice error">{error}</p>}
+          {error && <ErrorBox error={error} />}
           <p className="muted">
             Lost all your passkeys? Run <code>chiro passkeys enroll /vault</code> on the server to create a new one.
           </p>
