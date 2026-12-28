@@ -58,6 +58,13 @@ export default function Setup({ session, onChanged }: { session: Session; onChan
       </Frame>
     )
   }
+  if (session.setup?.vault === 'unwritable') {
+    return (
+      <Frame>
+        <Unwritable reason={session.setup.reason} />
+      </Frame>
+    )
+  }
   if (!session.signedIn) {
     return (
       <Frame step={0}>
@@ -118,6 +125,17 @@ function NotAVault() {
         want to import these files, also mount this folder read-only at <code>/import</code>.
       </p>
       <p className="muted">You can see in chiro’s log which folder it is.</p>
+    </>
+  )
+}
+
+/** A vault folder chiro's user cannot write: the server says whose it is and the command that fixes it. */
+function Unwritable({ reason }: { reason?: string | null }) {
+  return (
+    <>
+      <p className="lead">chiro can’t write to the vault folder.</p>
+      {reason && <p>{reason.split('`').map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))}</p>}
+      <p>Then start chiro again.</p>
     </>
   )
 }
