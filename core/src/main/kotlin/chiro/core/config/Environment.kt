@@ -215,7 +215,7 @@ class Environment private constructor(
         }
 
         /**
-         * Why chiro cannot write [folder], with the `chown` that fixes it; null when it can, or the
+         * Why chiro cannot write [folder], with the command that fixes it; null when it can, or the
          * folder does not exist. The owner and chiro's own user come from the file system, on Linux.
          */
         fun unwritable(
@@ -228,18 +228,37 @@ class Environment private constructor(
                 runCatching {
                     "${Files.getAttribute(path, "unix:uid")}:${Files.getAttribute(path, "unix:gid")}"
                 }.getOrNull()
-            val owner = ids(folder)
-            // /proc/self belongs to the process's own user and group.
-            val self = ids(Path.of("/proc/self"))
-            return buildString {
-                append("chiro cannot write $what $folder")
-                if (owner != null && self != null) {
-                    append(": it belongs to $owner, and chiro runs as $self. ")
-                    append("On the host, chown -R $self the folder mounted there")
-                    append(", or run chiro as $owner (compose: CHIRO_UID and CHIRO_GID)")
-                } else {
-                    append("; give chiro's user the folder")
-                }
+            return unwritable(
+                folder,
+                what,
+                owner = ids(folder),
+                // /proc/self belongs to the process's own user and group.
+                self = ids(Path.of("/proc/self")),
+                readOnly = runCatching { Files.getFileStore(folder).isReadOnly }.getOrDefault(false),
+            )
+        }
+
+        /** The words of [unwritable], for ids as `uid:gid`. They never advise to run chiro as root. */
+        internal fun unwritable(
+            folder: Path,
+            what: String,
+            owner: String?,
+            self: String?,
+            readOnly: Boolean,
+        ): String {
+            fun root(ids: String) = ids.substringBefore(':') == "0"
+            val cannot = "chiro cannot write $what $folder"
+            val mounted = "<the folder mounted at $folder>"
+            return when {
+                readOnly -> "$cannot: it is mounted read-only. Mount it without `:ro`"
+                owner == null || self == null || root(self) -> "$cannot; give chiro's user the folder"
+                owner.substringBefore(':') == self.substringBefore(':') ->
+                    "$cannot: it belongs to chiro's own user ($self), who may not write there. " +
+                        "On the host: `sudo chmod -R u+rwX $mounted`"
+                else ->
+                    "$cannot: it belongs to $owner, and chiro runs as $self. " +
+                        "On the host: `sudo chown -R $self $mounted`" +
+                        if (root(owner)) "" else ", or run chiro as $owner (compose: CHIRO_UID and CHIRO_GID)"
             }
         }
     }

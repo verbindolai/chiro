@@ -1,6 +1,7 @@
 // The Chat page's logic, apart from its components: how a running turn's events become what the
 // page shows, and what a conversation's items say about sources and tokens.
 import { joins } from './approvals.ts'
+import { count, grouped } from './format.ts'
 import type { ApprovalView, AttachedView, ChatEvent, ChatItemView, ConversationView, Reference } from './types.ts'
 
 /** A turn while it comes in. */
@@ -166,9 +167,9 @@ export function seenAs(one: AttachedView, chat: string): SeenAs | null {
     case 'full': {
       if (one.kind !== 'folder' || typeof one.documents !== 'number') return null
       const seen = one.seen ?? 0
-      const all = `${one.documents} ${one.documents === 1 ? 'document' : 'documents'}`
+      const all = count(one.documents, 'document')
       return seen < one.documents
-        ? { words: `${seen} of ${all}`, why: `${chat} sees ${seen} of the ${all} in and below this folder.`, bad: false }
+        ? { words: `${grouped(seen)} of ${all}`, why: `${chat} sees ${grouped(seen)} of the ${all} in and below this folder.`, bad: false }
         : { words: all, why: `${chat} sees every document in and below this folder.`, bad: false }
     }
     default:
