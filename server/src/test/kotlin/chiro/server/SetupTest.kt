@@ -28,6 +28,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Assumptions.assumeFalse
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createTempDirectory
@@ -472,6 +473,38 @@ class SetupTest {
             assertFailsWith<NotAVault> { service.sync() }
             assertEquals("foreign", browser().setup()["vault"]!!.jsonPrimitive.content)
             assertEquals(before, tree(fresh))
+        }
+
+    @Test
+    fun `a folder chiro cannot write starts no vault, prints no setup link and says why`() =
+        testApplication {
+            Files.createDirectories(fresh)
+            fresh.toFile().setWritable(false)
+            try {
+                // Root writes everywhere, and Windows has no such folder.
+                assumeFalse(Files.isWritable(fresh), "this user can write a read-only folder")
+                val before = tree(fresh)
+                start(fresh, sync = false)
+                Thread.sleep(300)
+
+                assertTrue(logged.isEmpty(), logged.toString())
+                val line = refused.single()
+                assertContains(line, "Setup: waiting. chiro cannot write the vault folder $fresh")
+                assertContains(line, "Then start chiro again.")
+
+                val browser = browser()
+                val setup = browser.setup()
+                assertEquals("unwritable", setup["vault"]!!.jsonPrimitive.content)
+                assertEquals("false", setup["open"]!!.jsonPrimitive.content)
+                assertContains(setup["reason"]!!.jsonPrimitive.content, "chiro cannot write the vault folder")
+                assertEquals(HttpStatusCode.OK, browser.get("/health").status)
+                val api = browser.get("/api/plans")
+                assertEquals(HttpStatusCode.ServiceUnavailable, api.status)
+                assertContains(api.bodyAsText(), "chiro cannot write the vault folder")
+                assertEquals(before, tree(fresh))
+            } finally {
+                fresh.toFile().setWritable(true)
+            }
         }
 
     @Test

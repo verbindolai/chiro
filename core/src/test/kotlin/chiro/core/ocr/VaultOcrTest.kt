@@ -76,6 +76,7 @@ class VaultOcrTest {
         ocrmypdfExit: Int = 0,
         failAfterText: Int = 0,
         text: String? = null,
+        languages: String = OcrTools.DEFAULT_LANGUAGES,
     ): OcrTools {
         assumeFalse(System.getProperty("os.name").startsWith("Windows"), "the stand-ins are shell scripts")
         val bin = temp.resolve("bin").createDirectories()
@@ -104,7 +105,7 @@ class VaultOcrTest {
                     """
                     |#!/bin/sh
                     |[ "${'$'}1" = "--version" ] && { echo "tesseract 5.5.0"; exit 0; }
-                    |[ "${'$'}1" = "--list-langs" ] && { printf 'List of available languages (3):\ndeu\neng\nosd\n'; exit 0; }
+                    |[ "${'$'}1" = "--list-langs" ] && { printf 'List of available languages in "/usr/share/tessdata/" (3):\ndeu\neng\nosd\n'; exit 0; }
                     |[ -f "$said" ] && { cat "$said"; exit 0; }
                     |printf 'APOTHEKE AM MARKT\fEisen 100mg 50 Tbl. 9,99\n\n\n\nSUMME EUR 12,49\n'
                     |
@@ -112,7 +113,7 @@ class VaultOcrTest {
                 )
             }
         listOf(ocrmypdf, tesseract).forEach { it.setPosixFilePermissions(PosixFilePermissions.fromString("rwxr-xr-x")) }
-        return OcrTools(ocrmypdf = ocrmypdf.toString(), tesseract = tesseract.toString())
+        return OcrTools(languages, ocrmypdf = ocrmypdf.toString(), tesseract = tesseract.toString())
     }
 
     @Test
@@ -487,6 +488,23 @@ class VaultOcrTest {
         val ocr = VaultOcr(service, fakeTools())
         assertEquals(2, ocr.candidates(setOf(Location.Zone.INBOX)).size)
         assertEquals(emptyList(), ocr.switchedOff(setOf(Location.Zone.INBOX)))
+    }
+
+    @Test
+    fun `a language Tesseract has no data for is named, with the ones it has and how to add it`() {
+        val tools = fakeTools(languages = "fra+eng+chi_sim")
+        assertFalse(tools.available)
+        assertEquals(
+            "Tesseract has no data for fra and chi_sim, only for deu and eng. Install tesseract-ocr-fra and " +
+                "tesseract-ocr-chi-sim, with Docker in an image of your own (docs/configuration.md, CHIRO_OCR_LANGUAGES)",
+            tools.problem,
+        )
+        // Homebrew's Tesseract has them all: no list of a hundred names.
+        assertEquals(
+            "Tesseract has no data for xyz. Install tesseract-ocr-xyz, with Docker in an image of your own " +
+                "(docs/configuration.md, CHIRO_OCR_LANGUAGES)",
+            OcrTools.noData(listOf("xyz"), (1..100).map { "l$it" }.toSet()),
+        )
     }
 
     /** With the real tools, when they are installed (CI installs them): the sample's scans read as they should. */

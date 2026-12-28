@@ -147,4 +147,28 @@ class EnvironmentTest {
             folder.toFile().setWritable(true)
         }
     }
+
+    @Test
+    fun `an unwritable folder's fix is a command for chiro's own user, and never root`() {
+        val folder = dir.resolve("vault")
+
+        fun said(
+            owner: String?,
+            self: String?,
+            readOnly: Boolean = false,
+        ) = Environment.unwritable(folder, "the vault folder", owner, self, readOnly)
+
+        val rootOwned = said("0:0", "1000:1000")
+        assertTrue("`sudo chown -R 1000:1000 <the folder mounted at $folder>`" in rootOwned, rootOwned)
+        assertFalse("run chiro as" in rootOwned, rootOwned)
+        val foreign = said("1026:100", "1000:1000")
+        assertTrue("sudo chown -R 1000:1000" in foreign, foreign)
+        assertTrue("or run chiro as 1026:100 (compose: CHIRO_UID and CHIRO_GID)" in foreign, foreign)
+        // Its own folder without the write bit: another owner would not help.
+        val own = said("1000:1000", "1000:1000")
+        assertTrue("sudo chmod -R u+rwX" in own, own)
+        // Root cannot write a read-only mount either; no chown to 0:0.
+        assertTrue("mounted read-only" in said("1000:1000", "0:0", readOnly = true))
+        assertFalse("0:0" in said("1000:1000", "0:0"))
+    }
 }

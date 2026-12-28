@@ -191,10 +191,11 @@ export default function App() {
   if (window.location.pathname === '/connect' && session.signedIn && session.setup?.vault === 'blank') return <Connect />
   // A new chiro: the setup code makes the owner's passkey, then the owner makes the vault.
   const setup = session.setup
-  // A folder of someone's files: chiro serves no vault and says why, signed in or not.
+  // A folder of someone's files, or one chiro cannot write: chiro serves no vault and says why, signed in or not.
   if (
     setup?.vault === 'none' ||
     setup?.vault === 'foreign' ||
+    setup?.vault === 'unwritable' ||
     (!session.signedIn && setup?.open) ||
     (session.signedIn && setup?.vault === 'blank')
   ) {

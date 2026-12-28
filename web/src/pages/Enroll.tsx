@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, message } from '../api.ts'
 import { Wordmark } from '../icons.tsx'
 import { useLocation } from '../router.ts'
+import { ErrorBox } from '../ui.tsx'
 import { createPasskey, passkeyError, passkeysAvailable } from '../webauthn.ts'
 
 type Options = { ceremony: string; publicKey: Record<string, unknown>; name?: string | null }
@@ -40,9 +41,13 @@ export default function Enroll({ onSignedIn }: { onSignedIn: () => void }) {
       </h1>
       <p className="lead">Create a passkey for this device.</p>
       {problem ? (
-        <p className="notice error">{problem}</p>
+        <ErrorBox error={problem} />
       ) : !code ? (
-        <p className="notice error">This link has no code. Create a new one on the server: <code>chiro passkeys enroll /vault</code>.</p>
+        <div className="notice error" role="alert">
+          <span>
+            This link has no code. Create a new one on the server: <code>chiro passkeys enroll /vault</code>.
+          </span>
+        </div>
       ) : (
         <>
           <p>
@@ -55,7 +60,7 @@ export default function Enroll({ onSignedIn }: { onSignedIn: () => void }) {
           </p>
         </>
       )}
-      {error && <p className="notice error">{error}</p>}
+      {error && <ErrorBox error={error} />}
     </main>
   )
 }
