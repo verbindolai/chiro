@@ -138,7 +138,7 @@ class ApprovalFlowTest {
         approvals.decide(id, approve = false)
         val out = read(ask[0])
         assertTrue(out.isError)
-        assertEquals(Gateway.DENIED_MESSAGE, out.text)
+        assertEquals(GatewayMessages.DENIED, out.text)
         assertEquals(
             Gateway.DENIED,
             service
@@ -186,7 +186,7 @@ class ApprovalFlowTest {
         approvals.decide(approvalOf(read(ask[1])), approve = true, scope = ApprovalRequest.HOUR)
         assertTrue("<<<chiro-document" in read(ask[1]).text)
         // The document denied before stays denied while the hour runs.
-        assertEquals(Gateway.DENIED_MESSAGE, read(ask[0]).text)
+        assertEquals(GatewayMessages.DENIED, read(ask[0]).text)
     }
 
     @Test

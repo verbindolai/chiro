@@ -2,6 +2,7 @@ package chiro.server.mcp
 
 import chiro.core.BuildInfo
 import chiro.core.gateway.Gateway
+import chiro.core.gateway.GatewayTools
 import chiro.core.gateway.ToolOutput
 import chiro.core.gateway.ToolSpec
 import io.ktor.http.ContentType
@@ -65,7 +66,7 @@ internal class LegacyMcp(
         McpServer
             .sync(handle)
             .serverInfo("chiro", BuildInfo.version)
-            .instructions(Gateway.INSTRUCTIONS)
+            .instructions(GatewayTools.INSTRUCTIONS)
             .capabilities(ServerCapabilities.builder().tools(false).build())
             // chiro checks the arguments itself, in English (see ChiroChecksArguments).
             .validateToolInputs(false)

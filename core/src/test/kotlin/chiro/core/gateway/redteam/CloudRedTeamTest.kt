@@ -6,6 +6,8 @@ import chiro.core.approval.Notifier
 import chiro.core.clients.ClientRegistry
 import chiro.core.clients.WriteMode
 import chiro.core.gateway.Gateway
+import chiro.core.gateway.GatewayMessages
+import chiro.core.gateway.GatewayTools
 import chiro.core.gateway.ToolOutput
 import chiro.core.intake.Inbox
 import chiro.core.knownsecrets.KnownSecrets
@@ -116,18 +118,18 @@ class CloudRedTeamTest {
     private val staticTexts: List<String> =
         Gateway(service).tools.flatMap { listOf(it.title, it.description, it.inputSchema.toString()) } +
             listOf(
-                Gateway.UNTRUSTED,
-                Gateway.REDACTED_NOTE,
-                Gateway.APPROVAL_MESSAGE,
-                Gateway.WAITING_MESSAGE,
-                Gateway.ELICITATION_MESSAGE,
-                Gateway.BRAKE_MESSAGE,
-                Gateway.NOT_ANALYSED_MESSAGE,
-                Gateway.DENIED_MESSAGE,
-                Gateway.ABSENT_NOTE,
+                GatewayMessages.UNTRUSTED,
+                GatewayMessages.REDACTED_NOTE,
+                GatewayMessages.APPROVAL,
+                GatewayMessages.WAITING,
+                GatewayMessages.ELICITATION,
+                GatewayMessages.BRAKE,
+                GatewayMessages.NOT_ANALYSED,
+                GatewayMessages.DENIED,
+                GatewayTools.ABSENT_NOTE,
                 "No document with id",
                 "No folder",
-                Gateway.FAILED_MESSAGE,
+                GatewayMessages.FAILED,
                 "(This document has no text.)",
                 "http://chiro.test/approvals/",
                 "http://chiro.test/documents/",

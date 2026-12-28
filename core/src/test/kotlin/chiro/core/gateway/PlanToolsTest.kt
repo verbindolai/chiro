@@ -106,7 +106,7 @@ class PlanToolsTest {
         assertTrue(gateway.toolsFor(writer).any { it.name == Gateway.PLAN_CHANGES })
         val out = call(readOnly, Gateway.PLAN_CHANGES, """{"operations":[{"op":"trash","id":"${open.meta.id}"}]}""")
         assertTrue(out.isError)
-        assertEquals(Gateway.NO_WRITES_MESSAGE, out.text)
+        assertEquals(GatewayMessages.NO_WRITES, out.text)
         assertTrue(service.pendingPlans().isEmpty())
     }
 

@@ -12,6 +12,7 @@ import chiro.core.ai.ToolResult
 import chiro.core.clients.ApiClient
 import chiro.core.clients.Tokens
 import chiro.core.gateway.Gateway
+import chiro.core.gateway.GatewayTools
 import chiro.core.gateway.Reference
 import chiro.core.gateway.Referred
 import chiro.core.gateway.ToolAnswer
@@ -369,7 +370,7 @@ class ChatAgent(
             Answer in the language they write in.
 
             What you know about the archive comes from the tools, never from memory: look things up before you
-            answer. Call vault_info first: it says what you may see. ${Gateway.ABSENT_NOTE.replace(
+            answer. Call vault_info first: it says what you may see. ${GatewayTools.ABSENT_NOTE.replace(
                 "chiro's web app",
                 "the Vault page",
             )}

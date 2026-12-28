@@ -5,6 +5,8 @@ import chiro.core.clients.ClientRegistry
 import chiro.core.clients.Tokens
 import chiro.core.clients.Trust
 import chiro.core.gateway.Gateway
+import chiro.core.gateway.GatewayMessages
+import chiro.core.gateway.GatewayTools
 import chiro.core.gateway.ToolOutput
 import chiro.core.service.VaultService
 import chiro.core.util.Ulid
@@ -104,12 +106,12 @@ class GatewayRedTeamTest {
     private val staticTexts: List<String> =
         gateway.tools.flatMap { listOf(it.title, it.description, it.inputSchema.toString()) } +
             listOf(
-                Gateway.UNTRUSTED,
-                Gateway.APPROVAL_MESSAGE,
-                Gateway.ABSENT_NOTE,
+                GatewayMessages.UNTRUSTED,
+                GatewayMessages.APPROVAL,
+                GatewayTools.ABSENT_NOTE,
                 "No document with id",
                 "No folder",
-                Gateway.FAILED_MESSAGE,
+                GatewayMessages.FAILED,
                 "(This document has no text.)",
             )
 

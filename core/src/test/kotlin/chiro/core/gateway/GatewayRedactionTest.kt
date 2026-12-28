@@ -134,7 +134,7 @@ class GatewayRedactionTest {
         val d = redactedDocs.first()
         val out = call(gateway, cloud, Gateway.GET_DOCUMENT, "id" to d.meta.id!!)
         assertTrue(out.isError, out.text)
-        assertEquals(Gateway.NOT_ANALYSED_MESSAGE, out.text)
+        assertEquals(GatewayMessages.NOT_ANALYSED, out.text)
         val meta =
             Json
                 .parseToJsonElement(
@@ -161,7 +161,7 @@ class GatewayRedactionTest {
             // What only the detector finds is gone from the text; folder names pass the list alone.
             val block = out.text.substringAfter("<<<chiro-document")
             assertFalse("Musterstadt" in block, d.path)
-            assertTrue(" redacted>>>" in out.text && Gateway.REDACTED_NOTE in out.text)
+            assertTrue(" redacted>>>" in out.text && GatewayMessages.REDACTED_NOTE in out.text)
             placeholders += Regex("<[A-Z_]+_\\d+>").findAll(out.text).count()
             val record = service.audit()!!.read().last()
             assertEquals(Gateway.REDACTED, record.decision)
@@ -207,8 +207,8 @@ class GatewayRedactionTest {
             )
         }
         assertFalse(read("fake-1").isError)
-        assertEquals(Gateway.NOT_ANALYSED_MESSAGE, read("fake-2").text)
-        assertEquals(Gateway.NOT_ANALYSED_MESSAGE, read(null).text)
+        assertEquals(GatewayMessages.NOT_ANALYSED, read("fake-2").text)
+        assertEquals(GatewayMessages.NOT_ANALYSED, read(null).text)
     }
 
     @Test

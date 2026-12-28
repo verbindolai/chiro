@@ -1,7 +1,7 @@
 package chiro.server
 
 import chiro.core.clients.ClientAdmin
-import chiro.core.gateway.Gateway
+import chiro.core.gateway.GatewayTools
 import chiro.core.service.VaultService
 import chiro.core.vault.Location
 import io.ktor.client.request.header
@@ -151,8 +151,8 @@ class McpGatewayTest {
             val discovered = mcp("server/discover")
             assertEquals(HttpStatusCode.OK, discovered.status, discovered.bodyAsText())
             val result = Json.parseToJsonElement(discovered.bodyAsText()).jsonObject["result"]!!.jsonObject
-            assertEquals(Gateway.INSTRUCTIONS, result["instructions"]!!.jsonPrimitive.content)
-            assertContains(Gateway.INSTRUCTIONS, Gateway.ABSENT_NOTE)
+            assertEquals(GatewayTools.INSTRUCTIONS, result["instructions"]!!.jsonPrimitive.content)
+            assertContains(GatewayTools.INSTRUCTIONS, GatewayTools.ABSENT_NOTE)
         }
 
     @Test
@@ -205,7 +205,7 @@ class McpGatewayTest {
             val result = Json.parseToJsonElement(init.bodyAsText()).jsonObject["result"]!!.jsonObject
             assertEquals(LEGACY, result["protocolVersion"]!!.jsonPrimitive.content)
             assertEquals("chiro", result["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
-            assertEquals(Gateway.INSTRUCTIONS, result["instructions"]!!.jsonPrimitive.content)
+            assertEquals(GatewayTools.INSTRUCTIONS, result["instructions"]!!.jsonPrimitive.content)
             assertEquals(HttpStatusCode.Accepted, legacy("notifications/initialized", id = null).status)
 
             val tools =
