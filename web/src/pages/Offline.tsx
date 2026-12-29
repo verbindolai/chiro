@@ -14,6 +14,7 @@ import type { Sample } from '../offlineTest.ts'
 import { CopyStatus, LockedSync, Removed, RemoveDevice, StorageNote, SyncProblem } from '../offlineview.tsx'
 import { Plain } from '../plain.tsx'
 import { SHARE_PATH, countShared, testRecord } from '../shared.ts'
+import { StartPage, Waiting } from '../startpage.tsx'
 import { AreaTab, Empty, ErrorBox, Loading, Notice, TierBadge } from '../ui.tsx'
 import { passkeyError } from '../webauthn.ts'
 
@@ -46,18 +47,21 @@ function Locked({ state }: { state: OfflineState }) {
   }
 
   return (
-    <main className="sign-in">
-      <h1><Wordmark /></h1>
-      <h2>Offline documents</h2>
+    <StartPage foot={<>
+      <span><a href="/vault">All documents</a>&nbsp;<span className="muted">(needs a connection)</span></span>
+      {(data?.head || data?.device) && <RemoveDevice onRemoved={setRemoved} />}
+    </>}>
+      {data && <h2>Offline documents</h2>}
+      {data?.head && <p className="muted">Locked. Your passkey opens them, even without a connection.</p>}
       {removed !== undefined && <Removed told={removed} />}
       {error && <ErrorBox error={error} />}
       <SyncProblem problem={state.problem} />
       <SharedWaiting />
-      {local.error ? <ErrorBox error={local.error} onRetry={local.reload} /> : !data ? <Loading what="Checking this device" /> : <>
+      {local.error ? <ErrorBox error={local.error} onRetry={local.reload} /> : !data ? <Waiting what="Checking this device" /> : <>
         {data.head ? <>
-          <p><button type="button" className="primary" disabled={busy} onClick={unlock}>
-            <Icon name="passkeys" size={16} /> {busy ? 'Unlocking…' : 'Unlock'}
-          </button></p>
+          <button type="button" className="primary start-go" disabled={busy} onClick={unlock}>
+            <Icon name="passkeys" size={18} /> {busy ? 'Unlocking…' : 'Unlock'}
+          </button>
           <StorageNote state={state} />
           {state.syncing && <LockedSync state={state} />}
         </> : data.lost ? <Notice kind="warn">
@@ -68,13 +72,8 @@ function Locked({ state }: { state: OfflineState }) {
           <summary>Sample ticket</summary>
           <SampleTicket record={data.sample} />
         </details>}
-        {(data.head || data.device) && <details>
-          <summary>Manage this device</summary>
-          <RemoveDevice onRemoved={setRemoved} />
-        </details>}
       </>}
-      <p><a href="/vault">All documents</a> <span className="muted">(needs a connection)</span></p>
-    </main>
+    </StartPage>
   )
 }
 

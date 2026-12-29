@@ -13,6 +13,7 @@
 @import './styles/palette.css';         /* the search palette */
 @import './styles/document.css';        /* one document: its file, facts and notes */
 @import './styles/setup.css';           /* sign-in, first setup, the steps page */
+@import './styles/start.css';           /* loading, no connection, the locked offline documents */
 @import './styles/plans.css';           /* plans and their approval */
 @import './styles/inbox.css';           /* the inbox and its PDF preview */
 @import './styles/settings.css';        /* clients, activity, AI providers */

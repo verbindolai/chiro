@@ -1,0 +1,130 @@
+/* --- The start: loading, no connection, the locked offline documents ------------------------- */
+
+/* One screen, never taller than the window unless its content is. Padding, not margin: a margin
+   would push the body down and make the page scroll. */
+.start {
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: 25rem;
+  margin: 0 auto;
+  padding: calc(clamp(1.5rem, 50dvh - 14rem, 18rem) + env(safe-area-inset-top)) 1.5rem calc(1rem + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.start > * {
+  max-width: 100%;
+}
+
+.start h1 {
+  line-height: 1;
+  margin-bottom: 2rem;
+}
+
+.start .wordmark {
+  font-size: 3.25rem;
+}
+
+/* The wordmark is the h1, so here the h2 is the page's title. */
+.start h2 {
+  font-size: var(--fs-title);
+  letter-spacing: -0.01em;
+  margin: 0 0 0.35rem;
+}
+
+.start > p {
+  margin: 0;
+}
+
+/* The one way forward, as wide as the column. */
+.start-go {
+  width: 100%;
+  justify-content: center;
+  min-height: 48px;
+  margin-top: 1.5rem;
+  font-weight: 600;
+}
+
+.start-go + .start-go {
+  margin-top: 0.6rem;
+}
+
+.start > .notice,
+.start > .copy-status,
+.start > details {
+  width: 100%;
+  margin: 1.25rem 0 0;
+  text-align: left;
+}
+
+.start-foot {
+  margin-top: auto;
+  padding-top: 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.start-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.start-foot > button {
+  color: var(--muted);
+}
+
+.start-wait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.start-wait p {
+  margin: 0;
+  animation: start-late 0.4s ease-out 1s backwards;
+}
+
+.start-line {
+  position: relative;
+  width: 7.5rem;
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--line);
+}
+
+.start-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: start-line 1.3s ease-in-out infinite alternate;
+}
+
+@keyframes start-line {
+  to {
+    transform: translateX(150%);
+  }
+}
+
+@keyframes start-late {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .start-line::after {
+    width: 100%;
+    opacity: 0.5;
+    animation: none;
+  }
+}
