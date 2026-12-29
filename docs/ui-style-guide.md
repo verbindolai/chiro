@@ -83,6 +83,17 @@ a ghost button that ends it now. Ending it takes no dialog, since it only takes 
 - Its head is one line: back, the title, and icon buttons. It has no `PageHeader`.
 - What waits for the owner's answer stands below the lines of the step that asked.
 
+## Start pages
+
+What stands alone before the app (loading, no connection, the locked offline documents) is a
+`StartPage`: one centred column that fits the window without scrolling.
+
+- The wordmark is the `h1` and stands at the same height on each, so one page follows the other without
+  a jump. The `h2` below it is the page's title, in `--fs-title`.
+- The way forward is one button as wide as the column. Other ways out stand at the foot.
+- Waiting is a thin moving line (`Waiting`). Its text comes after a second, so a quick start shows none.
+  `index.html` holds the same page as plain HTML, for the time before the app runs: change both.
+
 ## Type
 
 Three sizes and two weights. Rank comes from weight, colour and space.

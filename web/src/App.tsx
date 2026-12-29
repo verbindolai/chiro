@@ -30,6 +30,7 @@ import Trash from './pages/Trash.tsx'
 import Vault from './pages/Vault.tsx'
 import type { Session } from './types.ts'
 import { Icon, Wordmark, type IconName } from './icons.tsx'
+import { StartPage, Waiting } from './startpage.tsx'
 import { lock } from './unlock.ts'
 import { UnlockedBar } from './unlockview.tsx'
 import { currentInstallation, reportLoss } from './deviceMirrors.ts'
@@ -44,7 +45,7 @@ import { forgetDrafts, hasDrafts } from './suggested.ts'
 import { sessionNow } from './offlineRemote.ts'
 import { SearchPalette, type PageLink } from './palette.tsx'
 import { match, navigate, useLocation } from './router.ts'
-import { ConfirmDialog, ErrorBox, Link, Loading } from './ui.tsx'
+import { ConfirmDialog, Link } from './ui.tsx'
 
 type Counts = { inbox: number; plans: number; approvals: number }
 /** `/api/counts`: the counts, and where backups go unencrypted. */
@@ -183,7 +184,12 @@ export default function App() {
     [load],
   )
 
-  if (error) return <Unreachable error={error} onRetry={load} />
+  if (error) {
+    return <Unreachable error={error} onRetry={() => {
+      setError(null)
+      load()
+    }} />
+  }
   if (!session) return <Connecting offline={offline} />
   // The link from `chiro passkeys enroll` works before anyone is signed in.
   if (window.location.pathname === '/enroll') return <Enroll onSignedIn={load} />
@@ -232,11 +238,9 @@ const offlineHere = async () => !!(await currentInstallation() ?? await testReco
 /** Until the server says who is signed in. Nobody has to wait for it to read what is on the device. */
 function Connecting({ offline }: { offline: boolean }) {
   return (
-    <main className="sign-in">
-      <h1><Wordmark /></h1>
-      <Loading what="Connecting" />
-      {offline && <p><a href="/offline">Open offline documents</a></p>}
-    </main>
+    <StartPage foot={offline && <a href="/offline">Open offline documents</a>}>
+      <Waiting what="Connecting" />
+    </StartPage>
   )
 }
 
@@ -244,10 +248,12 @@ function Connecting({ offline }: { offline: boolean }) {
 function Unreachable({ error, onRetry }: { error: string; onRetry: () => void }) {
   const local = useLoad(currentInstallation, [])
   return (
-    <>
-      <ErrorBox error={error} onRetry={onRetry} />
-      {local.data && <p><a className="button primary" href="/offline">Open offline documents</a></p>}
-    </>
+    <StartPage>
+      <h2>No connection</h2>
+      <p className="muted" role="alert">{error}</p>
+      {local.data && <a className="button primary start-go" href="/offline">Open offline documents</a>}
+      <button type="button" className={local.data ? 'start-go' : 'primary start-go'} onClick={onRetry}>Try again</button>
+    </StartPage>
   )
 }
 

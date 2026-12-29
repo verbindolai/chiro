@@ -2,8 +2,9 @@
 
 .sign-in {
   max-width: 38rem;
-  margin: 10vh auto;
-  padding: 0 1rem;
+  margin: 0 auto;
+  /* Padding, not margin: a margin would push the body down and make a short page scroll. */
+  padding: 10vh 1rem;
 }
 
 .sign-in h1 {
