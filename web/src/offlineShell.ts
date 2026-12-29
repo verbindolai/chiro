@@ -69,6 +69,15 @@ export async function installReader() {
   }
 }
 
+/**
+ * Stores the app again where a device holds offline documents without it: a browser can lose the one
+ * and keep the other, and then nothing opens without a connection.
+ */
+export async function restoreReader() {
+  if (!(await installation() ?? await testRecord()) || await readerInstalled()) return
+  await installReader()
+}
+
 /** Removes the stored app, unless a sample or a device's copy still needs it. */
 export async function clearShell() {
   if (await testRecord() || await installation()) return

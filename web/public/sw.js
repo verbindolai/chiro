@@ -125,7 +125,7 @@ self.addEventListener('fetch', (event) => {
   }
   const reader = request.mode === 'navigate' && url.pathname === READER
   if (!reader && (request.mode === 'navigate' || !assets.has(url.pathname))) return
-  event.respondWith(serve(request, reader ? '/index.html' : url.pathname))
+  event.respondWith(reader ? stored(request) : serve(request, url.pathname))
 })
 
 // A push from chiro, encrypted for this browser. It names a client and a page, never a document.
@@ -164,6 +164,38 @@ async function serve(request, path) {
   return await caches.match(path, { cacheName }).catch(() => undefined) ?? fetch(request)
 }
 
+/** The offline reader, which needs no server where the app is stored. */
+async function stored(request) {
+  let broken
+  const shell = await caches.match('/index.html', { cacheName }).catch((e) => { broken = e })
+  return shell ?? fetch(request).catch((e) => unreachable(e, broken))
+}
+
+/**
+ * Neither the server nor a stored app. Safari shows a blank page and then a message about this
+ * worker, so this says what is wrong, with the errors as the browser gave them.
+ */
+function unreachable(...errors) {
+  const escape = (text) => text.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)
+  const exact = errors.filter(Boolean).map((e) => `<p><code>${escape(String(e))}</code></p>`).join('')
+  return new Response(`<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chiro</title>
+<style>
+:root { color-scheme: light dark }
+body { max-width: 24rem; margin: 20vh auto 0; padding: 0 1.5rem; font: 1rem/1.5 system-ui, sans-serif }
+code { overflow-wrap: anywhere }
+</style>
+<h1>No connection</h1>
+<p>chiro can’t be reached, and the app isn’t stored on this device. Check the connection, and the VPN if you use one.</p>
+<p>If you set up offline access here, open chiro once with a connection. It then stores the app again.</p>
+${exact}
+<p><a href="">Try again</a></p>
+</html>`, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+}
+
 /**
  * A page of the archive from the server. Where it does not come at once, the app as it is stored here
  * starts instead: its loading page leads to the offline documents, and gives up on the server by
@@ -173,10 +205,13 @@ async function online(request) {
   const answer = fetch(request)
   const ready = async () => {
     const shell = await caches.match('/index.html', { cacheName })
-    return shell && await prepared() ? shell : undefined
+    // Only a device with offline documents stores the app. When the browser cannot open the database
+    // that says so, the app still starts, and shows that error.
+    return shell && await prepared().catch(() => true) ? shell : undefined
   }
-  const shell = await ready().catch(() => undefined)
-  if (!shell) return answer
+  let broken
+  const shell = await ready().catch((e) => { broken = e })
+  if (!shell) return answer.catch((e) => unreachable(e, broken))
   const page = await within(HEAD_START, answer.then(whole, () => 'none'))
   // A proxy in front of a server that is off answers for it.
   if (page === 'none' || [502, 503, 504].includes(page?.response.status)) return Response.redirect(READER, 302)

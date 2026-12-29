@@ -738,6 +738,10 @@ passkey on **Passkeys**; its copy stays protected by the passkey on that device.
 - The browser promised to keep the documents when space runs low, and chiro asks again at each
   unlock. A device from before chiro asked shows a warning while it has no such promise. Nothing
   protects the documents when you clear the browser's data for chiro or uninstall the browser.
+- If the browser cannot open its storage, chiro shows the browser's exact error on the offline page.
+  Close chiro completely and open it again, or restart the device, before you remove anything.
+- The app itself is stored apart from the documents. If only the app is lost, chiro stores it again
+  the next time you open it with a connection.
 - When the documents are gone, chiro says so at its next start and offers to set the device up again.
   **Mirrors** shows the device as **Documents deleted**, with the time it noticed, and the server's
   log has a line about it. If all of chiro's data in the browser was cleared, the device cannot

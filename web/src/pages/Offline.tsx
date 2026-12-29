@@ -51,7 +51,7 @@ function Locked({ state }: { state: OfflineState }) {
       <span><a href="/vault">All documents</a>&nbsp;<span className="muted">(needs a connection)</span></span>
       {(data?.head || data?.device) && <RemoveDevice onRemoved={setRemoved} />}
     </>}>
-      {data && <h2>Offline documents</h2>}
+      {(data || local.error) && <h2>Offline documents</h2>}
       {data?.head && <p className="muted">Locked. Your passkey opens them, even without a connection.</p>}
       {removed !== undefined && <Removed told={removed} />}
       {error && <ErrorBox error={error} />}
