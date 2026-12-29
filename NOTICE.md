@@ -31,6 +31,7 @@ The full list with versions: `./gradlew :server:dependencies --configuration run
 | age-encryption (typage), which opens encrypted documents in the browser | BSD-3-Clause |
 | noble (hashes, curves, ciphers, post-quantum), scure (base, bip39) | MIT |
 | PDF.js (`pdfjs-dist`), which draws a decrypted PDF, with its character maps (Adobe, BSD-3-Clause) | Apache-2.0 |
+| core-js, which PDF.js carries for older browsers | MIT |
 | PDF.js's standard fonts: Foxit's, and Liberation Sans | BSD-3-Clause, and GPL-2.0-only with Red Hat's font exception |
 | PDF.js's JBIG2 decoder (PDFium's) | BSD-3-Clause and Apache-2.0 |
 | PDF.js's JPEG 2000 decoder (OpenJPEG) | BSD-2-Clause |
