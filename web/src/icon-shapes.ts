@@ -164,6 +164,7 @@ export const ICONS = {
   ],
   download: [['p', 'M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14']],
   panel: [['p', 'M4 5h16v14H4zM14 5v14']],
+  sidebar: [['p', 'M4 5h16v14H4zM10 5v14']],
   external: [['p', 'M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4']],
   undo: [['p', 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11']],
   reload: [

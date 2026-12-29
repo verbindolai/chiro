@@ -39,8 +39,8 @@ import { lockOtherReaders, readerInstalled } from './offlineShell.ts'
 import { opensReader, startSession } from './offlineStart.ts'
 import { testRecord } from './shared.ts'
 import { PALETTE_KEY, buildName } from './format.ts'
-import { useLoad, useMedia } from './hooks.ts'
-import { forgetChat, hasChatDrafts, isChatPath, leftFrom, panelNow, ROOM, watchPanel } from './chatpanel.ts'
+import { useLoad, useMedia, useRemembered } from './hooks.ts'
+import { forgetChat, hasChatDrafts, isChatPath, leftFrom, panelNow, ROOM, ROOM_FOR_NAMES, watchPanel } from './chatpanel.ts'
 import { forgetDrafts, hasDrafts } from './suggested.ts'
 import { sessionNow } from './offlineRemote.ts'
 import { SearchPalette, type PageLink } from './palette.tsx'
@@ -264,6 +264,12 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
   const panel = useSyncExternalStore(watchPanel, panelNow)
   const room = useMedia(ROOM)
   const beside = panel.open && room && !isChatPath(path)
+  // The navigation shows only its icons when the owner collapsed it, or while the chat needs the room.
+  const [sidebar, setSidebar] = useRemembered('chiro.sidebar', 'open', ['open', 'collapsed'])
+  const roomForNames = useMedia(ROOM_FOR_NAMES)
+  const squeezed = beside && !roomForNames
+  const collapsed = sidebar === 'collapsed'
+  const narrow = collapsed || squeezed
   useEffect(() => {
     if (!isChatPath(path)) leftFrom(search ? `${path}?${search}` : path)
   }, [path, search])
@@ -311,7 +317,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
   const count = (p: Page) => (p.count && counts && counts[p.count] > 0 ? counts[p.count] : 0)
 
   return (
-    <div className={beside ? 'shell beside' : 'shell'}>
+    <div className={`shell${beside ? ' beside' : ''}${narrow ? ' narrow' : ''}`}>
       <header className="topbar">
         <Link to="/" className="brand" aria-label="chiro, overview">
           <Wordmark />
@@ -321,12 +327,27 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
         </button>
       </header>
       <nav id="main-nav" className={`sidebar ${open ? 'open' : ''}`} aria-label="Main">
-        <Link to="/" className="brand sidebar-brand" aria-label="chiro, overview">
-          <Wordmark />
-        </Link>
+        <div className="sidebar-head">
+          <Link to="/" className="brand" aria-label="chiro, overview">
+            <Wordmark />
+          </Link>
+          {!squeezed && (
+            <button
+              type="button"
+              className="icon-button sidebar-toggle"
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              onClick={() => setSidebar(collapsed ? 'open' : 'collapsed')}
+            >
+              <Icon name="sidebar" />
+            </button>
+          )}
+        </div>
         <button
           type="button"
           className="sidebar-search"
+          aria-label="Search"
+          title={narrow ? `Search (${PALETTE_KEY})` : undefined}
           aria-haspopup="dialog"
           aria-keyshortcuts="Meta+K Control+K"
           onClick={() => setPalette(true)}
@@ -349,7 +370,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
                       to={beside && p.path === '/chat' && panel.id ? `/chat/${panel.id}` : p.path}
                       className={active ? 'active' : ''}
                       aria-current={active ? 'page' : undefined}
-                      title={beside ? p.label : undefined}
+                      title={narrow ? p.label : undefined}
                     >
                       {p.icon && <Icon name={p.icon} />}
                       <span className="nav-label">{p.label}</span>
