@@ -7,6 +7,9 @@ const KEY = 'chiro.chat-panel'
 /** The narrowest window with room for a page and the chat beside it. */
 export const ROOM = '(min-width: 1240px)'
 
+/** The narrowest window with room for the navigation's names too; below it the chat leaves only their icons. */
+export const ROOM_FOR_NAMES = '(min-width: 1500px)'
+
 export type Panel = {
   open: boolean
   /** The conversation it holds; null for a new one. */

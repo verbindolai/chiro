@@ -148,6 +148,10 @@ documentation, behind "Learn more" (`web/src/docs.ts`).
 
 ## Navigation
 
+On a desktop the button beside the wordmark collapses the sidebar to its icons, and this browser
+remembers it. Each icon then has its name as a tooltip, and the counts stay. With the chat beside the page
+in a window under 1500 px the sidebar is always collapsed, without the button. The phone's drawer never is.
+
 The sidebar's foot shows which chiro runs: its version, for a build that is no release also its commit.
 It leads to the Server page. The icon button beside it reloads chiro, for the installed app, which has
 no browser bar; it asks first if inbox changes or a chat message would be lost. The passkey of this browser is on the Passkeys page.
