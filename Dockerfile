@@ -28,7 +28,7 @@ RUN ./gradlew :server:installDist :cli:installDist --no-daemon -x test
 
 # --- Distributions ----------------------------------------------------------
 # What the image runs: the server's and the CLI's installed distributions.
-# CI passes in the ones its build job built and tested, as a build context named dist that takes
+# CI passes in the ones its dist job built, as a build context named dist that takes
 # this stage's place (`--build-context dist=DIR`, with DIR/server and DIR/cli); the stages above
 # are then skipped, and the image jobs fetch nothing from Maven Central.
 FROM scratch AS dist

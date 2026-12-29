@@ -116,13 +116,15 @@ class BackupsTest {
     private fun slowCheck(config: BackupConfig): List<String> =
         listOf(config.restic, "check", "--read-data", "--limit-download", "1")
 
+    // Finished locks only: restic writes one as NAME-tmp-NUMBER first, and a run killed then leaves
+    // that file, which is no lock and which nothing removes.
     private val locks get() =
         repo
             .resolve("locks")
             .toFile()
             .list()
             .orEmpty()
-            .size
+            .count { "-tmp-" !in it }
 
     private fun waitForLock() {
         val until = System.nanoTime() + Duration.ofSeconds(30).toNanos()
