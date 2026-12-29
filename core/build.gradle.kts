@@ -45,6 +45,8 @@ tasks.processResources {
 }
 
 tasks.test {
+    // Three test processes at most, and one processor left for Gradle: the classes share no ports or files.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)
     systemProperty(
         "chiro.sampleVault",
         rootProject.layout.projectDirectory
