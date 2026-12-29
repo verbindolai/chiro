@@ -2,6 +2,8 @@
 // copy, holds its wrapped key and its encrypted catalog, and encrypted objects under random names in
 // the origin's private file system. Nothing here can read any of it.
 
+import { storageError } from './shared.ts'
+
 export type Bytes = Uint8Array<ArrayBuffer>
 
 /** The one record. What is readable in it says how to unlock, and nothing about the documents. */
@@ -43,7 +45,7 @@ function open(): Promise<IDBDatabase> {
     const request = indexedDB.open(DB_NAME, 1)
     request.onupgradeneeded = () => request.result.createObjectStore(STORE)
     request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('This browser’s storage could not be opened.'))
+    request.onerror = () => reject(storageError(request.error))
   })
 }
 

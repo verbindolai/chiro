@@ -35,7 +35,7 @@ import { lock } from './unlock.ts'
 import { UnlockedBar } from './unlockview.tsx'
 import { currentInstallation, reportLoss } from './deviceMirrors.ts'
 import { dropMark } from './offlineKept.ts'
-import { lockOtherReaders, readerInstalled } from './offlineShell.ts'
+import { lockOtherReaders, readerInstalled, restoreReader } from './offlineShell.ts'
 import { opensReader, startSession } from './offlineStart.ts'
 import { testRecord } from './shared.ts'
 import { PALETTE_KEY, buildName } from './format.ts'
@@ -158,6 +158,8 @@ export default function App() {
     startSession(sessionNow, stored).then(
       (s) => {
         if (live) setSession(s)
+        // The next sync tries again, and shows why it fails.
+        restoreReader().catch(() => undefined)
       },
       async () => {
         const reader = await stored && opensReader(window.location.pathname)
@@ -232,8 +234,12 @@ export default function App() {
   )
 }
 
-/** Whether this browser holds offline documents, or the sample, and the app to open them. */
-const offlineHere = async () => !!(await currentInstallation() ?? await testRecord()) && await readerInstalled()
+/**
+ * Whether this browser holds offline documents, or the sample, and the app to open them. Where the
+ * browser cannot open the database that says so, the stored app is sign enough: /offline shows the error.
+ */
+const offlineHere = async () =>
+  await (async () => !!(await currentInstallation() ?? await testRecord()))().catch(() => true) && await readerInstalled()
 
 /** Until the server says who is signed in. Nobody has to wait for it to read what is on the device. */
 function Connecting({ offline }: { offline: boolean }) {

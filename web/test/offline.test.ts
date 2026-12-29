@@ -62,16 +62,16 @@ test('another passkey, installation, origin, format or damaged object never open
 
 type Net = (request: { url: string }) => Promise<unknown>
 
-function worker({ fetch, stored = true, data = true }: { fetch?: Net; stored?: boolean; data?: boolean } = {}) {
+function worker({ fetch, stored = true, data = true }: { fetch?: Net; stored?: boolean; data?: boolean | 'broken' } = {}) {
   const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
   const assets = ['/index.html', '/assets/main.js', '/pdfjs/cmaps/one.bcmap'].map((path) => [path, 'sha256-test'])
   const handlers = new Map()
   const self = { location: { origin }, addEventListener: (name: string, handler: unknown) => handlers.set(name, handler) }
   const caches = { match: async (path: string) => (stored ? path : undefined) }
-  const script = source.replace('/* build */ null', JSON.stringify({ version: 'example', assets })) + '\nprepared = async () => data'
+  const script = source.replace('/* build */ null', JSON.stringify({ version: 'example', assets })) + '\nprepared = async () => { if (data === "broken") throw new Error("no database"); return data }'
   // Without a network unless the test brings one; a page gives up on it at once.
   const context = { self, URL, caches, data, fetch: fetch ?? (async () => { throw new TypeError('offline') }), setTimeout: (f: () => void) => setTimeout(f, 20),
-    Response: class { static redirect(to: string) { return 'redirect ' + to } } }
+    Response: class { body: string; constructor(body: string) { this.body = body } static redirect(to: string) { return 'redirect ' + to } } }
   runInNewContext(script, context)
   return (path: string, mode = 'navigate', method = 'GET') => {
     let answer
@@ -105,10 +105,17 @@ test('a page opens from the server while it answers, else in the stored app or t
     // No answer yet: the stored app starts, and waits where it can be left.
     assert.equal(await worker({ fetch: () => new Promise(() => {}) })(path), '/index.html')
     assert.equal(await worker({ fetch: async () => answer(502) })(path), 'redirect /offline')
-    // Nothing stored here: the browser's own error page is the truth.
-    await assert.rejects(worker({ data: false })(path) as unknown as Promise<unknown>)
-    await assert.rejects(worker({ stored: false })(path) as unknown as Promise<unknown>)
+    // The database that names the device does not open: the stored app starts all the same, and shows why.
+    assert.equal(await worker({ data: 'broken' })(path), 'redirect /offline')
+    // Nothing stored here: a page says so, with the browser's own error.
+    for (const nothing of [{ data: false }, { stored: false }]) {
+      const { body } = await worker(nothing)(path) as unknown as { body: string }
+      assert.match(body, /can’t be reached[\s\S]*TypeError: offline/)
+    }
   }
+  const { body } = await worker({ stored: false, fetch: async () => { throw new Error('<b>') } })('/offline') as unknown as { body: string }
+  assert.match(body, /Error: &#60;b&#62;/)
+  assert.equal(await worker({ stored: false, fetch: async () => page })('/offline'), page)
 })
 
 test('a page of a newer build opens once its files are here, and the stored app when they do not come', async () => {

@@ -27,6 +27,12 @@ export type PassingFile = SharedFile & { stored: boolean }
 /** The key shared files are encrypted for. The private half is wrapped: only the unlocked offline copy uses it. */
 export type ShareKey = { id: string; publicKey: ArrayBuffer; iv: Uint8Array<ArrayBuffer>; wrapped: ArrayBuffer }
 
+/** Why a database did not open: the browser's own error, and what usually helps. */
+export function storageError(error: DOMException | null) {
+  const exact = error ? `${error.name}: ${error.message}` : 'the browser gave no reason'
+  return new Error(`The browser could not open chiro’s storage on this device (${exact}). Close chiro completely and open it again. If that does not help, restart the device.`, { cause: error })
+}
+
 /** The database, or null in a browser without IndexedDB (some private windows). */
 function open(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null)
@@ -37,7 +43,7 @@ function open(): Promise<IDBDatabase | null> {
       request.result.createObjectStore(TEST)
     }
     request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error ?? new Error('This browser’s storage could not be opened.'))
+    request.onerror = () => reject(storageError(request.error))
   })
 }
 
