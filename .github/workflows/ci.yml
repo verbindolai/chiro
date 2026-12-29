@@ -71,12 +71,46 @@ jobs:
           rclone version
 
       - name: Server, CLI and core
-        run: ./gradlew build :server:installDist :cli:installDist
+        run: ./gradlew build
 
-      # The images package this build, the one just tested, instead of building it again in Docker:
-      # there Gradle has no cache and fetches every dependency from Maven Central, which answers
-      # with HTTP 429 (Too Many Requests) often enough to fail the image jobs. The JARs are the
-      # same for amd64 and arm64. A tar, as an artifact alone would lose the start scripts' mode.
+  # The server and the CLI for the images, built beside the tests so the images need not wait for
+  # them. "Publish image" waits for both: no image gets a tag before the tests have passed.
+  dist:
+    name: Distributions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Web app
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Server and CLI
+        run: ./gradlew :server:installDist :cli:installDist
+
+      # The images package this build instead of building it again in Docker: there Gradle has no
+      # cache and fetches every dependency from Maven Central, which answers with HTTP 429 (Too
+      # Many Requests) often enough to fail the image jobs. The JARs are the same for amd64 and
+      # arm64. A tar, as an artifact alone would lose the start scripts' mode.
       - name: Distributions for the image
         run: |
           mkdir -p "$RUNNER_TEMP/dist"
@@ -93,10 +127,11 @@ jobs:
           retention-days: 7
 
   # Each architecture builds natively on its own runner. A pull request loads the image and checks
-  # it there; a push sends it to ghcr.io by digest only, and the job below tags both as one image.
+  # it there; a push sends it to ghcr.io by digest only, and the job below tags both as one image
+  # once the tests have passed too.
   image-arch:
     name: Image (${{ matrix.arch }})
-    needs: build
+    needs: dist
     strategy:
       matrix:
         include:
@@ -111,7 +146,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # The server and the CLI as the build job built and tested them: the Dockerfile's dist stage.
+      # The server and the CLI as the dist job built them: the Dockerfile's dist stage.
       - uses: actions/download-artifact@v8
         with:
           name: dist
@@ -233,10 +268,11 @@ jobs:
           docker compose down
 
   image:
-    # Branch protection requires this job's name. A pull request only waits for both
-    # architectures' builds and checks; a push tags their two digests as one multi-arch image.
+    # Branch protection requires this job's name. A pull request only waits for the tests
+    # and both architectures' builds and checks; a push then tags their two digests as one
+    # multi-arch image.
     name: ${{ github.event_name == 'push' && 'Publish image' || 'Build image' }}
-    needs: image-arch
+    needs: [build, image-arch]
     # Always runs, so the required check reports even when an earlier job failed: it fails then.
     if: always()
     runs-on: ubuntu-latest
@@ -244,9 +280,10 @@ jobs:
       contents: read
       packages: write
     steps:
-      - name: Both architectures built
-        if: needs.image-arch.result != 'success'
+      - name: Tests passed and both architectures built
+        if: needs.build.result != 'success' || needs.image-arch.result != 'success'
         run: |
+          echo "the tests ended with: ${{ needs.build.result }}"
           echo "the architectures' builds ended with: ${{ needs.image-arch.result }}"
           exit 1
 
