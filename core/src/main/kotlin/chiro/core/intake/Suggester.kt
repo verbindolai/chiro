@@ -405,6 +405,12 @@ class Suggester(
         name: String,
     ): String? = newIdFolder(categoryPath, name)
 
+    /** Frees the numbers of the new folders suggested so far, for a test, after which nobody makes them. */
+    fun release() {
+        taken -= handedOut.values.toSet()
+        handedOut.clear()
+    }
+
     /** The existing ID in [categoryPath] whose name is [name], ignoring case and punctuation. */
     fun idNamed(
         categoryPath: String,

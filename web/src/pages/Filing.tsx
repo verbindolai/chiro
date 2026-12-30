@@ -1,14 +1,56 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { api, message } from '../api.ts'
-import { emptyRule, inWords, movedRule } from '../filing.ts'
+import { emptyRule, FILING, inWords, movedRule } from '../filing.ts'
 import { useLoad } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
+import { navigate, useLocation } from '../router.ts'
 import { RuleDialog } from '../ruleform.tsx'
 import type { FilingRule, FilingRules } from '../types.ts'
 import { ConfirmDialog, Empty, ErrorBox, FolderName, Link, Loading, Menu, Notice, PageHeader } from '../ui.tsx'
+import FilingResults from './FilingResults.tsx'
 
-/** How chiro finds the place of a new document: the owner's rules in their order, then what follows them. */
+/** How chiro finds the place of a new document, and how well it does. */
 export default function Filing() {
+  const { query } = useLocation()
+  return query.get('tab') === 'results' ? <Results /> : <Rules />
+}
+
+/** The page around either view: its [actions] stand at the right of the title, its [notices] above the tabs. */
+function View({ tab, actions, notices, children }: { tab: 'rules' | 'results'; actions?: ReactNode; notices?: ReactNode; children: ReactNode }) {
+  const button = (name: 'rules' | 'results', label: string, to: string) => (
+    <button type="button" role="tab" aria-selected={tab === name} className={tab === name ? 'tab active' : 'tab'} onClick={() => navigate(to)}>
+      {label}
+    </button>
+  )
+  return (
+    <>
+      <nav className="crumbs" aria-label="Where this is">
+        <Link to="/inbox">Inbox</Link>
+        <Icon name="chevronRight" size={14} />
+      </nav>
+      <PageHeader title="Filing" description="How chiro finds the place of a new document.">
+        {actions}
+      </PageHeader>
+      {notices}
+      <div className="tabs" role="tablist">
+        {button('rules', 'Rules', FILING)}
+        {button('results', 'Results', `${FILING}?tab=results`)}
+      </div>
+      {children}
+    </>
+  )
+}
+
+function Results() {
+  return (
+    <View tab="results">
+      <FilingResults />
+    </View>
+  )
+}
+
+/** The owner's rules in their order, then what follows them. */
+function Rules() {
   const loaded = useLoad(() => api.get<FilingRules>('/api/filing/rules'), [])
   const [editing, setEditing] = useState<FilingRule | null>(null)
   const [deleting, setDeleting] = useState<FilingRule | null>(null)
@@ -43,17 +85,17 @@ export default function Filing() {
     </button>
   )
   return (
-    <>
-      <nav className="crumbs" aria-label="Where this is">
-        <Link to="/inbox">Inbox</Link>
-        <Icon name="chevronRight" size={14} />
-      </nav>
-      <PageHeader title="Filing" description="How chiro finds the place of a new document.">
-        {data && !data.broken && data.rules.length > 0 && add}
-      </PageHeader>
-      {loaded.error && <ErrorBox error={loaded.error} onRetry={loaded.reload} />}
-      {error && <ErrorBox error={error} />}
-      {notice && <Notice kind="ok">{notice}</Notice>}
+    <View
+      tab="rules"
+      actions={data && !data.broken && data.rules.length > 0 && add}
+      notices={
+        <>
+          {loaded.error && <ErrorBox error={loaded.error} onRetry={loaded.reload} />}
+          {error && <ErrorBox error={error} />}
+          {notice && <Notice kind="ok">{notice}</Notice>}
+        </>
+      }
+    >
       {!data && !loaded.error && <Loading />}
       {data?.broken && (
         <Notice kind="error">
@@ -161,6 +203,6 @@ export default function Filing() {
           <p>Documents it helped to file stay where they are.</p>
         </ConfirmDialog>
       )}
-    </>
+    </View>
   )
 }

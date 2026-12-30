@@ -47,6 +47,7 @@ import chiro.core.service.KeptDuplicates
 import chiro.core.service.VaultService
 import chiro.core.service.VaultWatcher
 import chiro.server.mcp.mcpGateway
+import chiro.server.web.ARCHIVE_TEST
 import chiro.server.web.ApiError
 import chiro.server.web.ApiException
 import chiro.server.web.ChatTurns
@@ -457,7 +458,8 @@ fun Application.chiroModule(
                         injection?.status.let { it == "queued" || it == "checking" } ||
                         v.semanticSearch?.startsWith("building") == true ||
                         jobs.busy("ocr") ||
-                        jobs.busy("import")
+                        jobs.busy("import") ||
+                        jobs.busy(ARCHIVE_TEST)
                 },
                 kept = KeptDuplicates.of(v.vault, data),
             )

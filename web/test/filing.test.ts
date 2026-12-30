@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { complete, emptyRule, inWords, movedRule, ruleFrom, withRule } from '../src/filing.ts'
+import { complete, emptyRule, inWords, missed, monthName, movedRule, ofAll, ruleFrom, withRule } from '../src/filing.ts'
 import type { FilingRule } from '../src/types.ts'
 
 const rule = (name: string, id?: string): FilingRule => ({ ...emptyRule(), name, id })
@@ -37,4 +37,13 @@ test('conditions read as a sentence', () => {
     [{ value: 'you', name: 'you' }],
   )
   assert.equal(said, 'File name or letterhead has “Allbund” or “Musterwerk”, and added by you or client:1, but not if text has “Mahnung”')
+})
+
+test('results are counts, and a source without a suggestion has a dash', () => {
+  assert.equal(ofAll({ right: 11, of: 12 }), '11 of 12')
+  assert.equal(ofAll({ right: 0, of: 3 }), '0 of 3')
+  assert.equal(ofAll({ right: 0, of: 0 }), '–')
+  assert.equal(monthName('2026-01', 'en-GB'), 'Jan 2026')
+  assert.equal(missed({ changed: 7, none: 1 }), 'You changed the folder of 7. 1 had no suggestion.')
+  assert.equal(missed({ changed: 0, none: 0 }), '')
 })

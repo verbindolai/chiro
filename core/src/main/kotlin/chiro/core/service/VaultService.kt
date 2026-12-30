@@ -10,6 +10,7 @@ import chiro.core.init.VaultInitializer
 import chiro.core.intake.ExampleStore
 import chiro.core.intake.FilingRecorder
 import chiro.core.intake.SuggestionStore
+import chiro.core.journal.ArchiveTestRecord
 import chiro.core.journal.AuditLog
 import chiro.core.journal.ChangeDetector
 import chiro.core.journal.FilingLog
@@ -890,6 +891,16 @@ class VaultService(
 
     /** How good the suggestions were, in `00-09 System/01 …/results/`; null for a vault without policies.yaml. */
     fun results(): FilingLog? = snapshot?.let { logs.results(it) }
+
+    /** Notes the result of a test on the archive. */
+    fun recordTest(test: ArchiveTestRecord) {
+        lock.held { results()?.append(test) }
+    }
+
+    /** Deletes what [results] holds. What was suggested for documents still in the inbox stays. */
+    fun deleteResults() {
+        lock.held { results()?.clear() }
+    }
 
     /** The audit log in `00-09 System/01 …/audit/`; null for a vault without policies.yaml. */
     fun audit(): AuditLog? = snapshot?.let { logs.audit(it) }

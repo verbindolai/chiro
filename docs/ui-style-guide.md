@@ -51,6 +51,7 @@ So there is no line:
 | Row that opens, `FoldRow` in `ul.fold-list` | things with more facts than a row shows (mirrors, devices) | a row with an icon, what matters, and an arrow for the details; what needs an answer stands under the row, open or not |
 | Row that is edited, `EditRow` on the Policies page | things that are read often and changed seldom (tiers, rules, settings) | one line in words that says how it is set, and **Edit**, which opens its fields under it; a "changed" flag until it is saved. Nobody meets a page of open fields |
 | Ordered row, `.rule-row` on the Filing page | things whose order decides (filing rules) | a number, the name with its conditions in words under it, what it does, **Edit**, which opens a dialog, and a "⋯" menu that moves or deletes it |
+| Counts, `.results-table` on the Filing page | how often something was right | a table with "11 of 12" at the right of each cell, never a percentage alone: the numbers are small. No chart |
 | Offer, `.rule-offer` in the inbox | a lasting choice that follows from what the owner just did (a rule from a changed folder) | a surface under the field with one question and its button; gone once it is made |
 | Finding, `FoldRow` on the Doctor page | something chiro asks or warns about | one plain sentence that names the document, a muted line with what it means, the button that settles it; paths and exact messages only in the details. More than three of a kind are one row |
 | Fold, `details` | what few need: technical details, a file as text | a triangle and a muted label |
