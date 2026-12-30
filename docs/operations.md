@@ -68,6 +68,9 @@ Two instances install as two apps with the same name and icon. Set `CHIRO_APP_NA
 for example to `chiro-test`, and run `docker compose up -d`: its app is then called that and has an
 orange icon with a ring.
 
+Give each vault a name as well, under **Names** on the Server page: it stands in the navigation, in the
+browser's tab and before the title of every push.
+
 An app installed before that keeps its old name and icon at first. Chrome on Android notices the
 change after you open the app and offers it in the app's menu as **Review app update**. Removing the
 app from the device and installing it again always works, and is the way on iPhone and iPad.

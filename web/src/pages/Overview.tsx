@@ -1,22 +1,23 @@
 import { GUIDE } from '../docs.ts'
 import { useState } from 'react'
 import { api, message } from '../api.ts'
-import type { Coverage, DocSummary, Overview as OverviewData, SetupState, VaultFacts } from '../types.ts'
+import type { Coverage, DocSummary, Names, Overview as OverviewData, SetupState, VaultFacts } from '../types.ts'
 import { bytes, count, formatDate, grouped, relative } from '../format.ts'
 import { useLoad } from '../hooks.ts'
+import { greeting, waiting, waitingLine } from '../names.ts'
 import { Icon, type IconName } from '../icons.tsx'
 import { DocListHead, DocRow, DocsLink, Empty, ErrorBox, Link, Loading, PageHeader, TierBadge } from '../ui.tsx'
 import { PushHint } from '../pushes.tsx'
 import { SETUP_STEPS } from '../setup.ts'
 
-export default function Overview() {
+export default function Overview({ names }: { names: Names }) {
   const overview = useLoad(() => api.get<OverviewData>('/api/overview'), [])
   const recent = useLoad(() => api.get<DocSummary[]>('/api/recent?limit=8'), [])
   const data = overview.data
 
   return (
     <>
-      <PageHeader title="Overview" />
+      <PageHeader title={greeting(names.owner)} description={names.owner && data ? waitingLine(data) : undefined} />
       {overview.error && <ErrorBox error={overview.error} onRetry={overview.reload} />}
       {!data && !overview.error && <Loading />}
       {data && (
@@ -26,47 +27,56 @@ export default function Overview() {
             <PushHint onChanged={overview.reload} />
             <section className="needs" aria-labelledby="needs-title">
               <h2 id="needs-title">Needs you</h2>
-              <Need
-                to="/inbox"
-                icon="inbox"
-                count={data.inbox}
-                one="document in the inbox"
-                many="documents in the inbox"
-                quarantine={(data.quarantinedInbox ?? 0) > 0 ? `${grouped(data.quarantinedInbox!)} of them in quarantine` : undefined}
-              />
-              <Need
-                to="/requests"
-                icon="approvals"
-                count={data.pendingApprovals}
-                one="request waits for your approval"
-                many="requests wait for your approval"
-              />
-              <Need
-                to="/plans"
-                icon="plans"
-                count={data.pendingPlans}
-                one="plan to review"
-                many="plans to review"
-                note={data.clientPlans > 0 ? `${grouped(data.clientPlans)} from clients` : undefined}
-              />
-              {(data.doctor?.open ?? 0) > 0 && (
-                <Need
-                  to="/doctor"
-                  icon="doctor"
-                  count={data.doctor!.open}
-                  one="thing the doctor found"
-                  many="things the doctor found"
-                  note={`checked ${relative(data.doctor!.finished)}`}
-                />
-              )}
-              {(data.quarantined ?? 0) > 0 && (
-                <Need
-                  to="/vault?quarantine=true"
-                  icon="quarantine"
-                  count={data.quarantined ?? 0}
-                  one="filed document in quarantine"
-                  many="filed documents in quarantine"
-                />
+              {waiting(data) === 0 ? (
+                <p className="needs-none">
+                  <Icon name="check" />
+                  {data.filed > 0 ? 'All done. Nothing waits for you.' : 'Nothing waits for you.'}
+                </p>
+              ) : (
+                <>
+                  <Need
+                    to="/inbox"
+                    icon="inbox"
+                    count={data.inbox}
+                    one="document in the inbox"
+                    many="documents in the inbox"
+                    quarantine={(data.quarantinedInbox ?? 0) > 0 ? `${grouped(data.quarantinedInbox!)} of them in quarantine` : undefined}
+                  />
+                  <Need
+                    to="/requests"
+                    icon="approvals"
+                    count={data.pendingApprovals}
+                    one="request waits for your approval"
+                    many="requests wait for your approval"
+                  />
+                  <Need
+                    to="/plans"
+                    icon="plans"
+                    count={data.pendingPlans}
+                    one="plan to review"
+                    many="plans to review"
+                    note={data.clientPlans > 0 ? `${grouped(data.clientPlans)} from clients` : undefined}
+                  />
+                  {(data.doctor?.open ?? 0) > 0 && (
+                    <Need
+                      to="/doctor"
+                      icon="doctor"
+                      count={data.doctor!.open}
+                      one="thing the doctor found"
+                      many="things the doctor found"
+                      note={`checked ${relative(data.doctor!.finished)}`}
+                    />
+                  )}
+                  {(data.quarantined ?? 0) > 0 && (
+                    <Need
+                      to="/vault?quarantine=true"
+                      icon="quarantine"
+                      count={data.quarantined ?? 0}
+                      one="filed document in quarantine"
+                      many="filed documents in quarantine"
+                    />
+                  )}
+                </>
               )}
             </section>
 
@@ -117,7 +127,7 @@ export default function Overview() {
           </div>
 
           <aside className="surface overview-side" aria-label="The vault">
-            <h2>Vault</h2>
+            <h2>{names.vault ?? 'Vault'}</h2>
             <p className="overview-total">
               <span className="big-number">{grouped(data.filed)}</span> {data.filed === 1 ? 'document' : 'documents'} filed
             </p>
@@ -137,6 +147,12 @@ export default function Overview() {
         <p className="muted small-print">
           Vault folder “{data.vault}” ·{' '}
           <Link to="/setup">Setup steps</Link>
+          {!names.vault && !names.owner && (
+            <>
+              {' · '}
+              <Link to="/server#names">Name this vault</Link>
+            </>
+          )}
         </p>
       )}
     </>

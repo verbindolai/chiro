@@ -56,6 +56,15 @@
   color: var(--muted);
 }
 
+/* A field with a line under it: the label stands beside the field, not beside both. */
+.setting-field.explained {
+  align-items: start;
+}
+
+.setting-field.explained > label {
+  padding-top: 0.4rem;
+}
+
 .setting-field input,
 .setting-field select {
   font-size: var(--fs-body);

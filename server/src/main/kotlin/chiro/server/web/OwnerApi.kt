@@ -3,6 +3,7 @@ package chiro.server.web
 import chiro.core.BuildInfo
 import chiro.core.approval.Approvals
 import chiro.core.classify.CloudClassifier
+import chiro.core.config.Names
 import chiro.core.knownsecrets.KnownSecretsSource
 import chiro.core.ocr.OcrTools
 import chiro.core.owner.Passkeys
@@ -102,6 +103,11 @@ class OwnerContext(
             chiro.core.config.DataDir
                 .state(vault.vault, data),
         )
+
+    /** What the owner calls the vault and themselves, for the web app and its pushes. */
+    val names: chiro.core.config.NamesStore =
+        chiro.core.config.NamesStore
+            .of(vault.vault, data)
 
     /** The WebAuthn ceremonies of the owner's sign-in. */
     val webAuthn: WebAuthn = WebAuthn(passkeys)
@@ -250,6 +256,7 @@ fun Route.ownerApi(context: OwnerContext) {
                 csrf = session?.csrf,
                 version = session?.let { BuildInfo.version },
                 commit = session?.let { BuildInfo.commit },
+                names = session?.let { context.names.get() },
                 passkeys =
                     PasskeyState(
                         ready = rp is RelyingParty.Ready,
@@ -412,6 +419,8 @@ data class SessionInfo(
     /** What runs here, for the navigation; only once signed in. */
     val version: String? = null,
     val commit: String? = null,
+    /** The names of the vault and the owner; only once signed in. */
+    val names: Names? = null,
     /** Whether passkeys work here and one is enrolled: what the sign-in page offers. */
     val passkeys: PasskeyState? = null,
     /** First setup: whether its code is open, and whether there is a vault yet. */

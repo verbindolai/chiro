@@ -1,9 +1,13 @@
 package chiro.server.web
 
 import chiro.core.BuildInfo
+import chiro.core.config.Names
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.put
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
 
@@ -57,4 +61,12 @@ internal fun serverView(
 
 internal fun Route.serverRoutes(context: OwnerContext) {
     get("/server") { call.respond(serverView(context)) }
+    put("/names") {
+        val names = call.receive<Names>().tidy()
+        if (listOfNotNull(names.vault, names.owner).any { it.length > Names.MAX_LENGTH }) {
+            throw ApiException(HttpStatusCode.BadRequest, "A name has at most ${Names.MAX_LENGTH} characters.")
+        }
+        context.names.save(names)
+        call.respond(names)
+    }
 }

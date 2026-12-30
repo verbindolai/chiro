@@ -28,7 +28,7 @@ import SetupSteps from './pages/SetupSteps.tsx'
 import SignIn from './pages/SignIn.tsx'
 import Trash from './pages/Trash.tsx'
 import Vault from './pages/Vault.tsx'
-import type { Session } from './types.ts'
+import type { Names, Session } from './types.ts'
 import { Icon, Wordmark, type IconName } from './icons.tsx'
 import { StartPage, Waiting } from './startpage.tsx'
 import { lock } from './unlock.ts'
@@ -39,6 +39,7 @@ import { lockOtherReaders, readerInstalled, restoreReader } from './offlineShell
 import { opensReader, startSession } from './offlineStart.ts'
 import { testRecord } from './shared.ts'
 import { PALETTE_KEY, buildName } from './format.ts'
+import { tabTitle } from './names.ts'
 import { useLoad, useMedia, useRemembered } from './hooks.ts'
 import { forgetChat, hasChatDrafts, isChatPath, leftFrom, panelNow, ROOM, ROOM_FOR_NAMES, watchPanel } from './chatpanel.ts'
 import { forgetDrafts, hasDrafts } from './suggested.ts'
@@ -53,6 +54,8 @@ type CountsAnswer = Counts & { unencryptedBackups?: string[]; keysLocked?: strin
 
 type Group = 'Archive' | 'Gate' | 'Tools'
 
+type PageContext = { signOut: () => void; names: Names; setNames: (names: Names) => void }
+
 type Page = {
   path: string
   label?: string
@@ -60,12 +63,12 @@ type Page = {
   group?: Group
   /** Which count the navigation shows beside it. */
   count?: keyof Counts
-  render: (params: Record<string, string>, ctx: { signOut: () => void }) => ReactNode
+  render: (params: Record<string, string>, ctx: PageContext) => ReactNode
 }
 
 /** Every page; those with a label are in the navigation, in this order, under their group. */
 const PAGES: Page[] = [
-  { path: '/', label: 'Overview', icon: 'overview', group: 'Archive', render: () => <Overview /> },
+  { path: '/', label: 'Overview', icon: 'overview', group: 'Archive', render: (_, ctx) => <Overview names={ctx.names} /> },
   { path: '/inbox', label: 'Inbox', icon: 'inbox', group: 'Archive', count: 'inbox', render: () => <Inbox /> },
   // What another app shared with chiro on this device (the share target), until the owner adds it.
   { path: '/inbox/shared', render: () => <Shared /> },
@@ -115,7 +118,7 @@ const PAGES: Page[] = [
     render: (_, ctx) => <Passkeys onSignedOut={ctx.signOut} />,
   },
   // How this instance is configured.
-  { path: '/server', label: 'Server', icon: 'settings', group: 'Tools', render: () => <Server /> },
+  { path: '/server', label: 'Server', icon: 'settings', group: 'Tools', render: (_, ctx) => <Server names={ctx.names} onNames={ctx.setNames} /> },
 ]
 
 const GROUPS: Group[] = ['Archive', 'Gate', 'Tools']
@@ -221,6 +224,7 @@ export default function App() {
   return (
     <Shell
       session={session}
+      setNames={(names) => setSession({ ...session, names })}
       signOut={() => {
         forgetChat()
         forgetDrafts()
@@ -263,7 +267,16 @@ function Unreachable({ error, onRetry }: { error: string; onRetry: () => void })
   )
 }
 
-function Shell({ session, signOut }: { session: Session; signOut: () => void }) {
+function Shell({ session, setNames, signOut }: { session: Session; setNames: (names: Names) => void; signOut: () => void }) {
+  const names = session.names ?? {}
+  const title = tabTitle(names.vault)
+  useEffect(() => {
+    document.title = title
+    // Signed out, the tab does not name the vault any more.
+    return () => {
+      document.title = tabTitle()
+    }
+  }, [title])
   const { path, query } = useLocation()
   const search = query.toString()
   // The chat stands beside every page but its own, where the window has room for both.
@@ -315,7 +328,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
   for (const page of pages) {
     const params = match(page.path, path)
     if (params) {
-      content = page.render(params, { signOut })
+      content = page.render(params, { signOut, names, setNames })
       break
     }
   }
@@ -328,6 +341,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
         <Link to="/" className="brand" aria-label="chiro, overview">
           <Wordmark />
         </Link>
+        {names.vault && <span className="vault-name">{names.vault}</span>}
         <button type="button" className="icon-button topbar-search" aria-label="Search" aria-haspopup="dialog" onClick={() => setPalette(true)}>
           <Icon name="search" size={22} />
         </button>
@@ -349,6 +363,7 @@ function Shell({ session, signOut }: { session: Session; signOut: () => void }) 
             </button>
           )}
         </div>
+        {names.vault && <p className="vault-name" title={names.vault}>{names.vault}</p>}
         <button
           type="button"
           className="sidebar-search"

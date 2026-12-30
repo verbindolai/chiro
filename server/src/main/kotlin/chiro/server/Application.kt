@@ -15,6 +15,7 @@ import chiro.core.chat.Conversations
 import chiro.core.classify.ClassifierSource
 import chiro.core.config.DataDir
 import chiro.core.config.Environment
+import chiro.core.config.NamesStore
 import chiro.core.config.SecretResolver
 import chiro.core.config.SecretStore
 import chiro.core.config.StoreStatus
@@ -349,11 +350,13 @@ fun Application.chiroModule(
     val webPush =
         vault?.let { v ->
             val devices = PushDevices.of(v.vault, data)
+            val names = NamesStore.of(v.vault, data)
             WebPush(
                 devices,
                 WebPushNotifier(
                     devices,
                     log = { LoggerFactory.getLogger("chiro.push").warn(it) },
+                    vaultName = { names.get().vault },
                 ),
             )
         }
