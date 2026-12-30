@@ -7,6 +7,7 @@ import chiro.core.policy.TierResolver
 import chiro.core.service.VaultService
 import chiro.core.util.Ulid
 import chiro.core.vault.Location
+import java.time.Instant
 
 /**
  * The second pass over a source: what chiro suggests for each file of [scan], by its own suggester
@@ -45,8 +46,14 @@ internal class ImportSuggestions(
         given: Map<String, Importer.Given>,
         origin: String?,
         ids: MutableMap<String, String>,
+        /** Gets each source's own suggestion for the files going to the inbox. */
+        kept: MutableMap<String, KeptSuggestion> = mutableMapOf(),
     ): Map<String, FilingSuggestion> {
         val suggestions = scan.candidates.associate { it.relative to suggest(it) }.toMutableMap()
+        for (candidate in scan.candidates) {
+            if (Location.of(candidate.target).zone != Location.Zone.INBOX) continue
+            kept[candidate.relative] = KeptSuggestion.of(suggestions.getValue(candidate.relative), Instant.now())
+        }
         step?.let { step ->
             // Files a rule placed for certain, by number, mapping or a named folder, stay with it.
             val cases =
@@ -64,7 +71,11 @@ internal class ImportSuggestions(
                         )
                     }
             val view = view(step, scan.candidates.filter { it.certain })
-            suggestions.putAll(step.review(view, cases, suggester))
+            val changed =
+                step.review(view, cases, suggester, answered = { key, said ->
+                    kept.computeIfPresent(key) { _, k -> k.copy(classifier = said) }
+                })
+            suggestions.putAll(changed)
         }
         val policies = Policies.of(scan.snapshot)
         for ((relative, known) in given) {
@@ -140,6 +151,6 @@ internal class ImportSuggestions(
         if (holdOut || candidate.group == null || within == null) return suggestion
         val existing = suggester.idNamed(within, candidate.group)
         val folder = existing ?: suggester.newId(within, candidate.group) ?: return suggestion
-        return suggestion.copy(folder = folder, newFolder = existing == null)
+        return suggestion.copy(folder = folder, newFolder = existing == null, logic = Logic.SOURCE_FOLDER)
     }
 }

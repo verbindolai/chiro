@@ -39,6 +39,8 @@ data class ImportPreview(
     val items: List<ImportItem>,
     /** Relative path to why it is not imported. */
     val skipped: Map<String, String>,
+    /** Each source's own suggestion for the files going to the inbox, by relative path. */
+    val kept: Map<String, KeptSuggestion> = emptyMap(),
 ) {
     /** The files going to the inbox and what chiro suggests for them. */
     val inbox: InboxSummary

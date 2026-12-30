@@ -63,11 +63,13 @@ class Importer(
         val scan = scan()
         val ids = mutableMapOf<String, String>()
         if (named) scan.candidates.forEach { ids[it.relative] = Ulid.next() }
-        val suggestions = ImportSuggestions(service, scan, classifier).all(given, origin, ids)
+        val kept = mutableMapOf<String, KeptSuggestion>()
+        val suggestions = ImportSuggestions(service, scan, classifier).all(given, origin, ids, kept)
         val items = ImportItems(given, origin, zone)
         return ImportPreview(
             scan.candidates.map { items.item(it, suggestions.getValue(it.relative), ids[it.relative]) },
             scan.skipped,
+            kept,
         )
     }
 
@@ -116,6 +118,7 @@ class Importer(
             }.toSortedMap()
             .map { (_, items) ->
                 val ops = mutableListOf<Op>()
+                val kept = mutableMapOf<String, KeptSuggestion>()
                 items
                     .filter { it.newFolder }
                     .map { it.folder }
@@ -123,8 +126,11 @@ class Importer(
                     // New IDs inherit their category's tier.
                     .forEach { ops += CreateFolder(it, tier = null) }
                 items.forEach {
-                    // A file with its OCR done gets its id now, so the OCR operation can name it.
-                    val id = it.id ?: it.ocr?.let { Ulid.next() }
+                    // A file with its OCR done gets its id now, so the OCR operation can name it, and
+                    // so does one for the inbox, whose suggestion is kept under it.
+                    val own = preview.kept[it.relative]
+                    val id = it.id ?: (it.ocr ?: own)?.let { Ulid.next() }
+                    if (id != null && own != null) kept[id] = own
                     ops +=
                         ImportFile(
                             (it.file ?: source.resolve(it.relative)).toAbsolutePath().toString(),
@@ -136,6 +142,7 @@ class Importer(
                     if (id != null && it.ocr != null) ops += it.ocr.op(id)
                 }
                 each(service.propose(ops, by = by, risks = items.flatMap { it.warnings }))
+                kept.forEach { (id, own) -> service.suggestions.put(id, own) }
             }
     }
 }

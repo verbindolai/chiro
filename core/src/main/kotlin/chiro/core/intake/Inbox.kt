@@ -29,6 +29,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import java.nio.file.Files
+import java.time.Instant
 import java.time.LocalDate
 
 /** What you accept, or fix, when filing a document from the inbox. */
@@ -104,6 +105,8 @@ class Inbox(
                     doc = ids.getValue(it.path),
                 )
             }
+        val now = Instant.now()
+        for (c in cases) service.suggestions.put(c.doc!!, KeptSuggestion.of(c.suggestion, now))
         if (later == null) suggestions.putAll(review(snapshot, suggester, cases))
         val ops =
             fresh.map { document ->
@@ -135,7 +138,10 @@ class Inbox(
         if (cases.isEmpty()) return emptyMap()
         val step = ClassifierStep(classifier, Policies.of(snapshot), snapshot.folderNotes)
         val view = step.view(Suggester.folders(snapshot), examples(snapshot), documents = snapshot.documents)
-        return step.review(view, cases, suggester, unreached = unreached)
+        val docs = cases.associate { it.key to it.doc }
+        return step.review(view, cases, suggester, unreached = unreached, answered = { key, said ->
+            docs[key]?.let { service.suggestions.classified(it, said) }
+        })
     }
 
     /** The filed documents' names per ID folder, except those whose tier denies cloud clients. */

@@ -209,7 +209,7 @@ class VaultWatcher(
     }
 
     companion object {
-        private val LOG_FOLDERS = setOf("journal", "undo", "audit")
+        private val LOG_FOLDERS = setOf("journal", "undo", "audit", "results")
 
         /** `5 minutes`, `1 minute`, `24 hours`: whole minutes up to two hours, then whole hours. */
         internal fun say(d: Duration): String {
