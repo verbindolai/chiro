@@ -245,6 +245,8 @@ holds numbers, never a title, a file name, a correspondent, a tag, a folder's na
   `category_right`, `type_right`, `correspondent_right`, `title_right`, `date_right` and
   `tags_right` (every suggested tag was kept) say whether you kept it; one that is missing was not
   suggested.
+- `rule`, the same for what your [filing rules](#filing-rules) filled in, without saying which rule it
+  was. Of the tags only those count that no other source suggested too.
 - `version`, the chiro that made the suggestion.
 
 A document that was in the inbox before chiro kept these suggestions has a record without them.
