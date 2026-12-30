@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { splitFolderName } from '../src/format.ts'
 import type { DocSummary, FolderNode } from '../src/types.ts'
-import { ancestors, byFolder, childLevel, idGaps, jdLevel, newestFirst, numberHint, parentOf, readParams, sortOf, vaultUrl } from '../src/vault.ts'
+import { ancestors, byFolder, childLevel, filtered, idGaps, jdLevel, newestFirst, numberHint, parentOf, readParams, sortOf, vaultUrl } from '../src/vault.ts'
 
 test('an address holds the query, the folder and the filters, and gives them back', () => {
   const url = vaultUrl({ q: 'Rechnung März', folder: '10-19 Finanzen/11 Bank & Depot', tier: 'ask', type: '', sort: '' })
@@ -13,6 +13,11 @@ test('an address holds the query, the folder and the filters, and gives them bac
   assert.equal(p.folder, '10-19 Finanzen/11 Bank & Depot')
   assert.equal(p.tier, 'ask')
   assert.equal(p.type, '')
+  // A correspondent is a filter like the others.
+  const sent = vaultUrl({ correspondent: 'Hammer & Nagel' })
+  assert.equal(sent, '/vault?correspondent=Hammer+%26+Nagel')
+  assert.equal(readParams(new URL(sent, 'http://x').searchParams).correspondent, 'Hammer & Nagel')
+  assert.equal(filtered(readParams(new URL(sent, 'http://x').searchParams)), true)
   // A blank query is no query; slashes around a folder go.
   assert.equal(vaultUrl({ q: '   ', folder: '' }), '/vault')
   assert.equal(readParams(new URLSearchParams('folder=/20-29 Arbeit/')).folder, '20-29 Arbeit')
