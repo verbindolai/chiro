@@ -46,8 +46,9 @@ docker compose up -d
 
 chiro runs as user 1000. If `id -u` prints 1000, the folders are yours and it works. Otherwise
 either `sudo chown 1000:1000 vault data`, or put your own numbers into `.env` as `CHIRO_UID` and
-`CHIRO_GID` (`id -u`, `id -g`). Do not run it as 0 (root). A folder chiro cannot write is named in
-its log at start.
+`CHIRO_GID` (`id -u`, `id -g`). Do not run it as 0 (root). From a
+vault folder it cannot write, chiro serves nothing: its log and the web app name the folder and the
+command that fixes it. That also holds for a vault mounted read-only.
 
 `.env` holds every setting: chiro reads it whole, and compose takes the image tag, the port, the
 folders and the memory caps from it. Leave `compose.yaml` as it is: a backup disk or an import folder

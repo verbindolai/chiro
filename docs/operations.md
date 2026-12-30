@@ -635,6 +635,9 @@ data. Both show on the Backups page, go into the audit log, and push when they f
 restore** in a target's menu starts one at once. A test restore needs the
 vault's size free for a few minutes; `CHIRO_RESTORE_CHECK_DIR` names another place.
 
+A run that was killed can leave its lock in the repository. The next backup removes it once restic
+counts it as stale, which takes 30 minutes.
+
 ### Restoring
 
 From any machine with restic that reaches the backup, or through the image (while the backups have
