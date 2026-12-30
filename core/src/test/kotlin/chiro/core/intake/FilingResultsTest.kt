@@ -5,6 +5,10 @@ import chiro.core.classify.ClassifierModel
 import chiro.core.classify.CloudClassifier
 import chiro.core.classify.ModelReply
 import chiro.core.clients.ClientRegistry
+import chiro.core.filing.Condition
+import chiro.core.filing.FilingRule
+import chiro.core.filing.FilingRules
+import chiro.core.filing.Where
 import chiro.core.gateway.Gateway
 import chiro.core.journal.FilingRecord
 import chiro.core.mirror.MirrorSelection
@@ -30,6 +34,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -113,6 +118,41 @@ class FilingResultsTest {
         assertEquals(own.folder?.substringAfterLast('/')?.substringBefore(' '), mine.folder)
         assertEquals(own.logic?.id, mine.logic)
         assertEquals(own.folder?.let { it == "$finance/12.01 Voltwerk Elektronik" }, mine.folderRight)
+    }
+
+    @Test
+    fun `the owner's rules are a source of their own, and chiro's own pick stays chiro's`() {
+        val rule =
+            FilingRule(
+                "Quendolins Bergbahn",
+                listOf(Condition(Where.HEAD, listOf("Zirbenkogel"))),
+                folder = "12.01",
+                type = "invoice",
+                tags = listOf("ausflug"),
+            )
+        vault.resolve("00-09 System/01 Chiro/filing.yaml").writeText(FilingRules.write(listOf(rule)))
+        service.sync()
+        val first = capture(with = classifier)
+        val second = capture("Zirbenkogel Bergbahn\n\nTageskarte", "Tageskarte.txt", with = classifier)
+        val own = assertNotNull(service.suggestions.get(first)).builtin
+        assertNotEquals("$finance/12.01 Voltwerk Elektronik", own.folder)
+        file(first, "$finance/12.01 Voltwerk Elektronik", type = "invoice")
+        file(second, "$finance/12.77 Zirbenkogel", type = "letter", create = true)
+
+        val (right, wrong) = records().map { assertNotNull(it.rule) }
+        assertEquals(listOf<Any?>("12.01", true, true), listOf(right.folder, right.folderRight, right.typeRight))
+        assertEquals(listOf<Any?>("12.01", false, false), listOf(wrong.folder, wrong.folderRight, wrong.typeRight))
+        // The rule left the correspondent to chiro; its tag was not kept.
+        assertNull(right.correspondentRight)
+        assertEquals(false, right.tagsRight)
+        assertNotEquals("12.01", records().first().builtin?.folder)
+        val written = results.listDirectoryEntries().single().readText()
+        for (word in listOf("Quendolin", "Bergbahn", "ausflug")) assertFalse(word in written, "$word is in $written")
+
+        vault.resolve("00-09 System/01 Chiro/filing.yaml").writeText(FilingRules.write(emptyList()))
+        service.sync()
+        file(capture("Zirbenkogel Bergbahn\n\nParkschein", "Parkschein.txt"), "$finance/12.01 Voltwerk Elektronik")
+        assertNull(records().last().rule)
     }
 
     @Test
