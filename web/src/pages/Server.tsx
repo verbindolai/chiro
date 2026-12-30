@@ -1,24 +1,25 @@
-import { useEffect } from 'react'
-import { api } from '../api.ts'
+import { useEffect, useState } from 'react'
+import { api, message } from '../api.ts'
 import { CONFIGURATION } from '../docs.ts'
-import { useLoad } from '../hooks.ts'
+import { useFlight, useLoad } from '../hooks.ts'
 import { KeyField, KeySource, StoreNotice } from '../keys.tsx'
 import { Pushes } from '../pushes.tsx'
 import { ServiceList } from '../services.tsx'
-import type { ServerView } from '../types.ts'
-import { ErrorBox, FormPage, Loading, Notice, PageHeader } from '../ui.tsx'
+import type { Names, ServerView } from '../types.ts'
+import { ActionBar, ErrorBox, FormPage, Loading, Notice, PageHeader } from '../ui.tsx'
 
 /**
  * How this instance is configured, in one place: the services and where each setting comes
- * from, the companions, the pushes, and the keys and passwords. The settings come from chiro's environment;
+ * from, the companions, the names, the pushes, and the keys and passwords. The settings come from chiro's environment;
  * the keys and passwords may be set here too, under the master key.
  */
-export default function Server() {
+export default function Server({ names, onNames }: { names: Names; onNames: (names: Names) => void }) {
   const server = useLoad(() => api.get<ServerView>('/api/server'), [])
   const loaded = !!server.data
-  // The page is empty until its data is there, so the browser cannot scroll to #pushes itself.
+  // The page is empty until its data is there, so the browser cannot scroll to #names or #pushes itself.
   useEffect(() => {
-    if (loaded && window.location.hash === '#pushes') document.getElementById('pushes')?.scrollIntoView()
+    const part = window.location.hash.slice(1)
+    if (loaded && (part === 'names' || part === 'pushes')) document.getElementById(part)?.scrollIntoView()
   }, [loaded])
   if (server.error) return <ErrorBox error={server.error} onRetry={server.reload} />
   if (!server.data) return <Loading />
@@ -32,7 +33,7 @@ export default function Server() {
           title="Server"
           description={
             <>
-              You change these settings in <code>.env</code> on the server. Run <code>docker compose up -d</code> afterwards.
+              You change what is not set on this page in <code>.env</code> on the server. Run <code>docker compose up -d</code> afterwards.
             </>
           }
           docs={CONFIGURATION}
@@ -78,6 +79,10 @@ export default function Server() {
             )}
           </dd>
         </dl>
+      </section>
+      <section className="panel" id="names" aria-labelledby="server-names">
+        <h2 id="server-names">Names</h2>
+        <NamesForm names={names} onSaved={onNames} />
       </section>
       <section className="panel" aria-labelledby="server-services">
         <div className="section-head">
@@ -125,5 +130,62 @@ export default function Server() {
         )}
       </section>
     </FormPage>
+  )
+}
+
+/** What the owner calls the vault and themselves. An empty field is no name. */
+function NamesForm({ names, onSaved }: { names: Names; onSaved: (names: Names) => void }) {
+  const [vault, setVault] = useState(names.vault ?? '')
+  const [owner, setOwner] = useState(names.owner ?? '')
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, run] = useFlight()
+  const changed = vault.trim() !== (names.vault ?? '') || owner.trim() !== (names.owner ?? '')
+
+  function save() {
+    void run(async () => {
+      setError(null)
+      try {
+        const next = await api.put<Names>('/api/names', { vault, owner })
+        setVault(next.vault ?? '')
+        setOwner(next.owner ?? '')
+        setSaved(true)
+        onSaved(next)
+      } catch (e) {
+        setError(message(e))
+      }
+    })
+  }
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        save()
+      }}
+    >
+      <p className="muted">Both are optional. AI clients don’t see them.</p>
+      <div className="setting-field explained">
+        <label htmlFor="name-vault">Vault</label>
+        <div>
+          <input id="name-vault" aria-describedby="name-vault-use" value={vault} maxLength={40} autoComplete="off" onChange={(e) => setVault(e.target.value)} />
+          <p id="name-vault-use" className="muted small">In the navigation, the browser’s tab and the pushes.</p>
+        </div>
+      </div>
+      <div className="setting-field explained">
+        <label htmlFor="name-owner">You</label>
+        <div>
+          <input id="name-owner" aria-describedby="name-owner-use" value={owner} maxLength={40} autoComplete="given-name" onChange={(e) => setOwner(e.target.value)} />
+          <p id="name-owner-use" className="muted small">For the greeting on the Overview.</p>
+        </div>
+      </div>
+      {error && <ErrorBox error={error} />}
+      <ActionBar>
+        {saved && !changed && <span className="muted" role="status">Saved.</span>}
+        <button type="submit" className="primary" disabled={busy || !changed}>
+          Save
+        </button>
+      </ActionBar>
+    </form>
   )
 }

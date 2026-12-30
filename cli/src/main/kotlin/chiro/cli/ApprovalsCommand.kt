@@ -3,6 +3,7 @@ package chiro.cli
 import chiro.core.approval.ApprovalRequest
 import chiro.core.approval.Approvals
 import chiro.core.config.DataDir
+import chiro.core.config.NamesStore
 import chiro.core.journal.AuditRecord
 import chiro.core.owner.Passkeys
 import chiro.core.push.PushDevices
@@ -150,7 +151,14 @@ class ApprovalsTestPush : CliktCommand(name = "test-push") {
     override fun run() {
         val problems = mutableListOf<String>()
         val browsers =
-            DataDir.locate()?.let { WebPushNotifier(PushDevices(it, Passkeys(it)), log = { p -> problems += p }) }
+            DataDir.locate()?.let {
+                val names = NamesStore(it.resolve(DataDir.SETTINGS))
+                WebPushNotifier(
+                    PushDevices(it, Passkeys(it)),
+                    log = { p -> problems += p },
+                    vaultName = { names.get().vault },
+                )
+            }
         if (browsers == null || !browsers.on) {
             throw CliktError(
                 "No push is set up: turn them on in the web app, under Pushes on the Server page.",

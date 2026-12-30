@@ -4,6 +4,8 @@ import chiro.core.config.Environment
 import chiro.core.knownsecrets.KnownSecretsSource
 import chiro.core.service.VaultService
 import io.ktor.client.request.get
+import io.ktor.client.request.put
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.testing.testApplication
@@ -80,5 +82,48 @@ class ServerApiTest {
             assertEquals(1, page["problems"]!!.jsonArray.size)
             val services = page["services"]!!.jsonArray.associate { it.str("id")!! to it.obj }
             assertEquals("off", services["pii"]!!.str("state"), "no detector was given, whatever the environment says")
+        }
+
+    @Test
+    fun `the names of the vault and the owner are kept, and only the owner reads them`() =
+        testApplication {
+            Path
+                .of(
+                    System.getProperty("chiro.sampleVault") ?: "../sample-vault",
+                ).toFile()
+                .copyRecursively(vault.toFile())
+            application {
+                chiroModule(
+                    VaultService(vault).also { it.sync() },
+                    ocrTools = null,
+                    piiDetector = null,
+                    secrets = KnownSecretsSource.NONE,
+                    importsRoot = root.resolve("imports"),
+                    onSetupLink = {},
+                    importFolder = null,
+                )
+            }
+            startApplication()
+            assertEquals(HttpStatusCode.Unauthorized, client.put("/api/names") { setBody("{}") }.status)
+
+            val owner = signedIn(vault)
+            assertEquals(null, owner.json("/api/session").obj["names"]!!.str("vault"))
+
+            val saved = OwnerBrowser.parsed(owner.put("/api/names", """{"vault":"  Test\n vault ","owner":" "}"""))
+            assertEquals("Test vault", saved.str("vault"))
+            assertEquals(null, saved.str("owner"))
+            assertEquals("Test vault", owner.json("/api/session").obj["names"]!!.str("vault"))
+            assertFalse("Test vault" in client.get("/api/session").bodyAsText(), "signed out, no name is told")
+
+            // Each may be empty without the other, and both.
+            val onlyOwner = OwnerBrowser.parsed(owner.put("/api/names", """{"vault":"","owner":"Alex"}"""))
+            assertEquals(listOf(null, "Alex"), listOf(onlyOwner.str("vault"), onlyOwner.str("owner")))
+            val neither = OwnerBrowser.parsed(owner.put("/api/names", """{"vault":"","owner":""}"""))
+            assertEquals(listOf(null, null), listOf(neither.str("vault"), neither.str("owner")))
+            owner.put("/api/names", """{"vault":"Test vault"}""")
+
+            val long = owner.put("/api/names", """{"vault":"${"x".repeat(41)}"}""")
+            assertEquals(HttpStatusCode.BadRequest, long.status)
+            assertEquals("Test vault", owner.json("/api/session").obj["names"]!!.str("vault"))
         }
 }

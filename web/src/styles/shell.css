@@ -80,6 +80,24 @@
   display: flex;
 }
 
+/* What the owner calls this vault: under the wordmark, on a phone beside it. */
+.vault-name {
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar > .vault-name {
+  flex: none;
+  margin-top: -0.7rem;
+  padding: 0 0.6rem 0.2rem;
+}
+
 /* The search palette's button: it looks like a field and stays on every page. */
 .sidebar-search {
   display: flex;
@@ -242,6 +260,7 @@ kbd {
 
   .narrow .sidebar-head:not(:has(.sidebar-toggle)),
   .narrow .sidebar-head .brand,
+  .narrow .sidebar > .vault-name,
   .narrow .nav-group-title,
   .narrow .sidebar-search > :not(.icon),
   .narrow .sidebar-foot a > :not(.icon) {
@@ -290,6 +309,11 @@ kbd {
 }
 
 @media (max-width: 760px) {
+  /* A link to a part of a page stops below the bar at the top. */
+  .panel[id] {
+    scroll-margin-top: 4.5rem;
+  }
+
   :root {
     --tabbar: calc(3.6rem + env(safe-area-inset-bottom));
   }

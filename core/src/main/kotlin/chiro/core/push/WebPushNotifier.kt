@@ -26,6 +26,8 @@ class WebPushNotifier(
     private val clock: Clock = Clock.systemUTC(),
     /** The pauses before a push that did not go out is tried again. */
     private val pauses: List<Duration> = listOf(Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofMinutes(2)),
+    /** What the owner calls the vault, before each title: two instances may push to one phone. */
+    private val vaultName: () -> String? = { null },
 ) : Notifier {
     private class Message(
         val title: String,
@@ -154,7 +156,7 @@ class WebPushNotifier(
     ): Sent {
         val payload =
             buildJsonObject {
-                put("title", message.title.take(100))
+                put("title", listOfNotNull(vaultName(), message.title).joinToString(": ").take(100))
                 put("body", message.body.take(600))
                 put("page", message.page)
                 message.tag?.let { put("tag", it) }

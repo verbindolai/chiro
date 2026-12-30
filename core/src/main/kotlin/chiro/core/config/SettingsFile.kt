@@ -12,7 +12,7 @@ import kotlin.io.path.writeText
 
 /**
  * `settings.json` in chiro's data folder: the one file for this server's settings. Each part of it
- * (`backup`, `ai`) belongs to one store; a store that writes its part leaves every other part as
+ * (`backup`, `ai`, `names`) belongs to one store; a store that writes its part leaves every other part as
  * it is. One lock for the whole process, so two stores never write over each other.
  */
 object SettingsFile {

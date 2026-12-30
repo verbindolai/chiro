@@ -1,5 +1,8 @@
 // The owner API's answers, as the server's DTOs in chiro.server.web define them.
 
+/** What the owner calls the vault and themselves; each may be missing. */
+export type Names = { vault?: string | null; owner?: string | null }
+
 export type Session = {
   offlinePreview?: boolean
   signedIn: boolean
@@ -8,6 +11,7 @@ export type Session = {
   /** What runs here, once signed in. */
   version?: string | null
   commit?: string | null
+  names?: Names | null
   passkeys?: { ready: boolean; message?: string | null; origin?: string | null; enrolled: boolean } | null
   /** First setup: whether the setup code is open, and whether the folder holds a vault yet. */
   setup?: { open: boolean; vault: 'none' | 'blank' | 'ready' | 'foreign' | 'unwritable'; reason?: string | null } | null

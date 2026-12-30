@@ -138,6 +138,18 @@ class WebPushTest {
     }
 
     @Test
+    fun `the vault's name stands before the title, as it is when the push goes out`() {
+        subscribe()
+        var name: String? = "Test vault"
+        val named = WebPushNotifier(devices, vaultName = { name })
+        named.notice("chiro: inbox", "One.", urgent = false)
+        assertEquals("Test vault: Inbox", read(next())["title"])
+        name = null
+        named.notice("chiro: inbox", "Two.", urgent = false)
+        assertEquals("Inbox", read(next())["title"])
+    }
+
+    @Test
     fun `a push service that is busy is asked again, one that refuses is not`() {
         subscribe()
         answers += listOf(503, 201)
