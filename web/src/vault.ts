@@ -3,7 +3,7 @@ import { query } from './api.ts'
 import { splitFolderName } from './format.ts'
 import type { DocSummary, FolderNode } from './types.ts'
 
-export const FILTERS = ['tier', 'type', 'tag', 'from', 'to', 'quarantine'] as const
+export const FILTERS = ['tier', 'correspondent', 'type', 'tag', 'from', 'to', 'quarantine'] as const
 export type Filter = (typeof FILTERS)[number]
 export type Sort = 'relevance' | 'newest' | 'folders'
 
@@ -17,6 +17,7 @@ export function readParams(search: URLSearchParams): VaultParams {
     folder: get('folder').replace(/^\/+|\/+$/g, ''),
     sort: get('sort'),
     tier: get('tier'),
+    correspondent: get('correspondent'),
     type: get('type'),
     tag: get('tag'),
     from: get('from'),
@@ -31,6 +32,7 @@ export function vaultUrl(p: Partial<VaultParams>): string {
     q: p.q?.trim() ? p.q : undefined,
     folder: p.folder,
     tier: p.tier,
+    correspondent: p.correspondent,
     type: p.type,
     tag: p.tag,
     from: p.from,

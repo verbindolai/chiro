@@ -328,6 +328,45 @@ class OwnerApiTest {
         }
 
     @Test
+    fun `a search filters by correspondent, by the full name or the beginnings of its words`() =
+        testApplication {
+            start()
+            val (browser, _) = signedIn()
+            val filed = service.snapshot!!.documents.filter { it.location.zone == Location.Zone.VAULT }
+
+            suspend fun senders(
+                name: String,
+                more: String = "",
+            ): List<String> {
+                val wanted = java.net.URLEncoder.encode(name, Charsets.UTF_8)
+                val answer = json(browser.get("/api/search?facets=true&limit=100&correspondent=$wanted$more"))
+                assertEquals(answer.docs().size, answer.obj("facets").int("total"))
+                return answer.docs().map { it.str("correspondent") }
+            }
+
+            val software = filed.count { it.meta.correspondent == "Nordlicht Software" }
+            assertTrue(software > 1)
+            assertEquals(List(software) { "Nordlicht Software" }, senders("Nordlicht Software"))
+            // Capitals, blanks around it and accents make no difference.
+            assertEquals(List(software) { "Nordlicht Software" }, senders(" nordlicht software "))
+            assertEquals(setOf("Bohnenglück"), senders("bohnengluck").toSet())
+            // The beginnings of its words, in any order; never the middle of one.
+            assertEquals(setOf("Nordlicht Software", "Pixelfeder Software"), senders("soft").toSet())
+            assertEquals(setOf("Hammer & Nagel Baumarkt"), senders("nagel ham").toSet())
+            assertTrue(senders("licht").isEmpty())
+            // With the other filters and a query.
+            val payslips =
+                filed.count { it.meta.correspondent == "Nordlicht Software" && it.meta.type == "payslip" }
+            assertTrue(payslips in 1 until software)
+            assertEquals(payslips, senders("Nordlicht Software", "&type=payslip").size)
+            assertEquals(setOf("Stadtwerke Musterstadt"), senders("Stadtwerke", "&q=Rechnung").toSet())
+            // Blank is no filter: the whole vault is counted, and nothing listed.
+            val blank = json(browser.get("/api/search?facets=true&correspondent=%20"))
+            assertTrue(blank.docs().isEmpty())
+            assertEquals(filed.size, blank.obj("facets").int("total"))
+        }
+
+    @Test
     fun `the forms get the vault's correspondents, types and tags, most used first, with a usual folder`() =
         testApplication {
             start()

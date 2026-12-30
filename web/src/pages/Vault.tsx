@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, message, query } from '../api.ts'
 import { beside } from '../chatpanel.ts'
 import { askAbout } from '../ask.ts'
+import { SuggestInput } from '../combobox.tsx'
 import { FacetStrip } from '../facets.tsx'
 import { Flight } from '../flight.ts'
 import { NewFolderForm, RenameFolderForm } from '../folderforms.tsx'
@@ -13,7 +14,7 @@ import { Icon } from '../icons.tsx'
 import { PlanCard } from '../planview.tsx'
 import { navigate, useLocation } from '../router.ts'
 import { DocTiles } from '../thumbs.tsx'
-import type { DocSummary, FolderNode, PlanView, SearchAnswer } from '../types.ts'
+import type { DocSummary, FolderNode, PlanView, SearchAnswer, Vocabulary } from '../types.ts'
 import { AreaTab, DocListHead, DocRow, Empty, ErrorBox, FolderName, Link, Loading, Menu, Notice, TierBadge } from '../ui.tsx'
 import {
   ancestors,
@@ -58,7 +59,7 @@ export default function Vault() {
   const result = useLoad(
     () =>
       api.get<SearchAnswer>(
-        `/api/search${query({ q: p.q.trim(), folder: p.folder, tier: p.tier, type: p.type, tag: p.tag, from: p.from, to: p.to, quarantine: p.quarantine, facets: 'true', limit: 100 })}`,
+        `/api/search${query({ q: p.q.trim(), folder: p.folder, tier: p.tier, correspondent: p.correspondent, type: p.type, tag: p.tag, from: p.from, to: p.to, quarantine: p.quarantine, facets: 'true', limit: 100 })}`,
       ),
     listKey,
   )
@@ -510,8 +511,19 @@ function SearchBar({ p, scopeName, go }: { p: VaultParams; scopeName: string; go
 }
 
 function Filters({ p, go }: { p: VaultParams; go: (c: Partial<VaultParams>, replace?: boolean) => void }) {
+  const vocabulary = useLoad(() => api.get<Vocabulary>('/api/vocabulary'), [])
   return (
     <div className="filters">
+      <div className="field wide">
+        <label htmlFor="filter-correspondent">Correspondent</label>
+        <SuggestInput
+          id="filter-correspondent"
+          value={p.correspondent}
+          onChange={(correspondent) => go({ correspondent }, true)}
+          terms={vocabulary.data?.correspondents ?? []}
+          placeholder="Telekom"
+        />
+      </div>
       <label>
         Tier
         <select value={p.tier} onChange={(e) => go({ tier: e.target.value }, true)}>

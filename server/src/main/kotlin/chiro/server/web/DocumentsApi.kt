@@ -39,6 +39,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
+import java.text.Normalizer
 import java.time.LocalDate
 import kotlin.io.path.exists
 import kotlin.io.path.readText
@@ -308,6 +309,44 @@ data class PreviewAnswer(
     val note: String,
 )
 
+/**
+ * Whether a document is from the correspondent the owner names, [name], in capitals or not and with
+ * accents or not. The full name of one of [filed]'s correspondents means that one alone. Any other
+ * text, as while it is typed, means every correspondent that has a word beginning with each of its words.
+ */
+private fun sentBy(
+    name: String,
+    filed: List<Document>,
+): (Document) -> Boolean {
+    val wanted = folded(name)
+    val exact = filed.any { d -> d.meta.correspondent?.let(::folded) == wanted }
+    val words = wanted.split(BLANKS)
+    return { d ->
+        val sender = d.meta.correspondent?.let(::folded)
+        when {
+            sender == null -> false
+            exact -> sender == wanted
+            else -> words.all { beginsWord(sender, it) }
+        }
+    }
+}
+
+/** Whether [word] stands in [text] where a word begins: "nagel" in "hammer & nagel", not in "hammernagel". */
+private fun beginsWord(
+    text: String,
+    word: String,
+): Boolean =
+    generateSequence(text.indexOf(word)) { text.indexOf(word, it + 1) }
+        .takeWhile { it >= 0 }
+        .any { it == 0 || !text[it - 1].isLetterOrDigit() }
+
+/** Small letters without accents, as the web app compares names (`fold` in match.ts). */
+private fun folded(text: String): String =
+    Normalizer.normalize(text.trim(), Normalizer.Form.NFD).replace(MARKS, "").lowercase()
+
+private val MARKS = Regex("\\p{M}+")
+private val BLANKS = Regex("\\s+")
+
 /** Search, browsing and the viewer: the owner sees every tier. */
 internal fun Route.documentRoutes(context: OwnerContext) {
     get("/search") {
@@ -327,6 +366,7 @@ internal fun Route.documentRoutes(context: OwnerContext) {
                 ?.takeIf { it.isNotBlank() }
                 ?.trim('/')
         val type = call.request.queryParameters["type"]?.takeIf { it.isNotBlank() }
+        val correspondent = call.request.queryParameters["correspondent"]?.takeIf { it.isNotBlank() }
         val tag =
             call.request.queryParameters["tag"]
                 ?.takeIf { it.isNotBlank() }
@@ -342,12 +382,21 @@ internal fun Route.documentRoutes(context: OwnerContext) {
         val prefix = call.request.queryParameters["prefix"] != "false"
         val snapshot = context.snapshot()
         val resolver = context.resolver(snapshot)
-        val narrowed = type != null || tag != null || from != null || to != null || tier != null || quarantine
+        val narrowed =
+            correspondent != null ||
+                type != null ||
+                tag != null ||
+                from != null ||
+                to != null ||
+                tier != null ||
+                quarantine
         val filtered = folder != null || narrowed
         // Every filter but the folder: the facets count the hits outside the folder searched too.
+        val filed = snapshot.documents.filter { it.location.zone == Location.Zone.VAULT }
+        val sentBy = correspondent?.let { sentBy(it, filed) }
         val unscoped =
-            snapshot.documents
-                .filter { it.location.zone == Location.Zone.VAULT }
+            filed
+                .filter { d -> sentBy == null || sentBy(d) }
                 .filter { d -> type == null || d.meta.type == type }
                 .filter { d -> tag == null || d.meta.tags.any { it == tag || it.startsWith("$tag/") } }
                 .filter { d -> from == null || d.meta.date?.isBefore(from) == false }
