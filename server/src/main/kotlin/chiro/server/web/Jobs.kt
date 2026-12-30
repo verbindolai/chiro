@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference
 @Serializable
 data class JobStatus(
     val id: String,
-    /** `ocr`, `import` or `archive-test`. */
+    /** `ocr` or `import`. */
     val kind: String,
     /** What it does now: `queued`, `running`, `done` or `failed`. */
     val state: String,
@@ -31,7 +31,7 @@ data class JobStatus(
 )
 
 /**
- * The owner's long work (OCR of filed documents, imports, the archive test) on one thread of its own, one job at a
+ * The owner's long work (OCR of filed documents, imports) on one thread of its own, one job at a
  * time, at low priority: the server stays answering, and two jobs never fight over chiro's cores.
  */
 class Jobs(

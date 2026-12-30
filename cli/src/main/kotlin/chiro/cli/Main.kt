@@ -439,6 +439,7 @@ fun chiro() =
         approvalsCommand(),
         passkeysCommand(),
         EvalRedactionCommand(),
+        EvalSuggestionsCommand(),
     )
 
 fun main(args: Array<String>) {

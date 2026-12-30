@@ -1,7 +1,5 @@
 package chiro.core.filing
 
-import chiro.core.intake.Suggester
-import chiro.core.journal.ArchiveTestRecord
 import chiro.core.journal.FilingRecord
 import chiro.core.journal.SourceResult
 import chiro.core.journal.Tally
@@ -13,15 +11,13 @@ import kotlin.io.path.createTempDirectory
 import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
-import kotlin.io.path.readText
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/** What the records add up to, and the test of chiro's own logic on the archive. */
+/** What the records add up to. */
 class FilingResultsCountTest {
     private val sample = Path.of(System.getProperty("chiro.sampleVault") ?: "../sample-vault")
     private val temp: Path = createTempDirectory("chiro-count")
@@ -144,57 +140,19 @@ class FilingResultsCountTest {
     }
 
     @Test
-    fun `the archive test tries each document as if it were new, and keeps totals only`() {
-        val before = service.snapshot!!
-        var last = 0 to 0
-        val test = ArchiveTest(service).run { done, total -> last = done to total }
-        assertTrue(test.documents > 0)
-        assertEquals(test.documents - 1 to test.documents, last)
-        assertEquals(Suggester.filed(before).size, test.documents + test.leftOut)
-        assertTrue(test.right in 1..test.categoryRight && test.categoryRight <= test.documents)
-        assertEquals(
-            Tally(test.right, test.documents),
-            test.logic.values.fold(Tally()) { a, b ->
-                Tally(
-                    a.right + b.right,
-                    a.of + b.of,
-                )
-            },
-        )
-        // The same again: no try leaves anything behind for the next.
-        assertEquals(test, ArchiveTest(service).run())
-        assertEquals(emptyList(), service.pendingPlans())
-
-        service.recordTest(test)
-        val written = results.resolve("archive-tests.jsonl").readText().replace(Regex(""""ts":"[^"]*""""), "")
-        val ids =
-            Suggester
-                .folders(
-                    before,
-                ).map { it.substringAfterLast('/') }
-                .filter { it.matches(Regex("""\d\d\.\d\d .+""")) }
-        assertTrue(ids.isNotEmpty())
-        for (id in ids) {
-            for (part in id.split(' ', limit = 2)) assertFalse(part in written, part)
-        }
-    }
-
-    @Test
-    fun `tests lie beside the records, belong to the vault, and go with them`() {
+    fun `the records belong to the vault, and can be deleted`() {
         val log = assertNotNull(service.results())
         log.append(listOf(record("01K0000000000000000000TEST", builtin = said("12.01", true))))
-        service.recordTest(ArchiveTestRecord(version = "1.0", documents = 3, right = 2, categoryRight = 3, leftOut = 1))
         assertEquals(1, log.read().size)
-        assertEquals(listOf(2), log.tests().map { it.right })
         service.sync(full = true)
         val paths = results.listDirectoryEntries().map { vault.relativize(it).toString() }
-        assertEquals(2, paths.size)
+        assertEquals(1, paths.size)
         assertTrue(service.snapshot!!.systemFiles.containsAll(paths))
         assertTrue(service.snapshot!!.problems.none { it.path in paths })
 
         service.deleteResults()
         assertEquals(emptyList(), results.listDirectoryEntries().map { it.name })
-        assertEquals(0, log.read().size + log.tests().size)
+        assertEquals(0, log.read().size)
         assertTrue(results.exists())
         // Nothing there yet, or any more: nothing to delete.
         service.deleteResults()

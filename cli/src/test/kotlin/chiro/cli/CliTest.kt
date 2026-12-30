@@ -10,7 +10,9 @@ import chiro.core.vault.Location
 import com.github.ajalt.clikt.testing.test
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
+import java.nio.channels.FileChannel
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption
 import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createTempDirectory
@@ -326,6 +328,48 @@ class CliTest {
         assertContains(result.stdout, "Arztbrief Blutbild")
         assertContains(result.stdout, "folder sealed")
         assertContains(result.stdout, "own open")
+    }
+
+    @Test
+    fun `eval-suggestions prints counts only, beside a running server, and writes nothing`() {
+        val vault = copyOfSampleVault("eval")
+        val lock = vault.resolve(".chiro").createDirectories().resolve("lock")
+
+        fun files() =
+            vault
+                .toFile()
+                .walk()
+                .filter { it.isFile }
+                .associate { it.path to it.readBytes().contentHashCode() }
+        lock.writeText("")
+        val before = files()
+        val result =
+            FileChannel.open(lock, StandardOpenOption.WRITE).use { channel ->
+                // As the server holds it while it writes: taking it too would fail here.
+                channel.lock().use { chiro().test(listOf("eval-suggestions", vault.toString())) }
+            }
+        assertEquals(0, result.statusCode)
+        assertContains(result.stdout, Regex("""right folder +\d+ of \d+"""))
+        assertContains(result.stdout, "by the step that chose it")
+        assertEquals(before, files())
+        // No folder and no document: neither a number such as 12.01 nor a name.
+        assertFalse(Regex("""\d\d\.\d\d""").containsMatchIn(result.stdout))
+        val names =
+            before.keys
+                .flatMap {
+                    Path
+                        .of(it)
+                        .fileName
+                        .toString()
+                        .split(Regex("[^\\p{L}]+"))
+                }.filter {
+                    it.length >
+                        6
+                }
+        for (name in names.toSet()) assertFalse(name in result.stdout, name)
+
+        val empty = temp.resolve("empty").createDirectories()
+        assertContains(chiro().test(listOf("eval-suggestions", empty.toString())).stdout, "0 of 0")
     }
 
     @Test
