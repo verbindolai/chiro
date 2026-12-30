@@ -1,5 +1,6 @@
 package chiro.core.intake
 
+import chiro.core.filing.FilingRules
 import chiro.core.journal.FilingRecord
 import chiro.core.journal.SourceResult
 import chiro.core.plan.CreateFolder
@@ -10,6 +11,7 @@ import chiro.core.text.NoteText
 import chiro.core.util.Ulid
 import chiro.core.vault.JohnnyDecimal
 import chiro.core.vault.Location
+import chiro.core.vault.NotesMeta
 import chiro.core.vault.VaultSnapshot
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -49,7 +51,7 @@ internal class FilingRecorder(
             if (document == null || target == null || fields == null || !Ulid.PATTERN.matches(move.doc)) {
                 null
             } else {
-                record(move, target, fields.set, document.meta.source, created)
+                record(move, target, fields.set, document.meta, created)
             }
         }
     }
@@ -58,7 +60,7 @@ internal class FilingRecorder(
         move: Move,
         target: Location,
         filed: Map<String, JsonElement>,
-        source: String?,
+        meta: NotesMeta,
         created: Set<String>,
     ): FilingRecord {
         val kept = suggestions.get(move.doc)
@@ -72,13 +74,33 @@ internal class FilingRecorder(
                 kept?.let { runCatching { home in createdSince(Instant.parse(it.at)) }.getOrDefault(false) } == true
         return FilingRecord(
             doc = move.doc,
-            source = source?.substringBefore(':')?.let { if (it in SOURCES) it else OTHER },
+            source = meta.source?.substringBefore(':')?.let { if (it in SOURCES) it else OTHER },
             text = kept?.text,
             folder = target.id?.code,
             existed = !new,
             builtin = kept?.builtin?.let { result(it, target, new, filed) },
             classifier = kept?.classifier?.let { result(it, target, new, filed) },
+            rule = ruled(meta, kept)?.let { result(it, target, new, filed) },
             version = kept?.version?.takeIf { PLAIN.matches(it) },
+        )
+    }
+
+    /**
+     * What the owner's rules filled in, as the notes file says; null when no rule fitted. It does not
+     * say whose a tag is, so of the tags only those count that no other source gave.
+     */
+    private fun ruled(
+        meta: NotesMeta,
+        kept: KeptSuggestion?,
+    ): Said? {
+        val s = Inbox.suggestion(meta)
+        if (s.byRule.isEmpty()) return null
+        val others = kept?.let { it.builtin.tags + it.classifier?.tags.orEmpty() + s.client?.tags.orEmpty() }
+        return Said(
+            folder = s.folder.takeIf { FilingRules.FOLDER in s.byRule },
+            type = s.type.takeIf { FilingRules.TYPE in s.byRule },
+            correspondent = s.correspondent.takeIf { FilingRules.CORRESPONDENT in s.byRule },
+            tags = if (others == null || FilingRules.TAGS !in s.byRule) emptyList() else s.tags - others.toSet(),
         )
     }
 

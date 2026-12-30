@@ -55,6 +55,8 @@ data class FilingRecord(
     val existed: Boolean,
     val builtin: SourceResult? = null,
     val classifier: SourceResult? = null,
+    /** What the owner's filing rules filled in, without which rule it was. */
+    val rule: SourceResult? = null,
     /** The chiro version that made the suggestion. */
     val version: String? = null,
 )
