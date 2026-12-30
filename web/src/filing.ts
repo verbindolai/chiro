@@ -1,4 +1,4 @@
-import type { FilingCondition, FilingRule, FilingRules } from './types.ts'
+import type { FilingCondition, FilingResults, FilingRule, FilingRules, FilingSource, Tally } from './types.ts'
 
 /** The page of the owner's filing rules. */
 export const FILING = '/inbox/filing'
@@ -68,4 +68,30 @@ export function movedRule(rules: FilingRule[], from: number, by: number): Filing
   const [rule] = next.splice(from, 1)
   if (rule) next.splice(from + by, 0, rule)
   return next
+}
+
+/** The sources of suggestions as the owner knows them. */
+export const SOURCES: Record<FilingSource['source'], string> = {
+  builtin: 'chiro on this server',
+  classifier: 'Cloud classifier',
+  rule: 'Your rules',
+}
+
+/** "11 of 12"; a dash where nothing was suggested. */
+export const ofAll = (t: Tally): string => (t.of ? `${t.right} of ${t.of}` : '–')
+
+/** "Dec 2026" for `2026-12`. */
+export function monthName(month: string, locale?: string): string {
+  const [year, m] = month.split('-').map(Number)
+  return new Date(year, m - 1, 1).toLocaleDateString(locale, { month: 'short', year: 'numeric' })
+}
+
+/** What became of the suggestions that were not right, in a sentence or two; empty when all were. */
+export function missed(r: Pick<FilingResults, 'changed' | 'none'>): string {
+  return [
+    r.changed && `You changed the folder of ${r.changed}.`,
+    r.none && `${r.none} had no suggestion.`,
+  ]
+    .filter(Boolean)
+    .join(' ')
 }

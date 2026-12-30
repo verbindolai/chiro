@@ -176,3 +176,104 @@
 .empty-action button svg {
   color: inherit;
 }
+
+/* How good the suggestions were (pages/FilingResults.tsx). */
+.results-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1.5rem 2.75rem;
+  margin-top: 1.25rem;
+}
+
+.results-head {
+  align-items: center;
+}
+
+.results-head select {
+  flex: none;
+  width: 11rem;
+}
+
+.results-table {
+  max-width: 48rem;
+}
+
+.results-table th[scope='row'] {
+  color: var(--text);
+  font-size: var(--fs-body);
+  font-weight: 400;
+  padding-block: 0.6rem;
+}
+
+.results-table tr:last-child > th[scope='row'] {
+  border-bottom: none;
+}
+
+.results-table td {
+  white-space: nowrap;
+}
+
+.results-table td,
+.results-table th[scope='col']:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-note {
+  margin: -0.5rem 0 0;
+  font-size: var(--fs-small);
+}
+
+.results-corrected {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem 1rem;
+}
+
+.results-move {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  min-width: 0;
+}
+
+.results-foot,
+.results-foot > p,
+.results-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.results-foot > p {
+  flex: 1;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+.results-foot > p > svg {
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .results-head,
+  .results-corrected,
+  .results-foot {
+    flex-wrap: wrap;
+  }
+
+  .results-move {
+    flex-basis: 100%;
+  }
+
+  .results-corrected > button {
+    margin-left: auto;
+  }
+
+  .results-foot > p {
+    flex-basis: 100%;
+  }
+}

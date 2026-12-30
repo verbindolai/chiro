@@ -507,6 +507,39 @@ export type FilingPreview = {
   local: boolean
 }
 
+/** So many right of so many. */
+export type Tally = { right: number; of: number }
+
+/** How one source of suggestions did, field by field. */
+export type FilingSource = {
+  source: 'builtin' | 'classifier' | 'rule'
+  folder: Tally
+  category: Tally
+  type: Tally
+  correspondent: Tally
+  title: Tally
+  date: Tally
+  tags: Tally
+}
+
+export type FilingResults = {
+  /** Something is recorded, in the period or outside it. */
+  recorded: boolean
+  filed: number
+  right: number
+  changed: number
+  none: number
+  /** Filed too, but in the inbox before chiro kept its suggestions. */
+  unknown: number
+  sources: FilingSource[]
+  /** Newest first; `month` as `2026-12`. */
+  months: { month: string; filed: number; right: number; changed: number; none: number }[]
+  corrected: { number: string; from?: string | null; to: string; times: number }[]
+  /** Newest first. */
+  tests: { ts: string; version: string; documents: number; right: number; category_right: number; left_out: number }[]
+  job?: JobStatus | null
+}
+
 /** A suggestion's fields as one side gave them. */
 export type SuggestedValues = {
   folder?: string | null

@@ -21,6 +21,9 @@ export const DOCTOR = `${DOCS}/operations.md#the-doctor`
 /** Getting files back from a backup. */
 export const RESTORING = `${DOCS}/operations.md#restoring`
 
+/** What the results of filing hold, and what they never do. */
+export const FILING_RESULTS = `${DOCS}/vault-format.md#chiros-own-files`
+
 /** Sections of the docs site, by what they explain. */
 export const GUIDE = {
   approvals: `${SITE}/security/gateway#other-reasons-for-an-approval-request`,
