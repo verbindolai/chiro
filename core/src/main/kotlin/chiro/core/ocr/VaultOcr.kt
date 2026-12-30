@@ -2,6 +2,8 @@ package chiro.core.ocr
 
 import chiro.core.classify.ClassifierStep
 import chiro.core.classify.CloudClassifier
+import chiro.core.filing.FilingRules
+import chiro.core.filing.Looks
 import chiro.core.intake.Inbox
 import chiro.core.intake.KeptSuggestion
 import chiro.core.intake.ReviewWorker
@@ -395,13 +397,29 @@ class VaultOcr(
         if (result.found && document.meta.status == "inbox") {
             val snapshot = service.snapshot!!
             val chain = suggester(snapshot)
-            val rules = chain.suggest(result.text, document.fileName)
+            // The file's own text, if it has any, was read when it came in: the rules look at what OCR found.
+            val own = chain.suggest(result.text, document.fileName)
+            val ruled =
+                FilingRules.of(snapshot).apply(
+                    own,
+                    Looks(document.fileName, result.text, document.meta.source),
+                    Suggester.folders(snapshot),
+                )
+            val rules = ruled.suggestion
             val client = Inbox.suggestion(document.meta).client
-            // Before the classifier's answer, which is kept beside it.
+            // Before the owner's rules, and before the classifier's answer, which is kept beside it.
             val earlier = service.suggestions.get(id)
-            service.suggestions.put(id, KeptSuggestion.of(rules, Instant.now()))
+            service.suggestions.put(id, KeptSuggestion.of(own, Instant.now()))
             val case =
-                ClassifierStep.Case(document.path, document.fileName, result.text, rules, doc = id, client = client)
+                ClassifierStep.Case(
+                    document.path,
+                    document.fileName,
+                    result.text,
+                    rules,
+                    doc = id,
+                    client = client,
+                    local = ruled.staysLocal,
+                )
             val s =
                 (Inbox(service, classifier()).review(snapshot, chain, listOf(case))[document.path] ?: rules)
                     .givenBy(client, document.meta.source, Policies.of(snapshot))

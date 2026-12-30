@@ -21,6 +21,7 @@
 @import './styles/folder-settings.css'; /* the folder settings panel */
 @import './styles/policies.css';        /* policies as one form */
 @import './styles/filing.css';          /* import, suggestions, tags, the folder picker */
+@import './styles/filing-rules.css';    /* the owner's filing rules */
 @import './styles/quarantine.css';      /* documents a check flagged */
 @import './styles/requests.css';        /* inbox and approval lists, the filing form */
 @import './styles/backups.css';         /* backup targets and the wizard's parts */

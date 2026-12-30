@@ -18,7 +18,7 @@ import kotlin.io.path.readText
  * Checks what the vault says against the JSON schemas in `docs/vault-format/schemas/`,
  * bundled with chiro: the frontmatter of every notes file and of every Markdown document that
  * carries chiro's (`chiro:`), every folder note, and `policies.yaml`, `mirrors.yaml`,
- * `clients.yaml` and `encryption.yaml`. Formats (`date`, `date-time`) are checked too. Unknown keys pass, as the format
+ * `clients.yaml`, `encryption.yaml` and `filing.yaml`. Formats (`date`, `date-time`) are checked too. Unknown keys pass, as the format
  * wants.
  */
 class SchemaCheck {
@@ -31,6 +31,7 @@ class SchemaCheck {
         MIRRORS("mirrors.schema.json"),
         CLIENTS("clients.schema.json"),
         ENCRYPTION("encryption.schema.json"),
+        FILING("filing.schema.json"),
     }
 
     private val schemas: Map<Schema, JsonSchema> =
@@ -108,6 +109,7 @@ class SchemaCheck {
                 "mirrors.yaml" to Schema.MIRRORS,
                 "clients.yaml" to Schema.CLIENTS,
                 "encryption.yaml" to Schema.ENCRYPTION,
+                "filing.yaml" to Schema.FILING,
             )
 
         /** YAML's values (snakeyaml-engine, YAML 1.2 core schema) as JSON. */

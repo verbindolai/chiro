@@ -2,6 +2,8 @@ package chiro.core.intake
 
 import chiro.core.classify.ClassifierStep
 import chiro.core.classify.CloudClassifier
+import chiro.core.filing.FilingRules
+import chiro.core.filing.Looks
 import chiro.core.journal.JournalEvent
 import chiro.core.ocr.OcrText
 import chiro.core.plan.Op
@@ -159,18 +161,24 @@ class ReviewWorker(
         val snapshot = service.snapshot!!
         val extractor = TextExtractor(service.vault)
         val suggester = Suggester(Suggester.folders(snapshot), service.examples.of(snapshot))
+        // The owner's rules again: one made since the document came in may keep it on the server.
+        val rules = FilingRules.of(snapshot)
+        val folders = Suggester.folders(snapshot)
         val cases =
             documents.map { d ->
                 val text = text(extractor, d)
                 val stored = Inbox.suggestion(d.meta)
+                // Where a client gave fields, the notes hold them mixed in: chiro's own say what may go out.
+                val own = if (stored.client == null) stored else suggester.suggest(text, d.fileName)
+                val ruled = rules.apply(own, Looks(d.fileName, text, d.meta.source), folders)
                 ClassifierStep.Case(
                     d.meta.id!!,
                     d.fileName,
                     text,
-                    // Where a client gave fields, the notes hold them mixed in: the rules' alone say what may go out.
-                    if (stored.client == null) stored else suggester.suggest(text, d.fileName),
+                    ruled.suggestion,
                     doc = d.meta.id,
                     client = stored.client,
+                    local = ruled.staysLocal,
                 )
             }
         val policies = Policies.of(snapshot)

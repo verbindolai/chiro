@@ -2,6 +2,8 @@ package chiro.core.intake
 
 import chiro.core.classify.ClassifierStep
 import chiro.core.classify.CloudClassifier
+import chiro.core.filing.FilingRules
+import chiro.core.filing.Looks
 import chiro.core.journal.JournalEvent
 import chiro.core.plan.Adopt
 import chiro.core.plan.CreateFolder
@@ -84,15 +86,15 @@ class Inbox(
         // One read per file: its text, and for a PDF the flags its check calls for.
         val reads = fresh.associate { it.path to extractor.read(it) }
         val texts = reads.mapValues { it.value.text }
-        val suggestions =
-            fresh
-                .associate {
-                    it.path to
-                        suggester.suggest(
-                            texts.getValue(it.path),
-                            it.fileName,
-                        )
-                }.toMutableMap()
+        val rules = FilingRules.of(snapshot)
+        val folders = Suggester.folders(snapshot)
+        val own = fresh.associate { it.path to suggester.suggest(texts.getValue(it.path), it.fileName) }
+        val ruled =
+            fresh.associate {
+                val looks = Looks(it.fileName, texts.getValue(it.path), it.meta.source)
+                it.path to rules.apply(own.getValue(it.path), looks, folders)
+            }
+        val suggestions = ruled.mapValues { it.value.suggestion }.toMutableMap()
         // Ids now, not when the plan is made: the cloud classifier's audit record names the documents.
         val ids = fresh.associate { it.path to Ulid.next() }
         val cases =
@@ -103,10 +105,12 @@ class Inbox(
                     texts.getValue(it.path),
                     suggestions.getValue(it.path),
                     doc = ids.getValue(it.path),
+                    local = ruled.getValue(it.path).staysLocal,
                 )
             }
         val now = Instant.now()
-        for (c in cases) service.suggestions.put(c.doc!!, KeptSuggestion.of(c.suggestion, now))
+        // Before the owner's rules: a rule's pick is not chiro's own.
+        for (c in cases) service.suggestions.put(c.doc!!, KeptSuggestion.of(own.getValue(c.key), now))
         if (later == null) suggestions.putAll(review(snapshot, suggester, cases))
         val ops =
             fresh.map { document ->
@@ -346,6 +350,7 @@ class Inbox(
                 s.type?.let { put("type", JsonPrimitive(it)) }
                 if (s.tags.isNotEmpty()) put("tags", JsonArray(s.tags.map { JsonPrimitive(it) }))
                 s.by?.let { put("by", JsonPrimitive(it)) }
+                s.byRule.forEach { (field, rule) -> put("$BY_RULE$field", JsonPrimitive(rule)) }
                 // Where the fields came from: the classifier's answer, the client's, and the rules' values they replaced.
                 for ((side, fields) in listOf(CLASSIFIER to s.classifier, RULES to s.rules, CLIENT to s.client)) {
                     fields ?: continue
@@ -389,6 +394,10 @@ class Inbox(
                 classifier = fields(CLASSIFIER),
                 rules = fields(RULES),
                 client = fields(CLIENT),
+                byRule =
+                    FilingRules.FIELDS
+                        .mapNotNull { field -> s["$BY_RULE$field"]?.let { field to it.toString() } }
+                        .toMap(),
             )
         }
 
@@ -396,5 +405,8 @@ class Inbox(
         const val CLASSIFIER = "classifier"
         const val RULES = "rules"
         const val CLIENT = "client"
+
+        /** Before a field the owner's own rule decided: the rule's name. */
+        const val BY_RULE = "by_rule_"
     }
 }

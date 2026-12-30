@@ -16,6 +16,8 @@ import { PdfView } from '../pdfview.tsx'
 import { findNode } from '../vault.ts'
 import { keepPages, keptPages, scanFile, type ScanPage } from '../scan.ts'
 import { ScanDialog } from '../scanview.tsx'
+import { FILING, ruleFrom } from '../filing.ts'
+import { RuleDialog } from '../ruleform.tsx'
 import { SHARE_PATH, countShared } from '../shared.ts'
 import {
   changeDraft,
@@ -249,6 +251,11 @@ export default function Inbox() {
         docs={GUIDE.documentsAdd}
         hidden={single}
       >
+        {!phone && (
+          <Link className="button" to={FILING}>
+            Filing rules
+          </Link>
+        )}
         <Capture
           onDone={(msg, id) => {
             setNotice(msg)
@@ -267,6 +274,9 @@ export default function Inbox() {
             <button type="button" className="menu-item" disabled={busy || withFolder === 0} onClick={() => void acceptAll()}>
               Accept all{withFolder ? ` (${withFolder})` : ''}…
             </button>
+            <Link className="menu-item" to={FILING}>
+              Filing rules
+            </Link>
           </Menu>
         ) : (
           <>
@@ -551,11 +561,16 @@ function FileForm({
     [id, flagged, item.doc.flags.join(' ')],
   )
   const isNew = isNewFolder(folder, folders)
+  // The owner chose another folder there is: the moment to make a rule of it.
+  const moved = folder !== '' && !isNew && folder !== (s?.folder ?? '')
+  const waitingFolder = Boolean(item.waiting) && !s?.folder
+  const [making, setMaking] = useState(false)
+  const [ruleSaved, setRuleSaved] = useState<string | null>(null)
   // Folders to offer before anything is typed: chiro's suggestion, the correspondent's usual one.
   const usual = vocabulary?.correspondents.find((t) => t.value === correspondent.trim())?.folder
   const hints: FolderHint[] = [
-    ...(s?.folder ? [{ path: s.folder, why: s.by ? `suggested by ${s.by}` : 'suggested' }] : []),
-    ...(s?.rules?.folder ? [{ path: s.rules.folder, why: 'by your rules' }] : []),
+    ...(s?.folder ? [{ path: s.folder, why: s.byRule?.folder ? `your rule ${s.byRule.folder}` : s.by ? `suggested by ${s.by}` : 'suggested' }] : []),
+    ...(s?.rules?.folder ? [{ path: s.rules.folder, why: 'chiro’s own guess' }] : []),
     ...(usual ? [{ path: usual, why: `usual for ${correspondent.trim()}` }] : []),
   ]
   const category = folder.split('/').slice(0, 2).join('/')
@@ -654,6 +669,25 @@ function FileForm({
           <div className="field wide">
             <label htmlFor="file-folder">Folder</label>
             <FolderPicker id="file-folder" value={folder} onChange={setFolder} tree={tree} hints={hints} required newCategories />
+            {s?.byRule?.folder && folder === s.folder && <ByRule name={s.byRule.folder} />}
+            {ruleSaved && <Notice kind="ok">{`Saved the rule “${ruleSaved}”. It holds for new documents.`}</Notice>}
+            {moved && !waitingFolder && !ruleSaved && (
+              <div className="surface rule-offer">
+                <p>
+                  {s?.folder ? (
+                    <>
+                      {s.byRule?.folder ? `Your rule “${s.byRule.folder}”` : s.by ?? 'chiro'} suggested <FolderName path={s.folder} />.
+                    </>
+                  ) : (
+                    'chiro found no folder.'
+                  )}{' '}
+                  Should letters like this always go to <FolderName path={folder} />?
+                </p>
+                <button type="button" className="small" onClick={() => setMaking(true)}>
+                  Make a rule…
+                </button>
+              </div>
+            )}
             {isNew && newCategory && !badCategory && (
               <p className="setting-help">
                 {`Makes the category ${folderName(category)} too, in ${folderName(area)}.`}
@@ -709,9 +743,14 @@ function FileForm({
           <div className="field wide">
             <label htmlFor="file-tags">Tags</label>
             <TagInput id="file-tags" tags={tags} onChange={setTags} terms={vocabulary?.tags ?? []} placeholder="finance/bank" />
+            {s?.byRule?.tags && (
+              <p className="field-source">
+                Tags added by your rule <Link to={FILING}>{s.byRule.tags}</Link>.
+              </p>
+            )}
             {s?.classifier && s.classifier.tags.length > 0 && (
               <p className="field-source">
-                {`The classifier added ${s.classifier.tags.join(', ')}${!s.client && s.tags.length > s.classifier.tags.length ? '; the others are the rules’' : ''}.`}
+                {`The classifier added ${s.classifier.tags.join(', ')}${!s.client && s.tags.length > s.classifier.tags.length ? '; the others are chiro’s' : ''}.`}
               </p>
             )}
             {s?.client && s.client.tags.length > 0 && (
@@ -727,6 +766,15 @@ function FileForm({
             It is filed as “{canonicalName(date, correspondent, title, item.doc.fileName)}”.
           </p>
         </div>
+        {making && (
+          <RuleDialog
+            rule={ruleFrom(values)}
+            doc={id}
+            before={s?.byRule?.folder}
+            onSaved={(name) => setRuleSaved(name)}
+            onClose={() => setMaking(false)}
+          />
+        )}
         {/* Outside the grid: a grid item sticks only inside its own row. */}
         <ActionBar
           sticky
@@ -838,10 +886,19 @@ function Capture({ onDone, onError }: { onDone: (message: string, id?: string | 
   )
 }
 
+/** The owner's own filing rule that filled a field in. */
+function ByRule({ name }: { name: string }) {
+  return (
+    <p className="field-source">
+      By your rule <Link to={FILING}>{name}</Link>.
+    </p>
+  )
+}
+
 /**
- * Where a suggested field came from, once the client that added the document gave it or the cloud
- * classifier answered it: “From the classifier; the rules said contract”, or the rules’ value kept
- * beside theirs, with a button that takes the other one. Nothing for a suggestion the rules made alone.
+ * Where a suggested field came from: a filing rule of the owner's, or, once the client that added the document gave it or the cloud
+ * classifier answered it: “From the classifier; chiro said contract”, or chiro’s value kept
+ * beside theirs, with a button that takes the other one. Nothing for a suggestion chiro made alone.
  */
 function FieldSource({
   s,
@@ -857,6 +914,8 @@ function FieldSource({
   value: string
   onUse: (value: string) => void
 }) {
+  const rule = field !== 'title' && s?.byRule?.[field]
+  if (s && rule) return value === s[field] ? <ByRule name={rule} /> : null
   const given = s?.client?.[field]
   const said = given ?? s?.classifier?.[field]
   if (!s || !said) return null
@@ -875,7 +934,7 @@ function FieldSource({
     const rules = s.rules?.[field]
     return (
       <p className="field-source">
-        From {who}{rules ? `; the rules said “${rules}”.` : '.'}
+        From {who}{rules ? `; chiro said “${rules}”.` : '.'}
         {rules && use(rules)}
       </p>
     )
@@ -883,8 +942,8 @@ function FieldSource({
   return (
     <p className="field-source">
       {field === 'type'
-        ? `From your rules. ${Who} suggested “${said}”, which would be less strict.`
-        : `From your rules. ${Who} suggested “${said}”.`}
+        ? `From chiro. ${Who} suggested “${said}”, which would be less strict.`
+        : `From chiro. ${Who} suggested “${said}”.`}
       {use(said)}
     </p>
   )

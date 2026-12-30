@@ -279,6 +279,7 @@ fun Route.ownerApi(context: OwnerContext) {
         overviewRoutes(context)
         documentRoutes(context)
         inboxRoutes(context)
+        filingRoutes(context)
         planRoutes(context)
         trashAndClientRoutes(context)
         policyRoutes(context)

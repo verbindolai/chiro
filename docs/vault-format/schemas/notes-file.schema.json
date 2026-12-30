@@ -90,6 +90,13 @@
     "suggested_client_correspondent": { "type": "string" },
     "suggested_client_type": { "$ref": "#/$defs/slug" },
     "suggested_client_tags": { "type": "array", "items": { "type": "string" } },
+    "suggested_by_rule_path": {
+      "type": "string",
+      "description": "The suggested_by_rule_* keys: the name of the owner's filing rule that decided the field."
+    },
+    "suggested_by_rule_type": { "type": "string" },
+    "suggested_by_rule_correspondent": { "type": "string" },
+    "suggested_by_rule_tags": { "type": "string" },
     "trashed_at": { "type": "string", "format": "date-time" },
     "trashed_from": { "type": "string" },
     "trashed_by": { "type": "string" },

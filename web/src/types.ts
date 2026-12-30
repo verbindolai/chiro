@@ -460,10 +460,51 @@ export type Suggestion = {
   by?: string | null
   /** What the cloud classifier answered beside the folder, taken or not; its tags are those it added. */
   classifier?: SuggestedValues | null
-  /** The rules' values where the classifier's or the client's took their place. */
+  /** chiro's own values where the classifier's, the client's or a filing rule's took their place. */
   rules?: SuggestedValues | null
   /** What the client that added the document gave with it, taken or not. */
   client?: SuggestedValues | null
+  /** The owner's filing rules by name, for each field one decided. */
+  byRule?: Partial<Record<'folder' | 'type' | 'correspondent' | 'tags', string>>
+}
+
+/** Where a filing rule looks: the file name and the letterhead, the whole text, or who added it. */
+export type FilingCondition = { where: 'head' | 'text' | 'added_by'; any: string[] }
+
+/** One of the owner's filing rules. */
+export type FilingRule = {
+  /** None yet for a new one. */
+  id?: string | null
+  name: string
+  conditions: FilingCondition[]
+  exceptions: FilingCondition[]
+  folder?: string | null
+  /** The folder's number as the rule has it, also when no folder has it any more. */
+  number?: string | null
+  type?: string | null
+  correspondent?: string | null
+  tags: string[]
+  /** What it fits never goes to the cloud classifier. */
+  local?: boolean
+}
+
+export type FilingRules = {
+  rules: FilingRule[]
+  version: string
+  /** Why chiro cannot use filing.yaml. */
+  broken?: string | null
+  addedBy: { value: string; name: string }[]
+  classifier: boolean
+}
+
+export type FilingPreview = {
+  matches: number
+  inFolder: number
+  elsewhere: { id: string; title: string; folder: string }[]
+  byTitle: number
+  encrypted: number
+  fitsDoc?: boolean | null
+  local: boolean
 }
 
 /** A suggestion's fields as one side gave them. */

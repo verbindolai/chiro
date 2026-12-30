@@ -204,12 +204,15 @@ export function TagInput({
   onChange,
   terms,
   placeholder,
+  what = 'tag',
 }: {
   id: string
   tags: string[]
   onChange: (tags: string[]) => void
   terms: Term[]
   placeholder?: string
+  /** What one of them is, for a screen reader. */
+  what?: string
 }) {
   const [text, setText] = useState('')
   const input = useRef<HTMLInputElement>(null)
@@ -256,7 +259,7 @@ export function TagInput({
           <button
             type="button"
             className="tag-remove"
-            aria-label={`Remove the tag ${tag}`}
+            aria-label={`Remove the ${what} ${tag}`}
             onClick={(e) => {
               e.stopPropagation()
               onChange(tags.filter((t) => t !== tag))

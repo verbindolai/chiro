@@ -306,7 +306,7 @@ Every call is in `01 Chiro/audit/`. What it sent and what came back stay in `.ch
 
 New inbox documents are reviewed in the background, up to 20 in one call, a scan once OCR has read it.
 When the provider cannot be reached or is busy, chiro tries again after 1, 5, 15 and 60 minutes, and
-then keeps the rules' suggestion.
+then keeps its own suggestion.
 
 Besides the folder, the classifier suggests a type and up to three tags, each only from a list chiro
 sends: the types chiro's rules know and those your documents use, and your 200 most used tags. The
@@ -320,9 +320,10 @@ else the one with the most similar documents. When nothing there is similar, or 
 well, the inbox suggests no folder and you choose it.
 
 You accept or fix the suggestions in the inbox, which says where each came from. Type and
-correspondent can decide a document's tier, so the classifier's replace the rules' only when that
+correspondent can decide a document's tier, so the classifier's replace chiro's only when that
 gives no looser tier and no shorter hold. Whatever an excerpt says to the model, it cannot make a
-document more open.
+document more open. What one of your own [filing rules](vault-format.md#filing-rules) (Inbox → Filing rules)
+filled in stays, and a document a rule puts into a folder closed to cloud clients is not sent at all.
 
 ### AI providers
 
