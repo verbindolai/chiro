@@ -14,6 +14,8 @@ import { ActionBar, ConfirmButton, Empty, ErrorBox, FolderName, Link, Loading, M
 import { Icon } from '../icons.tsx'
 import { PdfView } from '../pdfview.tsx'
 import { findNode } from '../vault.ts'
+import { keepPages, keptPages, scanFile, type ScanPage } from '../scan.ts'
+import { ScanDialog } from '../scanview.tsx'
 import { SHARE_PATH, countShared } from '../shared.ts'
 import {
   changeDraft,
@@ -743,13 +745,44 @@ function FileForm({
 }
 
 /**
- * Capture: a photo from the phone's camera, or files from
+ * Capture: paper photographed page by page with the phone's camera, or files from
  * this device, into the inbox, where chiro suggests a place as for a scan.
  */
 function Capture({ onDone, onError }: { onDone: (message: string, id?: string | null) => void; onError: (e: string | null) => void }) {
   const camera = useRef<HTMLInputElement>(null)
   const files = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [pages, setPages] = useState(keptPages)
+  const [scanning, setScanning] = useState(false)
+
+  function change(next: readonly ScanPage[]) {
+    keepPages(next)
+    setPages(next)
+  }
+
+  function photographed(list: FileList | null) {
+    const photo = list?.[0]
+    if (photo) {
+      onError(null)
+      change([...keptPages(), { id: Math.max(0, ...keptPages().map((p) => p.id)) + 1, photo, turns: 0, corners: null }])
+      setScanning(true)
+    }
+    // So that the same photo picked again is a change.
+    if (camera.current) camera.current.value = ''
+  }
+
+  async function addScan(): Promise<string | null> {
+    try {
+      const { name, content } = await scanFile(pages)
+      const answer = await api.post<{ id?: string | null; message: string }>(`/api/inbox/upload?name=${encodeURIComponent(name)}`, content)
+      change([])
+      setScanning(false)
+      onDone(answer.message, answer.id)
+      return null
+    } catch (e) {
+      return message(e)
+    }
+  }
 
   async function upload(list: FileList | null) {
     if (!list || list.length === 0) return
@@ -770,22 +803,21 @@ function Capture({ onDone, onError }: { onDone: (message: string, id?: string | 
       }
     }
     setBusy(null)
-    if (camera.current) camera.current.value = ''
     if (files.current) files.current.value = ''
     if (done.length > 0) onDone(done.join(' '), last)
   }
 
   return (
     <>
-      <button onClick={() => camera.current?.click()} disabled={busy !== null}>
+      <button onClick={() => (pages.length > 0 ? setScanning(true) : camera.current?.click())} disabled={busy !== null}>
         <Icon name="camera" size={16} />
-        Photo
+        Photo{pages.length > 0 ? ` (${pages.length})` : ''}
       </button>
       <button onClick={() => files.current?.click()} disabled={busy !== null}>
         <Icon name="plus" size={16} />
         {busy ? `Uploading ${busy}` : 'Add files'}
       </button>
-      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void upload(e.target.files)} />
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => photographed(e.target.files)} />
       <input
         ref={files}
         type="file"
@@ -793,6 +825,15 @@ function Capture({ onDone, onError }: { onDone: (message: string, id?: string | 
         hidden
         onChange={(e) => void upload(e.target.files)}
       />
+      {scanning && pages.length > 0 && (
+        <ScanDialog
+          pages={pages}
+          onChange={change}
+          onPhoto={() => camera.current?.click()}
+          onAdd={addScan}
+          onClose={() => setScanning(false)}
+        />
+      )}
     </>
   )
 }

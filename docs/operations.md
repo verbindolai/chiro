@@ -95,6 +95,17 @@ and **Discard all** or a file's **×** drops them.
 Safari on iPhone and iPad has no share target for web apps. There, use **Add files** or **Photo** on
 the Inbox page.
 
+### Photographing paper
+
+**Photo** on the Inbox page opens the camera. After each picture you can photograph the next page, move
+a page, turn it or drop it, and **Add to the inbox** makes one PDF of them, which gets OCR like any scan.
+**Cut out** takes the paper off the table: drag the four corners onto the paper's, and chiro cuts it out and
+pulls it straight. A single photo you leave as it is goes in as an image.
+
+All of this happens in the browser. The photos themselves are not kept, only the PDF. Pages you have
+not added yet are lost when chiro is closed or reloaded. For many pages, or for finding the edges by itself, use a
+scanner app and [share its PDF to chiro](#sharing-to-chiro-from-another-app).
+
 ### Files chiro cannot read
 
 **Add files** takes any file with an ending, up to 200 MiB: a spreadsheet, an archive, another app's

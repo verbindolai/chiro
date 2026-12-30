@@ -171,6 +171,7 @@ export const ICONS = {
     ['p', 'M20 12a8 8 0 1 1-2.4-5.7L20 8.5'],
     ['p', 'M20 4v4.5h-4.5'],
   ],
+  crop: [['p', 'M7 2.5V15a2 2 0 0 0 2 2h12.5M2.5 7H15a2 2 0 0 1 2 2v12.5']],
   filter: [['p', 'M3.5 5h17l-6.5 8v5.5l-4 2V13z']],
   // The Vault's views: rows, or tiles.
   list: [

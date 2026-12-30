@@ -52,6 +52,7 @@ So there is no line:
 | Row that is edited, `EditRow` on the Policies page | things that are read often and changed seldom (tiers, rules, settings) | one line in words that says how it is set, and **Edit**, which opens its fields under it; a "changed" flag until it is saved. Nobody meets a page of open fields |
 | Finding, `FoldRow` on the Doctor page | something chiro asks or warns about | one plain sentence that names the document, a muted line with what it means, the button that settles it; paths and exact messages only in the details. More than three of a kind are one row |
 | Fold, `details` | what few need: technical details, a file as text | a triangle and a muted label |
+| Photographed pages, `ScanDialog` | paper on its way to the inbox | a dialog with the pages as pictures, icon buttons under each, and the way forward below. Closing it keeps the pages; only **Discard…** drops them |
 | Empty state, `Empty` | a list without entries | an icon, one sentence, and the action that fills it |
 
 A section's own action ("Change", "Check again") is a ghost button at the right of its heading
