@@ -314,6 +314,11 @@ lists come from documents a cloud client may see, never from Sealed. With `excer
 it also suggests a title and a correspondent. Anything outside the lists, or holding a placeholder
 such as `<NAME>`, is dropped.
 
+Of a sealed area or category the classifier sees only the name. When it answers one, chiro picks the
+folder inside it on your server: the one that holds the sender's mail or is named after the sender,
+else the one with the most similar documents. When nothing there is similar, or two folders fit equally
+well, the inbox suggests no folder and you choose it.
+
 You accept or fix the suggestions in the inbox, which says where each came from. Type and
 correspondent can decide a document's tier, so the classifier's replace the rules' only when that
 gives no looser tier and no shorter hold. Whatever an excerpt says to the model, it cannot make a

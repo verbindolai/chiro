@@ -10,6 +10,7 @@ import chiro.core.intake.Inbox
 import chiro.core.intake.ReviewWorker
 import chiro.core.plan.Ocr
 import chiro.core.plan.PlanRejected
+import chiro.core.plan.SetMetadata
 import chiro.core.service.VaultService
 import chiro.core.text.PdfInspector
 import chiro.core.text.TextExtractor
@@ -18,6 +19,7 @@ import chiro.core.vault.Frontmatter
 import chiro.core.vault.Location
 import chiro.core.vault.NotesMeta
 import chiro.core.vault.VaultScanner
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -186,15 +188,46 @@ class VaultOcrTest {
         assertEquals("Fahrradwerkstatt Speiche", suggestion["correspondent"])
     }
 
-    /** A classifier that files everything in 12.01 and keeps what it was sent. */
-    private fun recording(sent: MutableList<String>): CloudClassifier {
+    /** The folder guessed from the file's name goes too: it lies outside the sealed area. */
+    @Test
+    fun `a sealed area without a fitting folder leaves a photo without one`() {
+        val photo = key("inbox-pharmacy-photo").meta.id!!
+        service.apply(
+            service
+                .propose(
+                    listOf(
+                        SetMetadata(
+                            photo,
+                            mapOf(
+                                "suggested_path" to
+                                    JsonPrimitive("10-19 Finanzen/12 Rechnungen & Belege/12.01 Voltwerk Elektronik"),
+                            ),
+                        ),
+                    ),
+                    by = "chiro",
+                ).id,
+        )
+        val tools = fakeTools(text = "Wanderkarte Zirbenkogel, Rundweg durch den Lärchenwald")
+        val ocr = VaultOcr(service, tools, classifier = { recording(mutableListOf(), "40-49") })
+
+        ocr.inbox()
+        val suggestion = byId(photo).meta.suggestion
+        assertNull(suggestion["path"])
+        assertEquals("client:01M9GHX1E0VWM8DPPA46AAT04D", suggestion["by"])
+    }
+
+    /** A classifier that files everything in [id] and keeps what it was sent. */
+    private fun recording(
+        sent: MutableList<String>,
+        id: String = "12.01",
+    ): CloudClassifier {
         val model =
             ClassifierModel { _, user, _ ->
                 sent += user
                 val answer =
                     buildJsonObject {
                         put("n", 1)
-                        put("id", "12.01")
+                        put("id", id)
                     }
                 ModelReply.of(buildJsonObject { put("answers", buildJsonArray { add(answer) }) })
             }

@@ -401,8 +401,9 @@ class VaultOcr(
             val s =
                 (Inbox(service, classifier()).review(snapshot, chain, listOf(case))[document.path] ?: rules)
                     .givenBy(client, document.meta.source, Policies.of(snapshot))
-            // A suggestion from the text, unless it knows less than the one from the name.
-            if (s.folder != null || document.meta.suggestion["path"] == null) {
+            // A suggestion from the text, unless it knows less than the one from the name. Without a folder
+            // but with someone who chose that, it knows more: the classifier said a sealed area.
+            if (s.folder != null || s.by != null || document.meta.suggestion["path"] == null) {
                 val set = Inbox.toMetadata(s)
                 ops += SetMetadata(id, set = set, unset = NotesMeta.SUGGESTION_KEYS.filter { it !in set })
             }

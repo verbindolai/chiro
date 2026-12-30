@@ -16,7 +16,9 @@ import chiro.core.vault.NotesMeta
  * in code what may go out: nothing about a file the rules already place in a sealed folder, or
  * one known to lie in a sealed category; then lets the [classifier] review the rest on the
  * classifier view and turns its answers into suggestions. A sealed answer gets its ID picked
- * here, by the [Suggester] inside that folder; nothing about the folder's contents goes out.
+ * here, by the [Suggester] inside that folder and the sender the classifier read; nothing about the
+ * folder's contents goes out. When nothing there fits, the suggestion names no folder: the rules'
+ * pick lies outside Sealed, where the document would be more open than the classifier says.
  *
  * Beside the folder, the classifier may add: its tags join the rules', its title takes the
  * rules' place, and its type and correspondent do where the rules in `policies.yaml` give the
@@ -155,8 +157,15 @@ class ClassifierStep(
                             s.copy(folder = answer.folder, newFolder = false)
                         }
                     is CloudClassifier.Answer.Sealed -> {
-                        val local = suggester.suggest(case.text, case.fileName, within = answer.folder)
-                        local.folder?.let { s.copy(folder = it, newFolder = local.newFolder) }
+                        val local =
+                            suggester.suggest(
+                                case.text,
+                                case.fileName,
+                                within = answer.folder,
+                                sender = answer.fields.correspondent,
+                                floor = Suggester.FLOOR,
+                            )
+                        s.copy(folder = local.folder, newFolder = local.newFolder)
                     }
                     is CloudClassifier.Answer.New ->
                         if (s.newFolder && s.folder?.startsWith("${answer.category}/") == true) {
@@ -167,7 +176,8 @@ class ClassifierStep(
                 }
             val placed =
                 if (updated != null &&
-                    updated.folder != s.folder
+                    // No folder in a sealed area is the classifier's word too, also where the rules had none.
+                    (updated.folder != s.folder || updated.folder == null)
                 ) {
                     updated.copy(by = classifier.client.by)
                 } else {
@@ -175,7 +185,8 @@ class ClassifierStep(
                 }
             // It saw only the name of a file chiro cannot read: a type would be a guess.
             val fields = answer.fields.let { if (FileKinds.opaque(case.fileName)) it.copy(type = null) else it }
-            val merged = merge(placed, fields, view.vocabulary.correspondents)
+            val merged =
+                merge(placed, fields, view.vocabulary.correspondents, sealed = answer is CloudClassifier.Answer.Sealed)
             if (merged != s) changed[key] = merged
         }
         return changed
@@ -186,13 +197,15 @@ class ClassifierStep(
      * place. Its type and correspondent take the rules' place only where the rules in
      * `policies.yaml` give the document no looser tier and no shorter hold with them than with the
      * rules' values and all the tags, in any folder it may be filed in; else the rules' stay. A
-     * correspondent the vault knows ([known]) stays against one it does not. What the classifier
+     * correspondent the vault knows ([known]) stays against one it does not, unless the answer was a
+     * [sealed] folder: [known] leaves out Sealed's correspondents, so there none could win. What the classifier
      * said, and the rules' values it replaced, go along for the inbox to show.
      */
     internal fun merge(
         s: FilingSuggestion,
         fields: CloudClassifier.Fields,
         known: Collection<String>,
+        sealed: Boolean = false,
     ): FilingSuggestion {
         if (fields == CloudClassifier.Fields.NONE) return s
         val added = fields.tags.filter { it !in s.tags }
@@ -203,9 +216,7 @@ class ClassifierStep(
             fields.correspondent != null && known.any { it.equals(fields.correspondent, ignoreCase = true) }
         val type = fields.type ?: s.type
         val correspondent =
-            if (knowsRules &&
-                !knowsClassifier
-            ) {
+            if (knowsRules && !knowsClassifier && !sealed) {
                 s.correspondent
             } else {
                 fields.correspondent ?: s.correspondent
