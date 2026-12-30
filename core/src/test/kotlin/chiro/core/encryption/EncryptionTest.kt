@@ -2,7 +2,9 @@ package chiro.core.encryption
 
 import chiro.core.intake.Capture
 import chiro.core.intake.Filing
+import chiro.core.intake.FilingSuggestion
 import chiro.core.intake.Inbox
+import chiro.core.intake.KeptSuggestion
 import chiro.core.journal.JournalEvent
 import chiro.core.knownsecrets.Age
 import chiro.core.plan.Decrypt
@@ -26,6 +28,7 @@ import chiro.core.vault.VaultScanner
 import kotlinx.serialization.json.JsonPrimitive
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Instant
 import java.time.LocalDate
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.deleteExisting
@@ -321,6 +324,11 @@ class EncryptionTest {
                     it.path.endsWith("Rechnung_8817.pdf")
             }
         val id = waiting.meta.id!!
+        // What chiro suggested for it holds its title and sender: gone with the filing too.
+        val suggested = vault.resolve(".chiro/suggestions/$id.json")
+        val said = FilingSuggestion(null, false, "Belastungs-EKG", null, null, null, emptyList(), 0.0)
+        service.suggestions.put(id, KeptSuggestion.of(said, Instant.now()))
+        assertTrue(suggested.exists())
         val plan =
             Inbox(
                 service,
@@ -332,6 +340,15 @@ class EncryptionTest {
         assertTrue(filed.encrypted)
         assertTrue(filed.path.startsWith(doctors) && filed.fileName.endsWith(".pdf.age"), filed.path)
         assertFalse(vault.resolve(waiting.path).exists())
+        assertFalse(suggested.exists())
+        assertEquals(
+            id,
+            service
+                .results()!!
+                .read()
+                .single()
+                .doc,
+        )
     }
 
     @Test

@@ -9,6 +9,7 @@ import chiro.core.policy.TierResolver
 import chiro.core.service.VaultService
 import chiro.core.util.Ulid
 import chiro.core.vault.Location
+import java.time.Instant
 
 /**
  * The second pass over a source: what chiro suggests for each file of [scan], by its own suggester
@@ -47,6 +48,8 @@ internal class ImportSuggestions(
         given: Map<String, Importer.Given>,
         origin: String?,
         ids: MutableMap<String, String>,
+        /** Gets each source's own suggestion for the files going to the inbox. */
+        kept: MutableMap<String, KeptSuggestion> = mutableMapOf(),
     ): Map<String, FilingSuggestion> {
         val rules = FilingRules.of(scan.snapshot)
         val known = Suggester.folders(scan.snapshot)
@@ -56,6 +59,8 @@ internal class ImportSuggestions(
                 .associate { c ->
                     val own = suggest(c)
                     if (Location.of(c.target).zone != Location.Zone.INBOX) return@associate c.relative to own
+                    // Before the owner's rules: a rule's pick is not chiro's own.
+                    kept[c.relative] = KeptSuggestion.of(own, Instant.now())
                     val ruled = rules.apply(own, Looks(c.name, c.text, origin), known)
                     if (ruled.staysLocal) local += c.relative
                     c.relative to ruled.suggestion
@@ -78,7 +83,11 @@ internal class ImportSuggestions(
                         )
                     }
             val view = view(step, scan.candidates.filter { it.certain })
-            suggestions.putAll(step.review(view, cases, suggester))
+            val changed =
+                step.review(view, cases, suggester, answered = { key, said ->
+                    kept.computeIfPresent(key) { _, k -> k.copy(classifier = said) }
+                })
+            suggestions.putAll(changed)
         }
         val policies = Policies.of(scan.snapshot)
         for ((relative, known) in given) {
@@ -154,6 +163,6 @@ internal class ImportSuggestions(
         if (holdOut || candidate.group == null || within == null) return suggestion
         val existing = suggester.idNamed(within, candidate.group)
         val folder = existing ?: suggester.newId(within, candidate.group) ?: return suggestion
-        return suggestion.copy(folder = folder, newFolder = existing == null)
+        return suggestion.copy(folder = folder, newFolder = existing == null, logic = Logic.SOURCE_FOLDER)
     }
 }

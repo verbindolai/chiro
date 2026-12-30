@@ -5,6 +5,7 @@ import chiro.core.classify.CloudClassifier
 import chiro.core.filing.FilingRules
 import chiro.core.filing.Looks
 import chiro.core.intake.Inbox
+import chiro.core.intake.KeptSuggestion
 import chiro.core.intake.ReviewWorker
 import chiro.core.intake.Suggester
 import chiro.core.journal.JournalEvent
@@ -397,14 +398,18 @@ class VaultOcr(
             val snapshot = service.snapshot!!
             val chain = suggester(snapshot)
             // The file's own text, if it has any, was read when it came in: the rules look at what OCR found.
+            val own = chain.suggest(result.text, document.fileName)
             val ruled =
                 FilingRules.of(snapshot).apply(
-                    chain.suggest(result.text, document.fileName),
+                    own,
                     Looks(document.fileName, result.text, document.meta.source),
                     Suggester.folders(snapshot),
                 )
             val rules = ruled.suggestion
             val client = Inbox.suggestion(document.meta).client
+            // Before the owner's rules, and before the classifier's answer, which is kept beside it.
+            val earlier = service.suggestions.get(id)
+            service.suggestions.put(id, KeptSuggestion.of(own, Instant.now()))
             val case =
                 ClassifierStep.Case(
                     document.path,
@@ -423,6 +428,8 @@ class VaultOcr(
             if (s.folder != null || s.by != null || document.meta.suggestion["path"] == null) {
                 val set = Inbox.toMetadata(s)
                 ops += SetMetadata(id, set = set, unset = NotesMeta.SUGGESTION_KEYS.filter { it !in set })
+            } else {
+                earlier?.let { service.suggestions.put(id, it) }
             }
         }
         return ops

@@ -262,6 +262,38 @@ class FilingRulesTest {
     }
 
     @Test
+    fun `what is kept as chiro's own suggestion is without the rules`() {
+        save(rule("Wohnen", "Allbund", folder = number(energy), type = "contract", correspondent = "Beispiel AG"))
+        val text = "Allbund\nEin kurzer Satz."
+        val suggester = Suggester(folders, service.examples.of(service.snapshot!!))
+        val inbox =
+            vault
+                .resolve(
+                    service.snapshot!!
+                        .documents
+                        .first { it.meta.status == "inbox" }
+                        .path,
+                ).parent
+        // Uploaded, and found in the inbox by intake.
+        take(text)
+        Files.writeString(inbox.resolve("Fund.txt"), text)
+        service.sync()
+        Inbox(service).intake()
+
+        for (name in listOf("Notiz-1.txt", "Fund.txt")) {
+            val document = service.snapshot!!.documents.single { it.fileName.endsWith(name) }
+            assertEquals(energy, Inbox.suggestion(document.meta).folder)
+            val own = suggester.suggest(text, name)
+            val kept = assertNotNull(service.suggestions.get(document.meta.id!!)).builtin
+            assertContains(assertNotNull(kept.folder), "40-49 Gesundheit")
+            assertEquals(
+                listOf(own.folder, own.type, own.correspondent),
+                listOf(kept.folder, kept.type, kept.correspondent),
+            )
+        }
+    }
+
+    @Test
     fun `what chiro itself would seal stays here though a rule puts it elsewhere`() {
         save(rule("Wohnen", "Allbund", folder = number(energy)))
         val s = take("Allbund\nEin kurzer Satz.")

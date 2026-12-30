@@ -112,13 +112,20 @@ class Journal(
     fun append(event: JournalEvent): JournalEvent = append(listOf(event)).single()
 
     /** Every event with a `seq` above [afterSeq], oldest first. A torn last line from a crash is skipped. */
-    fun read(afterSeq: Long = 0): List<JournalEvent> =
-        files()
-            .flatMap { file ->
-                file.readLines().filter { it.isNotBlank() }.mapNotNull { line ->
-                    runCatching { json.decodeFromString(JournalEvent.serializer(), line) }.getOrNull()
-                }
-            }.filter { it.seq > afterSeq }
+    fun read(afterSeq: Long = 0): List<JournalEvent> = events(files()).filter { it.seq > afterSeq }
+
+    private fun events(files: List<Path>): List<JournalEvent> =
+        files.flatMap { file ->
+            file.readLines().filter { it.isNotBlank() }.mapNotNull { line ->
+                runCatching { json.decodeFromString(JournalEvent.serializer(), line) }.getOrNull()
+            }
+        }
+
+    /** Every event since [instant], oldest first, from the months since then. */
+    fun since(instant: Instant): List<JournalEvent> {
+        val month = MONTH.format(instant)
+        return events(files().filter { it.name.substringBefore('.') >= month }).filter { parseTs(it.ts) >= instant }
+    }
 
     /** The highest `seq` written so far, 0 for an empty journal. */
     @Synchronized

@@ -2,6 +2,7 @@ package chiro.core.classify
 
 import chiro.core.filing.FilingRules
 import chiro.core.intake.FilingSuggestion
+import chiro.core.intake.Said
 import chiro.core.intake.SuggestedFields
 import chiro.core.intake.Suggester
 import chiro.core.policy.Policies
@@ -139,6 +140,8 @@ class ClassifierStep(
         everyName: Boolean = false,
         /** The keys of cases whose call did not get through ([CloudClassifier.review]). */
         unreached: (Set<String>) -> Unit = {},
+        /** Hears what the classifier answered for each case, whether or not it changes anything. */
+        answered: (String, Said) -> Unit = { _, _ -> },
     ): Map<String, FilingSuggestion> {
         val sent = cases.filter { everyName || !staysLocal(it) }
         val items =
@@ -201,11 +204,32 @@ class ClassifierStep(
                 }
             // It saw only the name of a file chiro cannot read: a type would be a guess.
             val fields = answer.fields.let { if (FileKinds.opaque(case.fileName)) it.copy(type = null) else it }
+            answered(key, said(answer, updated ?: s, fields))
             val merged =
                 merge(placed, fields, view.vocabulary.correspondents, sealed = answer is CloudClassifier.Answer.Sealed)
             if (merged != s) changed[key] = merged
         }
         return changed
+    }
+
+    /** What [answer] suggests by itself; [now] is the suggestion with its folder. */
+    private fun said(
+        answer: CloudClassifier.Answer,
+        now: FilingSuggestion,
+        fields: CloudClassifier.Fields,
+    ): Said {
+        // A new ID that no number was free for leaves the folder that was there: not the classifier's.
+        val own = answer !is CloudClassifier.Answer.New || now.folder?.startsWith("${answer.category}/") == true
+        return Said(
+            folder = now.folder.takeIf { own },
+            newFolder = now.newFolder && own,
+            within = (answer as? CloudClassifier.Answer.Sealed)?.folder,
+            type = fields.type,
+            correspondent = fields.correspondent,
+            title = fields.title,
+            tags = fields.tags,
+            model = classifier.client.model,
+        )
     }
 
     /**

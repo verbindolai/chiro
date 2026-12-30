@@ -31,6 +31,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import java.nio.file.Files
+import java.time.Instant
 import java.time.LocalDate
 
 /** What you accept, or fix, when filing a document from the inbox. */
@@ -87,11 +88,11 @@ class Inbox(
         val texts = reads.mapValues { it.value.text }
         val rules = FilingRules.of(snapshot)
         val folders = Suggester.folders(snapshot)
+        val own = fresh.associate { it.path to suggester.suggest(texts.getValue(it.path), it.fileName) }
         val ruled =
             fresh.associate {
-                val text = texts.getValue(it.path)
-                val own = suggester.suggest(text, it.fileName)
-                it.path to rules.apply(own, Looks(it.fileName, text, it.meta.source), folders)
+                val looks = Looks(it.fileName, texts.getValue(it.path), it.meta.source)
+                it.path to rules.apply(own.getValue(it.path), looks, folders)
             }
         val suggestions = ruled.mapValues { it.value.suggestion }.toMutableMap()
         // Ids now, not when the plan is made: the cloud classifier's audit record names the documents.
@@ -107,6 +108,9 @@ class Inbox(
                     local = ruled.getValue(it.path).staysLocal,
                 )
             }
+        val now = Instant.now()
+        // Before the owner's rules: a rule's pick is not chiro's own.
+        for (c in cases) service.suggestions.put(c.doc!!, KeptSuggestion.of(own.getValue(c.key), now))
         if (later == null) suggestions.putAll(review(snapshot, suggester, cases))
         val ops =
             fresh.map { document ->
@@ -138,7 +142,10 @@ class Inbox(
         if (cases.isEmpty()) return emptyMap()
         val step = ClassifierStep(classifier, Policies.of(snapshot), snapshot.folderNotes)
         val view = step.view(Suggester.folders(snapshot), examples(snapshot), documents = snapshot.documents)
-        return step.review(view, cases, suggester, unreached = unreached)
+        val docs = cases.associate { it.key to it.doc }
+        return step.review(view, cases, suggester, unreached = unreached, answered = { key, said ->
+            docs[key]?.let { service.suggestions.classified(it, said) }
+        })
     }
 
     /** The filed documents' names per ID folder, except those whose tier denies cloud clients. */

@@ -603,7 +603,7 @@ class VaultScanner(
         val inChiro = segments.drop(2).joinToString("/")
         return inChiro in
             setOf("policies.yaml", "mirrors.yaml", "clients.yaml", "encryption.yaml", "filing.yaml", "backup.ignore") ||
-            Regex("""^(journal|undo|audit)/\d{4}-\d{2}\.jsonl$""").matches(inChiro) ||
+            Regex("""^(journal|undo|audit|results)/\d{4}-\d{2}\.jsonl$""").matches(inChiro) ||
             Regex("""^audit/released/[0-9A-HJKMNP-TV-Z]{26}\.txt$""").matches(inChiro)
     }
 

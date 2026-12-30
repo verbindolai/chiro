@@ -218,6 +218,7 @@ plain_sha256: 7c1d…   # of the document before it was encrypted
 ├── backup.ignore          what backups leave out, in gitignore syntax
 ├── journal/2026-11.jsonl  every change to the vault, in order
 ├── undo/2026-11.jsonl     applied plans and how to reverse them
+├── results/2026-11.jsonl  how good the inbox suggestions were, in numbers
 └── audit/2026-11.jsonl    every client request and every decision
 ```
 
@@ -227,8 +228,31 @@ list, its key and backup passwords live in chiro's data folder or the server's e
 ([configuration.md](configuration.md#what-chiro-keeps-for-itself)), and client tokens are kept only
 as their SHA-256.
 
-`.chiro/` is a cache (the search index, embeddings, extracted text, fingerprints): delete it and
-chiro builds it again. Deleting never removes a file: a document and its notes file move to
+`results/` gets one record for each document you file from the inbox, so that the suggestions can be
+measured and improved. chiro sends it nowhere: no AI client, chat, model or mirror gets it. A record
+holds numbers, never a title, a file name, a correspondent, a tag, a folder's name or any text:
+
+- `doc`, the document's id, and `ts`, when you filed it. A document filed again after an undo has a
+  second record; the last one counts.
+- `source`, how it came in (as in its notes, without a client's id or a mirror's name), and `text`,
+  whether chiro had text to read or only a file name.
+- `folder`, the number of the folder you chose, and `existed`, whether that folder was there when the
+  suggestion was made.
+- `builtin` for chiro's own logic and `classifier` for the cloud classifier, each by itself, also
+  where one took the other's place: the number of the suggested `folder`, `new_folder`, `similarity`
+  to the nearest filed document, the `logic` that chose the folder, or the `model`, and for a sealed
+  area or category the classifier answered, its number in `within`. `folder_right`,
+  `category_right`, `type_right`, `correspondent_right`, `title_right`, `date_right` and
+  `tags_right` (every suggested tag was kept) say whether you kept it; one that is missing was not
+  suggested.
+- `version`, the chiro that made the suggestion.
+
+A document that was in the inbox before chiro kept these suggestions has a record without them. You
+may delete the files.
+
+`.chiro/` is a cache (the search index, embeddings, extracted text, fingerprints, and what was
+suggested for documents in the inbox): delete it and chiro builds it again, except the suggestions,
+which only the next `results/` records miss. Deleting never removes a file: a document and its notes file move to
 `.trash/<date>_<id>/` with where they came from, and are purged after the retention days.
 
 `chiro doctor` checks a vault against this format and the schemas, and says what to fix.

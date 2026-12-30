@@ -4,6 +4,10 @@ import chiro.core.classify.ClassifierClient
 import chiro.core.classify.ClassifierModel
 import chiro.core.classify.CloudClassifier
 import chiro.core.classify.ModelReply
+import chiro.core.filing.Condition
+import chiro.core.filing.FilingRule
+import chiro.core.filing.FilingRules
+import chiro.core.filing.Where
 import chiro.core.intake.Capture
 import chiro.core.intake.Importer
 import chiro.core.intake.Inbox
@@ -148,6 +152,29 @@ class VaultOcrTest {
         assertEquals(emptyList(), ocr.candidates(setOf(Location.Zone.INBOX)))
         assertEquals(emptyList(), ocr.inbox())
         assertEquals(emptyList(), service.pendingPlans())
+    }
+
+    @Test
+    fun `a rule decides from the text, and chiro's own suggestion is kept without it`() {
+        val rule =
+            FilingRule(
+                "Rad",
+                listOf(Condition(Where.HEAD, listOf("Fahrradwerkstatt"))),
+                type = "contract",
+                correspondent = "Beispiel AG",
+            )
+        vault.resolve("00-09 System/01 Chiro/filing.yaml").writeText(FilingRules.write(listOf(rule)))
+        service.sync()
+        val scan = key("inbox-bike-repair-scan").meta.id!!
+        VaultOcr(service, fakeTools()).inbox()
+        assertEquals("Beispiel AG", byId(scan).meta.suggestion["correspondent"])
+        assertEquals(
+            "Fahrradwerkstatt Speiche",
+            service.suggestions
+                .get(scan)
+                ?.builtin
+                ?.correspondent,
+        )
     }
 
     /** On the server the cloud classifier reviews the suggestion OCR makes, now with the scan's text. */

@@ -8,8 +8,11 @@ import chiro.core.encryption.KeyPin
 import chiro.core.init.NotAVault
 import chiro.core.init.VaultInitializer
 import chiro.core.intake.ExampleStore
+import chiro.core.intake.FilingRecorder
+import chiro.core.intake.SuggestionStore
 import chiro.core.journal.AuditLog
 import chiro.core.journal.ChangeDetector
+import chiro.core.journal.FilingLog
 import chiro.core.journal.Journal
 import chiro.core.journal.JournalEvent
 import chiro.core.journal.VaultState
@@ -102,6 +105,9 @@ class VaultService(
     private val setAside = SetAsideFiles(vault, cacheDir)
     private val encryptionWatch = EncryptionWatch(keyPin)
     val index = SearchIndex(vault, embedder)
+
+    /** What each source suggested for the inbox's documents, for [record]. */
+    internal val suggestions = SuggestionStore(cacheDir.resolve("suggestions"))
     private val search =
         SearchUpkeep(index, embedder, embedInBackground, indexInBackground, { snapshot }, { lock.held(it) })
 
@@ -253,6 +259,11 @@ class VaultService(
                 "removed $sent text(s) a model was sent or sent back, past their keep_sent days",
             )
         }
+        val inbox =
+            scanned.documents.filter { it.location.zone == Location.Zone.INBOX }.mapNotNullTo(
+                mutableSetOf(),
+            ) { it.meta.id }
+        suggestions.prune(inbox, logs.encryptedOf(scanned).first, clock.instant())
         // Files a browser decrypted for a plan that is gone.
         val waiting = pendingPlans().map { it.id }.toSet()
         setAside.clearDecryptedExcept(waiting, scanned)
@@ -612,6 +623,7 @@ class VaultService(
         logs.forgetText(current, applied.sealed, applied.notesOnly, plan)
         logs.undoLog(current)?.append(applied.undo)
         plans.delete(planId)
+        record(plan, current)
         phases.mark("logs")
         rebaseline(phases)
         val dropped = dropMootLocked(plan)
@@ -622,6 +634,32 @@ class VaultService(
             "applied plan $planId by ${plan.by} (${plan.ops.size} operation(s)) in ${phases.total} ms: $phases",
         )
         return ApplyResult(written, dropped, plan)
+    }
+
+    /**
+     * Notes how good the suggestions were for the documents [plan] filed from the inbox of [before].
+     * The filing is done by now: a failure here is logged, without a word of the document, and
+     * changes nothing.
+     */
+    private fun record(
+        plan: Plan,
+        before: VaultSnapshot,
+    ) {
+        try {
+            val created = { since: Instant ->
+                logs
+                    .journal(before)
+                    ?.since(since)
+                    .orEmpty()
+                    .filter { it.type == JournalEvent.FOLDER_CREATED }
+                    .mapNotNullTo(mutableSetOf()) { it.path }
+            }
+            val records = FilingRecorder(vault, suggestions, created).records(plan, before)
+            logs.results(before)?.append(records)
+        } catch (e: Exception) {
+            logger.log(System.Logger.Level.WARNING, "a filing was not recorded: ${e.javaClass.simpleName}")
+        }
+        plan.ops.filterIsInstance<Encrypt>().forEach { suggestions.forget(it.doc) }
     }
 
     /**
@@ -849,6 +887,9 @@ class VaultService(
 
     /** Every applied plan in the undo log, oldest first: what the web app lists to undo. */
     fun appliedPlans(): List<UndoRecord> = snapshot?.let { logs.undoLog(it) }?.all().orEmpty()
+
+    /** How good the suggestions were, in `00-09 System/01 …/results/`; null for a vault without policies.yaml. */
+    fun results(): FilingLog? = snapshot?.let { logs.results(it) }
 
     /** The audit log in `00-09 System/01 …/audit/`; null for a vault without policies.yaml. */
     fun audit(): AuditLog? = snapshot?.let { logs.audit(it) }

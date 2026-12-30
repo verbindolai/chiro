@@ -16,6 +16,32 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ln
 import kotlin.math.sqrt
 
+/** The steps of chiro's own logic that can choose a folder; [id] is how the results name them. */
+enum class Logic(
+    val id: String,
+) {
+    /** The one folder of the sender it was told. */
+    SENDER_FOLDER("sender_folder"),
+
+    /** The text names the folder. */
+    NAMED("named"),
+
+    /** Where the most similar letter of a known sender lies. */
+    KNOWN_SENDER("known_sender"),
+
+    /** Beside a close match, whoever wrote it. */
+    TOPIC("topic"),
+
+    /** A new folder for a new sender. */
+    NEW_FOLDER("new_folder"),
+
+    /** Beside the most similar document, with nothing else to go by. */
+    NEIGHBOUR("neighbour"),
+
+    /** The folder an imported file lay in, by its name. */
+    SOURCE_FOLDER("source_folder"),
+}
+
 /** What chiro proposes for a new document; every field is a suggestion you accept or fix. */
 data class FilingSuggestion(
     /** Vault-relative ID folder; with [newFolder], one that does not exist yet. */
@@ -43,6 +69,10 @@ data class FilingSuggestion(
      * Neither the classifier nor a client changes those; tags they add to.
      */
     val byRule: Map<String, String> = emptyMap(),
+    /** Which step of chiro's own logic chose the folder; null when none did. */
+    val logic: Logic? = null,
+    /** Made from a text, not from a file name alone. */
+    val fromText: Boolean = false,
 ) {
     /**
      * This suggestion with what the document's [client] gave for it: its folder, title and date take
@@ -290,25 +320,26 @@ class Suggester(
                                 ranked.none { it.second == similarity && it.first.folder != example.folder }
                         )
                 }
-        val (folder, isNew) =
+        val chosen: Triple<String, Boolean, Logic>? =
             when {
                 // One folder holds the mail of the sender it was told.
-                theirs.size == 1 -> theirs.single() to false
+                theirs.size == 1 -> Triple(theirs.single(), false, Logic.SENDER_FOLDER)
                 // A text naming an ID ("Hausrat", "Barista Pro") goes there, whoever wrote it.
-                named != null -> named to false
+                named != null -> Triple(named, false, Logic.NAMED)
                 // Mail from someone already in the vault goes where their most similar letter went.
-                sameSender.isNotEmpty() -> sameSender.first().first.folder to false
+                sameSender.isNotEmpty() -> Triple(sameSender.first().first.folder, false, Logic.KNOWN_SENDER)
                 // A close match in a topic folder (a trip, a flat) wins over the sender.
-                topical != null -> topical.first.folder to false
+                topical != null -> Triple(topical.first.folder, false, Logic.TOPIC)
                 // Someone new writing: a new ID named after them, in the best category.
                 category != null && correspondent != null && theirs.isEmpty() && isMail(head) ->
-                    newIdFolder(category, correspondent)?.let { it to true }
+                    newIdFolder(category, correspondent)?.let { Triple(it, true, Logic.NEW_FOLDER) }
                 else -> null
-            } ?: (fallback?.first?.folder to false)
+            } ?: fallback?.let { Triple(it.first.folder, false, Logic.NEIGHBOUR) }
+        val folder = chosen?.first
         val neighbour = nearest?.first
         return FilingSuggestion(
             folder = folder,
-            newFolder = isNew,
+            newFolder = chosen?.second == true,
             title = title(head, ruleType),
             date = date,
             correspondent = correspondent,
@@ -321,6 +352,8 @@ class Suggester(
                     .distinct()
                     .filter { it != folder }
                     .take(ALTERNATIVES),
+            logic = chosen?.third,
+            fromText = text.isNotBlank(),
         )
     }
 

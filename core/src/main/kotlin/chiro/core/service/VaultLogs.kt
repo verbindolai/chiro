@@ -2,6 +2,7 @@ package chiro.core.service
 
 import chiro.core.journal.AuditLog
 import chiro.core.journal.AuditRecord
+import chiro.core.journal.FilingLog
 import chiro.core.journal.Journal
 import chiro.core.journal.LogMarks
 import chiro.core.plan.Plan
@@ -45,6 +46,9 @@ internal class VaultLogs(
         chiroFolder(snapshot)?.let {
             AuditLog(it.resolve("audit"), clock, sent = cacheDir.resolve(AuditLog.SENT), marks = auditMarks)
         }
+
+    fun results(snapshot: VaultSnapshot): FilingLog? =
+        chiroFolder(snapshot)?.let { FilingLog(it.resolve("results"), clock) }
 
     /**
      * The vault's own logs keep no text of the documents [sealed], which are encrypted: the undo
