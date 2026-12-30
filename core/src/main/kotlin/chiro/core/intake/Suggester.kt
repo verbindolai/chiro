@@ -222,43 +222,70 @@ class Suggester(
     /**
      * [within]: a category or area path the document is known to belong in, such as the category
      * an imported file lay in; only folders there are suggested. [exclude]: an example id to leave
-     * out, so a filed document can be suggested as if it were new.
+     * out, so a filed document can be suggested as if it were new. [sender]: who sent the document,
+     * where someone read it better than the rules do, such as the cloud classifier: the folders
+     * [within] that hold this sender's mail or are named after it come before any other, and a known
+     * sender the text only mentions does not count. [floor]: how similar the nearest document must
+     * be when nothing else speaks for its folder; below it, or when two folders are equally near,
+     * no folder is suggested.
      */
     fun suggest(
         text: String,
         fileName: String,
         within: String? = null,
         exclude: String? = null,
+        sender: String? = null,
+        floor: Double = 0.0,
     ): FilingSuggestion {
         val head = text.take(HEAD)
         val pool = examples.filter { it.id != exclude && (within == null || it.folder.startsWith("$within/")) }
         val known =
             senders
-                .filter { (sender, _) -> pool.any { it.correspondent == sender } }
-                .mapNotNull { (sender, regex) -> regex.find(head)?.let { sender to it.range.first } }
+                .takeIf { sender == null }
+                .orEmpty()
+                .filter { (name, _) -> pool.any { it.correspondent == name } }
+                .mapNotNull { (name, regex) -> regex.find(head)?.let { name to it.range.first } }
                 .minWithOrNull(compareBy<Pair<String, Int>> { it.second }.thenByDescending { it.first.length })
                 ?.first
-        val correspondent = known ?: letterhead(text)?.takeIf { distinctive(it) }
+        val correspondent = known ?: sender ?: letterhead(text)?.takeIf { distinctive(it) }
         val date = letterDate(text) ?: Dates.first(text)
         val ruleType = typeOf(text)
 
         // The words of its head, as the examples have them: a book's every page would only cost time.
         val words = wordsOf("$fileName\n${text.take(TEXT)}")
-        val query = vector(tokenize("$fileName\n${text.take(TEXT)}"))
-        val ranked = pool.map { it to cosine(query, vectors.getValue(it.id)) }.sortedByDescending { it.second }
+        val inside = { path: String -> within == null || path == within || path.startsWith("$within/") }
+        val theirs = sender?.let { foldersOf(it, pool, inside) }.orEmpty()
+        // Among one sender's folders its name tells nothing apart.
+        val shared = if (theirs.isEmpty()) emptySet() else wordsOf(sender.orEmpty())
+        val query = vector(tokenize("$fileName\n${text.take(TEXT)}").filter { it !in shared })
+        val scope = { path: String -> inside(path) && (theirs.isEmpty() || path in theirs) }
+        val ranked =
+            pool
+                .filter { theirs.isEmpty() || it.folder in theirs }
+                .map { it to cosine(query, vectors.getValue(it.id)) }
+                .sortedByDescending { it.second }
         val sameSender = known?.let { c -> ranked.filter { it.first.correspondent == c } }.orEmpty()
         val nearest = sameSender.firstOrNull() ?: ranked.firstOrNull()
 
-        val scope = { path: String -> within == null || path == within || path.startsWith("$within/") }
-        val named = namedId(wordsOf("$fileName\n$head"), scope, pool, correspondent)
+        val named = namedId(wordsOf("$fileName\n$head"), scope, pool, correspondent, strict = floor > 0)
         val category = within?.takeIf { Location.of(it).category != null } ?: bestCategory(ranked, words, scope)
         val topical =
             ranked.firstOrNull()?.takeIf { (example, similarity) ->
                 similarity >= TOPICAL && categoryOf(example.folder) == category
             }
-        val fallback = ranked.firstOrNull { categoryOf(it.first.folder) == category } ?: ranked.firstOrNull()
+        val fallback =
+            (ranked.firstOrNull { categoryOf(it.first.folder) == category } ?: ranked.firstOrNull())
+                ?.takeIf { (example, similarity) ->
+                    floor <= 0 ||
+                        (
+                            similarity >= floor &&
+                                ranked.none { it.second == similarity && it.first.folder != example.folder }
+                        )
+                }
         val (folder, isNew) =
             when {
+                // One folder holds the mail of the sender it was told.
+                theirs.size == 1 -> theirs.single() to false
                 // A text naming an ID ("Hausrat", "Barista Pro") goes there, whoever wrote it.
                 named != null -> named to false
                 // Mail from someone already in the vault goes where their most similar letter went.
@@ -266,7 +293,7 @@ class Suggester(
                 // A close match in a topic folder (a trip, a flat) wins over the sender.
                 topical != null -> topical.first.folder to false
                 // Someone new writing: a new ID named after them, in the best category.
-                category != null && correspondent != null && isMail(head) ->
+                category != null && correspondent != null && theirs.isEmpty() && isMail(head) ->
                     newIdFolder(category, correspondent)?.let { it to true }
                 else -> null
             } ?: (fallback?.first?.folder to false)
@@ -351,6 +378,40 @@ class Suggester(
             }?.path
     }
 
+    /**
+     * The ID folders in [scope] that belong to [sender]: those with a document in [pool] it sent, and
+     * those named after it. Two names are the same sender's when one holds every word of the other
+     * ("Allbund", "Allbund Krankenkasse") and they share a word that names someone, not only what
+     * they are ([GENERIC]) or what a category is about. The folders that share the most such words;
+     * several when none stands out.
+     */
+    private fun foldersOf(
+        sender: String,
+        pool: List<Example>,
+        scope: (String) -> Boolean,
+    ): Set<String> {
+        val name = withoutLegalForm(sender)
+        val topics = categories.flatMapTo(mutableSetOf()) { it.words }
+
+        fun shared(other: String): Int {
+            val a = wordsOf(name)
+            val b = wordsOf(withoutLegalForm(other))
+            // A name too short to have words, such as two letters: only itself.
+            if (a.isEmpty() || b.isEmpty()) return if (name.equals(withoutLegalForm(other), ignoreCase = true)) 1 else 0
+            if (!a.containsAll(b) && !b.containsAll(a)) return 0
+            return a.intersect(b).count { it !in GENERIC && it !in topics }
+        }
+        val scores = mutableMapOf<String, Int>()
+        for (id in ids.filter { scope(it.path) }) {
+            scores.merge(id.path, shared(id.path.substringAfterLast('/').substringAfter(' ')), ::maxOf)
+        }
+        for (example in pool.filter { scope(it.folder) }) {
+            example.correspondent?.let { scores.merge(example.folder, shared(it), ::maxOf) }
+        }
+        val best = scores.values.maxOrNull()?.takeIf { it > 0 } ?: return emptySet()
+        return scores.filterValues { it == best }.keys
+    }
+
     /** The rarity-weighted name words of [named] that the text's [words] stand for. */
     private fun strength(
         named: Named,
@@ -371,15 +432,28 @@ class Suggester(
         scope: (String) -> Boolean,
         pool: List<Example>,
         sender: String?,
+        /** Of two IDs the text names equally, neither; nor one only by what it is ("Krankenkasse"), not who. */
+        strict: Boolean = false,
     ): String? =
         ids
             .filter { scope(it.path) && it.words.isNotEmpty() }
             .map { id -> id to strength(id, words) }
             .filter { (id, s) -> s.first >= NAMED && s.second * 2 >= id.words.size }
             .filterNot { (id, _) -> someoneElses(id, pool, sender) }
-            .maxByOrNull { it.second.first }
+            .filterNot { (id, _) -> strict && namedOnlyByKind(id, words) }
+            .sortedByDescending { it.second.first }
+            .takeUnless { strict && it.size > 1 && it[0].second.first == it[1].second.first }
+            ?.firstOrNull()
             ?.first
             ?.path
+
+    /** The text has only the [GENERIC] words of a name that has others too. */
+    private fun namedOnlyByKind(
+        id: Named,
+        words: Set<String>,
+    ): Boolean =
+        id.words.any { it !in GENERIC } &&
+            id.words.filter { w -> words.any { stands(it, w) } }.all { it in GENERIC }
 
     /** [id] holds the mail of a correspondent its name names, and none from [sender]. */
     private fun someoneElses(
@@ -498,6 +572,12 @@ class Suggester(
 
         /** How much rarity-weighted name an ID needs in the text to be the one it names. */
         private const val NAMED = 0.5
+
+        /**
+         * [suggest]'s floor where the examples may be known by title and sender alone, as in Sealed:
+         * a neighbour that could not even speak for its category ([MIN_CATEGORY]) speaks for no folder.
+         */
+        const val FLOOR = MIN_CATEGORY
 
         /** A neighbour this similar is the same topic (a trip, a flat): file beside it, whoever wrote. */
         private const val TOPICAL = 0.3
@@ -644,6 +724,18 @@ class Suggester(
                 "extracted",
                 "text",
             )
+
+        /** Words that say what a sender is, not who: alone they never match two names. */
+        private val GENERIC =
+            (
+                "krankenkasse krankenkassen krankenversicherung pflegekasse pflegeversicherung " +
+                    "kasse versicherung versicherungen versicherungsverein bank sparkasse amt behörde " +
+                    "stadt gemeinde landkreis arzt ärzte ärztin zahnarzt zahnärzte zahnärztin " +
+                    "arztpraxis zahnarztpraxis hausarzt praxis praxisgemeinschaft gemeinschaftspraxis " +
+                    "klinik klinikum krankenhaus apotheke labor zentrum verein verband gesellschaft " +
+                    "gruppe service kundenservice med prof deutsche deutscher deutschland insurance " +
+                    "health hospital clinic doctor pharmacy practice group company office"
+            ).split(' ').toSet()
 
         /** The letter's own date: a "Place, date" line, or a "Datum:" / "Date:" line. */
         fun letterDate(text: String): LocalDate? =

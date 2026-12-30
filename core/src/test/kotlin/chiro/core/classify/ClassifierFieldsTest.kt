@@ -1,6 +1,7 @@
 package chiro.core.classify
 
 import chiro.core.ai.OpenAiModel
+import chiro.core.intake.Example
 import chiro.core.intake.FilingSuggestion
 import chiro.core.intake.Inbox
 import chiro.core.intake.SuggestedFields
@@ -451,6 +452,106 @@ class ClassifierFieldsTest {
         assertEquals(folders[0], unread.folder)
         assertNull(unread.type)
         assertNull(unread.classifier?.type)
+    }
+
+    private val health = "40-49 Gesundheit/41 Krankenversicherung"
+    private val allbund = "$health/41.01 Allbund Krankenkasse"
+    private val nordstern = "$health/41.02 Nordstern"
+
+    /** Filed documents as an encrypted folder leaves them to the rules: a title and perhaps a sender, no text. */
+    private fun filed(
+        folder: String,
+        title: String,
+        correspondent: String? = null,
+    ) = Example("$folder-$title", folder, "", title = title, correspondent = correspondent)
+
+    /** What becomes of a letter the rules put with the bank when the classifier answers [answer]. */
+    private fun sealedAnswer(
+        examples: List<Example>,
+        answer: Map<String, Any>,
+        text: String = "Ihre Mitgliedschaft endet. Ihr Konto bei der Hanse Direktbank bleibt bestehen.",
+        extra: List<String> = emptyList(),
+        policies: Policies = this.policies,
+        suggested: FilingSuggestion = rules.copy(folder = folders[0], correspondent = "Hanse Direktbank"),
+    ): FilingSuggestion {
+        val all = folders + nordstern + extra
+        val step = ClassifierStep(CloudClassifier(client, Model { _, _ -> answer }), policies, emptyMap())
+        val view = ClassifierView(all, sealed, emptyMap(), vocabulary = vocabulary)
+        val case = ClassifierStep.Case("k", "Scan.pdf", text, suggested)
+        return step.review(view, listOf(case), Suggester(all, examples)).getValue("k")
+    }
+
+    @Test
+    fun `in a sealed area the sender the classifier read leads to the folder`() {
+        val examples = listOf(filed(allbund, "Beitragsbescheid"), filed(nordstern, "Mitgliedskarte"))
+        val text = "Nordstern Krankenkasse, Ihre Mitgliedschaft. Allbund Krankenkasse, Hanse Direktbank."
+
+        // By the folder's name, whichever of the two names is the longer one.
+        val named = sealedAnswer(examples, mapOf("id" to "40-49", "correspondent" to "Nordstern Krankenkasse"), text)
+        assertEquals(nordstern, named.folder)
+        assertFalse(named.newFolder)
+        assertEquals(client.by, named.by)
+        // The rules' sender was read into another folder: it gives way, and stays beside for the owner.
+        assertEquals("Nordstern Krankenkasse", named.correspondent)
+        assertEquals("Hanse Direktbank", named.rules?.correspondent)
+
+        // By who sent what lies in the folder, whatever that is called.
+        val other = "$health/41.03 Beiträge"
+        val sent = examples + filed(other, "Bescheid", correspondent = "Seeblick Versicherung")
+        val answer = mapOf("id" to "40-49", "correspondent" to "Seeblick Versicherung AG")
+        val letter = "Seeblick Versicherung AG, Ihr Beitrag"
+        assertEquals(other, sealedAnswer(sent, answer, letter, extra = listOf(other)).folder)
+    }
+
+    @Test
+    fun `a word many senders share leads to no folder`() {
+        val examples = listOf(filed(allbund, "Beitragsbescheid"), filed(nordstern, "Mitgliedskarte"))
+        // "Krankenkasse" stands in the first folder's name, and that is all they have in common.
+        for (sender in listOf("Krankenkasse", "Seeblick Krankenkasse")) {
+            val answer = mapOf("id" to "40-49", "correspondent" to sender)
+            assertNull(sealedAnswer(examples, answer, "$sender, Ihre Mitgliedschaft").folder, sender)
+        }
+        // The same town is not the same sender.
+        val clinic = "$health/41.03 Klinikum Musterstadt"
+        val answer = mapOf("id" to "40-49", "correspondent" to "Labor Musterstadt")
+        // As in any archive, the owner's town stands in many documents.
+        val town = (1..25).map { filed(folders[1], "Beleg $it aus Musterstadt") }
+        assertNull(sealedAnswer(examples + town, answer, "Labor Musterstadt, Befund", extra = listOf(clinic)).folder)
+    }
+
+    @Test
+    fun `in a sealed area nothing similar means no folder, never the first or the rules' one`() {
+        val examples = listOf(filed(allbund, "Beitragsbescheid"), filed(nordstern, "Mitgliedskarte"))
+        val none = sealedAnswer(examples, mapOf("id" to "40-49"))
+        assertNull(none.folder)
+        assertFalse(none.newFolder)
+        // It says who decided that, and the notes file keeps it so.
+        assertEquals(client.by, none.by)
+        val meta = Inbox.toMetadata(none)
+        assertFalse("suggested_path" in meta, meta.toString())
+        assertEquals(JsonPrimitive(client.by), meta["suggested_by"])
+
+        // Something similar still counts.
+        val similar = sealedAnswer(examples, mapOf("id" to "40-49"), "Ihre neue Mitgliedskarte liegt bei.")
+        assertEquals(nordstern, similar.folder)
+
+        // Two folders of one sender, and nothing to tell them apart: the owner chooses. A title does tell.
+        val second = "$health/41.03 Allbund Zusatz"
+        val two = examples + filed(second, "Zahnersatz", "Allbund") + filed(allbund, "Kostenerstattung", "Allbund")
+        val answer = mapOf("id" to "40-49", "correspondent" to "Allbund")
+        assertNull(sealedAnswer(two, answer, "Allbund, guten Tag", extra = listOf(second)).folder)
+        assertEquals(second, sealedAnswer(two, answer, "Allbund, Ihr Zahnersatz", extra = listOf(second)).folder)
+    }
+
+    @Test
+    fun `a sender from a sealed answer cannot make a document more open`() {
+        val examples = listOf(filed(nordstern, "Mitgliedskarte"))
+        val answer = mapOf("id" to "40-49", "correspondent" to "Nordstern")
+        val suggested = rules.copy(correspondent = "Finanzamt Musterstadt")
+        val s = sealedAnswer(examples, answer, "Nordstern, Ihre Mitgliedschaft", suggested = suggested)
+        assertEquals(nordstern, s.folder)
+        assertEquals("Finanzamt Musterstadt", s.correspondent)
+        assertEquals("Nordstern", s.classifier?.correspondent)
     }
 
     @Test
