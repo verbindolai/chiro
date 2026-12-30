@@ -42,6 +42,7 @@ import { PALETTE_KEY, buildName } from './format.ts'
 import { tabTitle } from './names.ts'
 import { useLoad, useMedia, useRemembered } from './hooks.ts'
 import { forgetChat, hasChatDrafts, isChatPath, leftFrom, panelNow, ROOM, ROOM_FOR_NAMES, watchPanel } from './chatpanel.ts'
+import { keepPages, keptPages } from './scan.ts'
 import { forgetDrafts, hasDrafts } from './suggested.ts'
 import { sessionNow } from './offlineRemote.ts'
 import { SearchPalette, type PageLink } from './palette.tsx'
@@ -182,6 +183,7 @@ export default function App() {
       onSignedOut(() => {
         forgetChat()
         forgetDrafts()
+        keepPages([])
         lock()
         lockOtherReaders()
         load()
@@ -228,6 +230,7 @@ export default function App() {
       signOut={() => {
         forgetChat()
         forgetDrafts()
+        keepPages([])
         lock()
         lockOtherReaders()
         setCsrf(null)
@@ -496,6 +499,7 @@ function Shell({ session, setNames, signOut }: { session: Session; setNames: (na
 function unsaved(): string | null {
   const lost = [
     hasDrafts() && 'changes in the inbox that you have not filed',
+    keptPages().length > 0 && 'photographed pages that are not in the inbox yet',
     hasChatDrafts() && 'a chat message that you have not sent',
   ].filter((what) => what !== false)
   if (lost.length === 0) return null

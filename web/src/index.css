@@ -25,6 +25,7 @@
 @import './styles/requests.css';        /* inbox and approval lists, the filing form */
 @import './styles/backups.css';         /* backup targets and the wizard's parts */
 @import './styles/dialog.css';          /* questions before a change that matters */
+@import './styles/scan.css';              /* photographed pages before the inbox */
 @import './styles/fold-rows.css';       /* state lines, rows that open in place, mirrors */
 @import './styles/folder-forms.css';    /* making and renaming folders */
 @import './styles/forms.css';           /* form pages, action bars, tiles, wizard steps */
