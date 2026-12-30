@@ -28,7 +28,7 @@ internal const val ARCHIVE_TEST = "archive-test"
 
 @Serializable
 data class SourceView(
-    /** `builtin` for chiro's own logic, `classifier`. */
+    /** `builtin` for chiro's own logic, `classifier`, or `rule` for the owner's filing rules. */
     val source: String,
     val folder: Tally,
     val category: Tally,

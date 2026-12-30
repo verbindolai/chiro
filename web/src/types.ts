@@ -512,7 +512,7 @@ export type Tally = { right: number; of: number }
 
 /** How one source of suggestions did, field by field. */
 export type FilingSource = {
-  source: 'builtin' | 'classifier'
+  source: 'builtin' | 'classifier' | 'rule'
   folder: Tally
   category: Tally
   type: Tally

@@ -122,21 +122,28 @@ class FilingResults(
         const val BUILTIN = "builtin"
         const val CLASSIFIER = "classifier"
 
-        /** In the order the later one has the last word. */
-        val SOURCES = listOf(BUILTIN, CLASSIFIER)
+        /** The owner's filing rules, all of them together. */
+        const val RULE = "rule"
+
+        /** In the order they get to see a document. */
+        val SOURCES = listOf(RULE, BUILTIN, CLASSIFIER)
 
         private fun sources(r: FilingRecord): Map<String, SourceResult> =
             buildMap {
                 r.builtin?.let { put(BUILTIN, it) }
                 r.classifier?.let { put(CLASSIFIER, it) }
+                r.rule?.let { put(RULE, it) }
             }
 
         /**
-         * The source whose folder the inbox showed. The classifier's takes the place of chiro's own, also
+         * The source whose folder the inbox showed. A rule's stays whatever the others say; one that
+         * filled in other fields only leaves the folder to them. The classifier's takes the place of chiro's own, also
          * where it answered a sealed area in which chiro found none.
          */
         private fun deciding(r: FilingRecord): SourceResult? =
-            r.classifier?.takeIf { it.folder != null || it.within != null } ?: r.builtin
+            r.rule?.takeIf { it.folder != null }
+                ?: r.classifier?.takeIf { it.folder != null || it.within != null }
+                ?: r.builtin
 
         fun outcome(r: FilingRecord): Outcome =
             when (deciding(r)?.folderRight) {

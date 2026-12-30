@@ -74,6 +74,7 @@ export function movedRule(rules: FilingRule[], from: number, by: number): Filing
 export const SOURCES: Record<FilingSource['source'], string> = {
   builtin: 'chiro on this server',
   classifier: 'Cloud classifier',
+  rule: 'Your rules',
 }
 
 /** "11 of 12"; a dash where nothing was suggested. */

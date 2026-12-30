@@ -47,7 +47,16 @@ class FilingResultsCountTest {
         ts: String = "2026-12-05T10:00:00Z",
         builtin: SourceResult? = null,
         classifier: SourceResult? = null,
-    ) = FilingRecord(ts = ts, doc = doc, folder = folder, existed = true, builtin = builtin, classifier = classifier)
+        rule: SourceResult? = null,
+    ) = FilingRecord(
+        ts = ts,
+        doc = doc,
+        folder = folder,
+        existed = true,
+        builtin = builtin,
+        classifier = classifier,
+        rule = rule,
+    )
 
     private fun count(
         vararg records: FilingRecord,
@@ -73,6 +82,34 @@ class FilingResultsCountTest {
         assertEquals(Tally(4, 5), counted.sources.getValue(FilingResults.BUILTIN).folder)
         assertEquals(Tally(1, 2), counted.sources.getValue(FilingResults.CLASSIFIER).folder)
         assertEquals(listOf("41.01" to "12.01" to 1), counted.corrected)
+    }
+
+    @Test
+    fun `a rule's folder is the one the inbox showed, whatever the others said`() {
+        val counted =
+            count(
+                record(
+                    "a",
+                    builtin = said("41.01", false),
+                    classifier = said("55.01", false),
+                    rule = said("12.01", true),
+                ),
+                record(
+                    "b",
+                    builtin = said("12.01", true),
+                    classifier = said("12.01", true),
+                    rule = said("41.01", false),
+                ),
+                // It filled in other fields only: the folder was the classifier's.
+                record("c", builtin = said("41.01", false), classifier = said("12.01", true), rule = said(null, null)),
+            )
+        val month = FilingResults.Month(filed = 3, right = 2, changed = 1)
+        assertEquals(month, counted.total)
+        assertEquals(listOf(month), counted.months.values.toList())
+        // Not what the others got wrong, which the owner never saw.
+        assertEquals(listOf("41.01" to "12.01" to 1), counted.corrected)
+        assertEquals(Tally(1, 2), counted.sources.getValue(FilingResults.RULE).folder)
+        assertEquals(Tally(1, 3), counted.sources.getValue(FilingResults.BUILTIN).folder)
     }
 
     @Test
