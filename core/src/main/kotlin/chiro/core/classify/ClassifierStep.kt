@@ -1,5 +1,6 @@
 package chiro.core.classify
 
+import chiro.core.filing.FilingRules
 import chiro.core.intake.FilingSuggestion
 import chiro.core.intake.SuggestedFields
 import chiro.core.intake.Suggester
@@ -44,6 +45,8 @@ class ClassifierStep(
         val doc: String? = null,
         /** What the client that added the file gave with it; [suggestion] is without it. */
         val client: SuggestedFields? = null,
+        /** The owner's filing rules keep it on the server. */
+        val local: Boolean = false,
     )
 
     /** Whether [folder]'s tier denies cloud clients everything; without policies.yaml, nothing is sealed. */
@@ -90,8 +93,19 @@ class ClassifierStep(
      * gave for it can only add to that: the rules' own suggestion counts whatever the client says.
      */
     fun staysLocal(case: Case): Boolean {
+        if (case.local) return true
         if (case.within != null && sealed(case.within)) return true
         if (staysLocal(case, case.suggestion)) return true
+        // What chiro itself said, where a rule of the owner's took its place, still counts.
+        case.suggestion.rules?.let { own ->
+            val before =
+                case.suggestion.copy(
+                    folder = own.folder ?: case.suggestion.folder,
+                    type = own.type ?: case.suggestion.type,
+                    correspondent = own.correspondent ?: case.suggestion.correspondent,
+                )
+            if (staysLocal(case, before)) return true
+        }
         return case.client != null && staysLocal(case, case.suggestion.givenBy(case.client, null, policies))
     }
 
@@ -176,6 +190,8 @@ class ClassifierStep(
                 }
             val placed =
                 if (updated != null &&
+                    // Where the owner's own rule placed it, it stays.
+                    FilingRules.FOLDER !in s.byRule &&
                     // No folder in a sealed area is the classifier's word too, also where the rules had none.
                     (updated.folder != s.folder || updated.folder == null)
                 ) {
@@ -214,9 +230,9 @@ class ClassifierStep(
         val knowsRules = s.correspondent != null && known.any { it.equals(s.correspondent, ignoreCase = true) }
         val knowsClassifier =
             fields.correspondent != null && known.any { it.equals(fields.correspondent, ignoreCase = true) }
-        val type = fields.type ?: s.type
+        val type = if (FilingRules.TYPE in s.byRule) s.type else fields.type ?: s.type
         val correspondent =
-            if (knowsRules && !knowsClassifier && !sealed) {
+            if (FilingRules.CORRESPONDENT in s.byRule || (knowsRules && !knowsClassifier && !sealed)) {
                 s.correspondent
             } else {
                 fields.correspondent ?: s.correspondent
@@ -234,9 +250,10 @@ class ClassifierStep(
                 SuggestedFields(fields.type, fields.title, fields.correspondent, added).takeUnless { it.isEmpty },
             rules =
                 SuggestedFields(
-                    type = s.type.takeIf { it != kept },
+                    type = s.rules?.type ?: s.type.takeIf { it != kept },
                     title = s.title.takeIf { it != title },
-                    correspondent = s.correspondent.takeIf { it != keptCorrespondent },
+                    correspondent = s.rules?.correspondent ?: s.correspondent.takeIf { it != keptCorrespondent },
+                    folder = s.rules?.folder,
                 ).takeUnless { it.isEmpty },
         )
     }

@@ -2,6 +2,7 @@ package chiro.server.web
 
 import chiro.core.approval.ApprovalRequest
 import chiro.core.clients.ClientRegistry
+import chiro.core.filing.FilingRules
 import chiro.core.intake.Capture
 import chiro.core.intake.Filing
 import chiro.core.intake.Inbox
@@ -43,6 +44,8 @@ data class Suggestion(
     val rules: SuggestedValues? = null,
     /** What the client that added the document gave with it, taken or not. */
     val client: SuggestedValues? = null,
+    /** The owner's filing rules' names by the field they decided: `folder`, `type`, `correspondent`, `tags`. */
+    val byRule: Map<String, String> = emptyMap(),
 )
 
 /** A suggestion's fields as one side gave them. */
@@ -212,6 +215,10 @@ internal fun Route.inboxRoutes(context: OwnerContext) {
                                     classifier = SuggestedValues.of(it, Inbox.CLASSIFIER),
                                     rules = SuggestedValues.of(it, Inbox.RULES),
                                     client = SuggestedValues.of(it, Inbox.CLIENT),
+                                    byRule =
+                                        Inbox.suggestion(d.meta).byRule.mapKeys { (field, _) ->
+                                            if (field == FilingRules.FOLDER) "folder" else field
+                                        },
                                 )
                             },
                         ocr = d.meta.ocr,

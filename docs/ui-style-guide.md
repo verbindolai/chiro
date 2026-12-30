@@ -50,6 +50,8 @@ So there is no line:
 | State, `StateHead` | how the thing a page is about stands, first on the page (encryption is on, nothing is damaged) | a surface with a shape in the state's colour, the state, one muted line, and the one action that fixes it |
 | Row that opens, `FoldRow` in `ul.fold-list` | things with more facts than a row shows (mirrors, devices) | a row with an icon, what matters, and an arrow for the details; what needs an answer stands under the row, open or not |
 | Row that is edited, `EditRow` on the Policies page | things that are read often and changed seldom (tiers, rules, settings) | one line in words that says how it is set, and **Edit**, which opens its fields under it; a "changed" flag until it is saved. Nobody meets a page of open fields |
+| Ordered row, `.rule-row` on the Filing page | things whose order decides (filing rules) | a number, the name with its conditions in words under it, what it does, **Edit**, which opens a dialog, and a "⋯" menu that moves or deletes it |
+| Offer, `.rule-offer` in the inbox | a lasting choice that follows from what the owner just did (a rule from a changed folder) | a surface under the field with one question and its button; gone once it is made |
 | Finding, `FoldRow` on the Doctor page | something chiro asks or warns about | one plain sentence that names the document, a muted line with what it means, the button that settles it; paths and exact messages only in the details. More than three of a kind are one row |
 | Fold, `details` | what few need: technical details, a file as text | a triangle and a muted label |
 | Photographed pages, `ScanDialog` | paper on its way to the inbox | a dialog with the pages as pictures, icon buttons under each, and the way forward below. Closing it keeps the pages; only **Discard…** drops them |
@@ -151,6 +153,7 @@ What belongs together stands closer than what does not.
 
 - The way forward is the rightmost button, Cancel or Back stands left of it (`ActionBar`).
 - A deletion is confirmed in a dialog (`ConfirmButton`).
+- A dialog with fields (`ConfirmDialog` with `form`) closes with Cancel or Escape, not with a press beside it.
 - A label is a verb that says what happens. "…" means that a question or a step follows.
 
 ## Texts

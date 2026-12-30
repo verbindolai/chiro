@@ -2,6 +2,8 @@ package chiro.core.intake
 
 import chiro.core.classify.ClassifierStep
 import chiro.core.classify.CloudClassifier
+import chiro.core.filing.FilingRules
+import chiro.core.filing.Looks
 import chiro.core.policy.Policies
 import chiro.core.policy.TierResolver
 import chiro.core.service.VaultService
@@ -46,7 +48,18 @@ internal class ImportSuggestions(
         origin: String?,
         ids: MutableMap<String, String>,
     ): Map<String, FilingSuggestion> {
-        val suggestions = scan.candidates.associate { it.relative to suggest(it) }.toMutableMap()
+        val rules = FilingRules.of(scan.snapshot)
+        val known = Suggester.folders(scan.snapshot)
+        val local = mutableSetOf<String>()
+        val suggestions =
+            scan.candidates
+                .associate { c ->
+                    val own = suggest(c)
+                    if (Location.of(c.target).zone != Location.Zone.INBOX) return@associate c.relative to own
+                    val ruled = rules.apply(own, Looks(c.name, c.text, origin), known)
+                    if (ruled.staysLocal) local += c.relative
+                    c.relative to ruled.suggestion
+                }.toMutableMap()
         step?.let { step ->
             // Files a rule placed for certain, by number, mapping or a named folder, stay with it.
             val cases =
@@ -61,6 +74,7 @@ internal class ImportSuggestions(
                             it.hint,
                             doc = ids.getOrPut(it.relative) { Ulid.next() },
                             client = given[it.relative]?.fields,
+                            local = it.relative in local,
                         )
                     }
             val view = view(step, scan.candidates.filter { it.certain })

@@ -150,7 +150,7 @@ object ChangeDetector {
         return number to digest
     }
 
-    /** `policies.yaml`, `mirrors.yaml`, `clients.yaml` or `encryption.yaml` changed outside chiro. */
+    /** `policies.yaml`, `mirrors.yaml`, `clients.yaml`, `encryption.yaml` or `filing.yaml` changed outside chiro. */
     private fun systemFiles(
         before: Map<String, String>,
         after: Map<String, String>,
@@ -167,6 +167,7 @@ object ChangeDetector {
                     "policies.yaml" -> JournalEvent.POLICY_CHANGED
                     "mirrors.yaml" -> JournalEvent.MIRROR_CHANGED
                     "encryption.yaml" -> JournalEvent.ENCRYPTION_CHANGED
+                    "filing.yaml" -> JournalEvent.FILING_CHANGED
                     else -> JournalEvent.CLIENT_CHANGED
                 }
             val change =

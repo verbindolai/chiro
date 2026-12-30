@@ -1,0 +1,178 @@
+/* The owner's filing rules (pages/Filing.tsx, ruleform.tsx), and the offer to make one in the inbox. */
+.rule-list {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rule-row {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.2rem 0.9rem;
+}
+
+.rule-main,
+.rule-sets {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rule-main > .muted,
+.rule-sets > .muted {
+  font-size: var(--fs-small);
+}
+
+/* A part without a folder and buttons: its words take the row. */
+.rule-main:last-child {
+  grid-column: 2 / -1;
+}
+
+.rule-folder {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.rule-actions {
+  display: flex;
+  align-items: center;
+}
+
+.rule-offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-top: 0.4rem;
+}
+
+.rule-offer p {
+  flex: 1 1 16rem;
+  margin: 0;
+  color: var(--text);
+}
+
+.rule-form {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.rule-form > .field {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.3rem 1rem;
+}
+
+.rule-form > .field > label {
+  font-size: var(--fs-body);
+}
+
+.rule-form > .field > :not(label) {
+  grid-column: 2;
+}
+
+.rule-form h3 {
+  margin: 0.5rem 0 0;
+}
+
+.rule-condition {
+  display: grid;
+  gap: 0.4rem;
+}
+
+/* The label stands beside the select, not beside the middle of both lines. */
+.rule-form > .field:has(.rule-condition) {
+  align-items: start;
+}
+
+.rule-form > .field:has(.rule-condition) > label {
+  padding-top: 0.45rem;
+}
+
+.rule-where {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.rule-where > button {
+  margin-left: auto;
+}
+
+.rule-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.2rem;
+}
+
+.rule-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+  padding-left: 8.5rem;
+}
+
+.dialog-body .rule-local {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  font-size: var(--fs-small);
+}
+
+.rule-local svg {
+  flex: none;
+  margin-top: 0.1rem;
+}
+
+.rule-preview {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.rule-preview ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.dialog-body .rule-misses {
+  color: var(--text);
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .rule-row {
+    grid-template-columns: 1.2rem minmax(0, 1fr) auto;
+  }
+
+  .rule-sets {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
+  .rule-actions {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .rule-form > .field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rule-form > .field > :not(label) {
+    grid-column: 1;
+  }
+
+  .rule-add {
+    padding-left: 0;
+  }
+}
+
+/* The icon in the button, not the list's. */
+.empty-action button svg {
+  color: inherit;
+}

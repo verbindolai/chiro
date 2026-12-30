@@ -11,6 +11,7 @@ import Encryption from './pages/Encryption.tsx'
 import Document from './pages/Document.tsx'
 import Enroll from './pages/Enroll.tsx'
 import Import from './pages/Import.tsx'
+import Filing from './pages/Filing.tsx'
 import Inbox from './pages/Inbox.tsx'
 import Mirrors from './pages/Mirrors.tsx'
 import OfflineAccess from './pages/OfflineAccess.tsx'
@@ -71,6 +72,8 @@ type Page = {
 const PAGES: Page[] = [
   { path: '/', label: 'Overview', icon: 'overview', group: 'Archive', render: (_, ctx) => <Overview names={ctx.names} /> },
   { path: '/inbox', label: 'Inbox', icon: 'inbox', group: 'Archive', count: 'inbox', render: () => <Inbox /> },
+  // The owner's filing rules, a page of the inbox.
+  { path: '/inbox/filing', render: () => <Filing /> },
   // What another app shared with chiro on this device (the share target), until the owner adds it.
   { path: '/inbox/shared', render: () => <Shared /> },
   { path: '/vault', label: 'Vault', icon: 'vault', group: 'Archive', render: () => <Vault /> },

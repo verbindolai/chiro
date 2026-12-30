@@ -90,9 +90,9 @@ data class VaultState(
 
         /**
          * The system files whose changes are journalled: `policy.changed`, `mirror.changed`,
-         * `client.changed`, `encryption.changed`.
+         * `client.changed`, `encryption.changed`, `filing.changed`.
          */
-        val WATCHED = listOf("policies.yaml", "mirrors.yaml", "clients.yaml", "encryption.yaml")
+        val WATCHED = listOf("policies.yaml", "mirrors.yaml", "clients.yaml", "encryption.yaml", "filing.yaml")
 
         /** Whether [path] is one of [WATCHED], directly in `00-09 System/01 …`. */
         fun isWatched(path: String) = path.count { it == '/' } == 2 && path.substringAfterLast('/') in WATCHED

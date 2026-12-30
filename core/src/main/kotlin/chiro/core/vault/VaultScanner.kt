@@ -601,7 +601,8 @@ class VaultScanner(
         val segments = path.split('/')
         if (segments.size < 3 || !segments[1].startsWith("01 ")) return false
         val inChiro = segments.drop(2).joinToString("/")
-        return inChiro in setOf("policies.yaml", "mirrors.yaml", "clients.yaml", "encryption.yaml", "backup.ignore") ||
+        return inChiro in
+            setOf("policies.yaml", "mirrors.yaml", "clients.yaml", "encryption.yaml", "filing.yaml", "backup.ignore") ||
             Regex("""^(journal|undo|audit)/\d{4}-\d{2}\.jsonl$""").matches(inChiro) ||
             Regex("""^audit/released/[0-9A-HJKMNP-TV-Z]{26}\.txt$""").matches(inChiro)
     }

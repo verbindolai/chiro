@@ -148,6 +148,10 @@ data class NotesMeta(
                 "client_correspondent",
                 "client_type",
                 "client_tags",
+                "by_rule_path",
+                "by_rule_type",
+                "by_rule_correspondent",
+                "by_rule_tags",
             ).map { SUGGESTED + it }
 
         const val TRASHED_AT = "trashed_at"
@@ -370,6 +374,9 @@ data class Problem(
 
         /** A folder note left under an earlier name of its folder. */
         LOST_FOLDER_NOTE,
+
+        /** A filing rule whose folder is gone, or a `filing.yaml` chiro cannot use. */
+        FILING_RULE,
 
         /** Free numbers below the highest in a category or an area. A notice. */
         NUMBER_GAP,

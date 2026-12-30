@@ -323,6 +323,7 @@ export function ConfirmDialog({
   confirm,
   danger,
   wide,
+  form,
   onConfirm,
   onClose,
   children,
@@ -332,6 +333,8 @@ export function ConfirmDialog({
   danger?: boolean
   /** Room for two things side by side. */
   wide?: boolean
+  /** It holds fields: a press beside it does not drop them, and the first field has the focus. */
+  form?: boolean
   /** Sends the change: null when done, else what went wrong. */
   onConfirm: () => Promise<string | null>
   onClose: () => void
@@ -371,7 +374,7 @@ export function ConfirmDialog({
       onClose={onClose}
       onClick={(e) => {
         // A press on the backdrop lands on the dialog itself; its content is a box inside it.
-        if (e.target === e.currentTarget && !busy) onClose()
+        if (e.target === e.currentTarget && !busy && !form) onClose()
       }}
     >
       <div className="dialog-body">
@@ -382,7 +385,7 @@ export function ConfirmDialog({
           <button type="button" disabled={busy} onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className={danger ? 'danger' : 'primary'} disabled={busy} autoFocus onClick={() => void go()}>
+          <button type="button" className={danger ? 'danger' : 'primary'} disabled={busy} autoFocus={!form} onClick={() => void go()}>
             {confirm}
           </button>
         </ActionBar>

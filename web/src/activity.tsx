@@ -136,7 +136,7 @@ function usage(e: ActivityEntry): ReactNode {
 
 /** What the model suggested for a document, and whether it lies there now. */
 function Suggestion({ d }: { d: ClassifiedDoc }) {
-  if (!d.kind) return <span className="activity-note">No usable answer; it kept the rules’ suggestion.</span>
+  if (!d.kind) return <span className="activity-note">No usable answer; chiro kept its own suggestion.</span>
   const where = d.folderName ?? d.code ?? ''
   const target =
     d.kind === 'new' ? (
@@ -164,7 +164,7 @@ function Suggestion({ d }: { d: ClassifiedDoc }) {
   return (
     <span className="activity-note">
       Suggested {target}
-      {d.agreed && ', as the rules did'}. {now}
+      {d.agreed && ', as chiro did'}. {now}
       {fieldsOf(d) && <> {fieldsOf(d)}</>}
     </span>
   )

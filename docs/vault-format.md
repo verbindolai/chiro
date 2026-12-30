@@ -5,7 +5,7 @@ without chiro: original documents, Markdown with YAML frontmatter, YAML and JSON
 chiro knows beyond that is a cache it rebuilds. Text is UTF-8 with LF line endings, and names
 are Unicode NFC, so macOS, Linux and Windows agree on them. The machine-readable part is in
 [vault-format/schemas/](vault-format/schemas/): JSON Schemas for notes files, folder notes,
-`policies.yaml`, `mirrors.yaml`, `clients.yaml` and `encryption.yaml`.
+`policies.yaml`, `mirrors.yaml`, `clients.yaml`, `encryption.yaml` and `filing.yaml`.
 
 One kind of file is not plain, and only if you turn it on: with encryption on, the documents of
 the tiers that allow it (by default only the last) are [age](https://age-encryption.org) files, which
@@ -111,7 +111,10 @@ Your own notes. chiro never edits this section.
   rules' value is in `suggested_rules_type`, `_title` or `_correspondent`. What an AI client gave
   with a document it added is in `suggested_client_path`, `_title`, `_date`, `_correspondent`,
   `_type` and `_tags`, whether chiro took it or not. It comes before the classifier's and the
-  rules', whose folder is then in `suggested_rules_path`. Filing clears them all.
+  rules', whose folder is then in `suggested_rules_path`. Where one of your own filing rules
+  decided a field, its name is in `suggested_by_rule_path`, `_type`, `_correspondent` or `_tags`,
+  and what it replaced in the `suggested_rules_*` keys: those are chiro's own suggestion, not your
+  rules'. Filing clears them all.
 - `source` says how a document came in: `upload`, `import`, `scanner`, `cli`, `external` (put
   into the vault outside chiro), `mirror:<name>` from a mirror's inbox, or `client:<id>` from an
   AI client, for a document it added to the inbox or a note it proposed.
@@ -211,6 +214,7 @@ plain_sha256: 7c1d…   # of the document before it was encrypted
 ├── mirrors.yaml           sync targets and their limits
 ├── clients.yaml           AI clients and chats, their trust and limits (tokens only as SHA-256)
 ├── encryption.yaml        only with encryption on: the public key, and who unlocks
+├── filing.yaml            your filing rules, once you make one
 ├── backup.ignore          what backups leave out, in gitignore syntax
 ├── journal/2026-11.jsonl  every change to the vault, in order
 ├── undo/2026-11.jsonl     applied plans and how to reverse them
@@ -228,6 +232,45 @@ chiro builds it again. Deleting never removes a file: a document and its notes f
 `.trash/<date>_<id>/` with where they came from, and are purged after the retention days.
 
 `chiro doctor` checks a vault against this format and the schemas, and says what to fix.
+
+## Filing rules
+
+`filing.yaml` holds your rules for new documents, checked from top to bottom:
+
+```yaml
+chiro: 0
+rules:
+- name: Allbund letters
+  when:
+  - in: head
+    any: [Allbund, Allbund Krankenkasse]
+  unless:
+  - in: text
+    any: [Gehaltsabrechnung]
+  set:
+    folder: '41.01'
+    correspondent: Allbund Krankenkasse
+    tags: ['steuer/{year}']
+```
+
+- A rule fits when every condition under `when` does and none under `unless`. Of the words in
+  `any`, one is enough. They are found as whole words, in capitals or not.
+- `in` says where to look: `head` is the file name and the letterhead (the first ten lines), `text`
+  the file name and the whole text, `added_by` who added the document (`you`, `client:<id>` or
+  `mirror:<name>`).
+- `set` fills in `folder` (an ID folder's number, so that a new name changes nothing), `type`,
+  `correspondent` and `tags`; `{year}` in a tag is the year of the document's date. For each field
+  the first rule that fits and sets it decides, and tags add up. What no rule sets is chiro's to
+  suggest.
+- Rules run on the server, before chiro's own suggestion counts and before anything goes to the
+  cloud classifier, and again once OCR has read a scan. Neither the classifier nor a client changes
+  a field a rule decided. A document that a rule puts into a folder closed to cloud clients is not
+  sent to the classifier, nor is one that fits a rule whose folder is gone, nor any while chiro
+  cannot read the file.
+- A rule only suggests: you still file the document. No client sees the rules or can change them.
+
+`id` tells rules apart in the web app, which gives one to each. It writes the file anew when you
+change a rule there, so comments and keys of your own in it are lost then.
 
 ## A vault, an empty folder, or neither
 

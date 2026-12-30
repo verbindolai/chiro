@@ -46,6 +46,13 @@ const WORDS: Record<string, Words> = {
         ? 'The file changed, but nobody edited it. Bring it back from a backup.'
         : 'The file is no longer the one chiro filed. Bring it back from a backup.',
   },
+  filing_rule: {
+    group: 'decide',
+    icon: 'inbox',
+    one: (f) => (f.message.startsWith('chiro cannot') ? 'chiro can’t use your filing rules' : 'A filing rule has lost its folder'),
+    many: (n) => `${n} filing rules have lost their folder`,
+    line: () => 'Put it right under Inbox → Filing rules. Until then, what it could fit is not sent to the cloud classifier.',
+  },
   encryption_key: {
     group: 'fix',
     icon: 'lock',

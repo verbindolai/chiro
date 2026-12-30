@@ -2,6 +2,8 @@ package chiro.core.service
 
 import chiro.core.encryption.KeyPin
 import chiro.core.encryption.Sealed
+import chiro.core.filing.FilingRules
+import chiro.core.intake.Suggester
 import chiro.core.plan.NameFolderNote
 import chiro.core.plan.Op
 import chiro.core.policy.Policies
@@ -87,6 +89,7 @@ class Doctor(
         found += listOfNotNull(CacheDir.problem(root))
         found += policies?.let { TierResolver(it, snapshot.folderNotes).problems(snapshot.documents) }.orEmpty()
         found += Sealed.problems(snapshot, policies, keyPin)
+        found += filingRules()
         stop()
         progress(Progress(STEP_NUMBERS))
         found += NumberGaps.problems(root, snapshot)
@@ -109,6 +112,22 @@ class Doctor(
         val (keptOnes, open) = found.partition { it.code == Problem.Code.DUPLICATE_CONTENT && isKept(it) }
         val (notices, problems) = open.partition { isNotice(it) }
         return Result(problems, notices, repairs, Duration.between(started, clock.instant()), keptOnes, inPdfs)
+    }
+
+    /** Rules that cannot do what they say. By their place in the list: a name is the owner's own words. */
+    private fun filingRules(): List<Problem> {
+        val path = FilingRules.path(snapshot) ?: return emptyList()
+        val rules = FilingRules.of(snapshot)
+        rules.broken?.let {
+            return listOf(Problem(Problem.Code.FILING_RULE, path, "chiro cannot use the filing rules: $it"))
+        }
+        return rules.withoutFolder(Suggester.folders(snapshot)).map { (place, rule) ->
+            Problem(
+                Problem.Code.FILING_RULE,
+                path,
+                "filing rule $place names folder ${rule.folder}, which is not there",
+            )
+        }
     }
 
     private fun isKept(problem: Problem): Boolean {
@@ -355,6 +374,14 @@ class Doctor(
                         "tier only tightens until the note has the folder's name again.",
                     "Nothing when chiro lists it under the repairs below. Otherwise rename the note after its " +
                         "folder yourself, or delete it.",
+                ),
+                Kind(
+                    Problem.Code.FILING_RULE,
+                    "A rule in `filing.yaml` files into a folder that is not there, or chiro cannot read the file. " +
+                        "Such a rule leaves the folder open. Until it is put right, chiro sends no document it " +
+                        "fits to the cloud classifier, and none at all when it cannot read the file.",
+                    "Pick another folder for the rule under Inbox → Filing rules, or delete it. A file chiro " +
+                        "cannot read has to be corrected as text; the message names the place.",
                 ),
                 Kind(
                     Problem.Code.NUMBER_GAP,

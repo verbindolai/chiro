@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/verbindolai/chiro/docs/vault-format/schemas/filing.schema.json",
+  "title": "chiro filing.yaml (v0)",
+  "description": "00-09 System/01 Chiro/filing.yaml: the owner's filing rules, checked from top to bottom for each new document. They fill in suggestions and file nothing. See docs/vault-format.md. A semantic check the schema cannot express: folder names an ID folder of the vault.",
+  "type": "object",
+  "required": ["chiro", "rules"],
+  "properties": {
+    "chiro": { "const": 0 },
+    "rules": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "required": ["name", "when", "set"],
+        "properties": {
+          "id": { "type": "string", "description": "Tells rules apart whatever their names; chiro gives one to a rule made in the web app." },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "when": { "$ref": "#/$defs/conditions", "minItems": 1, "description": "All of them must fit." },
+          "unless": { "$ref": "#/$defs/conditions", "description": "None of them may fit." },
+          "set": {
+            "type": "object",
+            "minProperties": 1,
+            "properties": {
+              "folder": {
+                "description": "An ID folder's number, so that the rule survives a new name.",
+                "oneOf": [{ "type": "string", "pattern": "^[0-9]{2}\\.[0-9]{2}$" }, { "type": "number" }]
+              },
+              "type": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+              "correspondent": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "tags": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "description": "{year} in a tag is the year of the document's date."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "conditions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["in", "any"],
+        "properties": {
+          "in": {
+            "enum": ["head", "text", "added_by"],
+            "description": "head: the file name and the letterhead. text: the file name and the whole text. added_by: who added it."
+          },
+          "any": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "description": "One of them is enough. For added_by: you, client:<id> or mirror:<name>."
+          }
+        }
+      }
+    }
+  }
+}

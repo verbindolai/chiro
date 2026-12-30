@@ -60,6 +60,9 @@ data class JournalEvent(
         const val MIRROR_CHANGED = "mirror.changed"
         const val CLIENT_CHANGED = "client.changed"
 
+        /** The owner's filing rules; `change` never says which or what. */
+        const val FILING_CHANGED = "filing.changed"
+
         /** A document's file encrypted to the vault's key (`from` plain, `to` the `.age` file), or back. */
         const val DOCUMENT_ENCRYPTED = "document.encrypted"
         const val DOCUMENT_DECRYPTED = "document.decrypted"

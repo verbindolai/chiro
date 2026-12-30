@@ -1,5 +1,6 @@
 package chiro.core.intake
 
+import chiro.core.filing.FilingRules
 import chiro.core.policy.Policies
 import chiro.core.search.SearchIndex
 import chiro.core.text.FileKinds
@@ -37,10 +38,15 @@ data class FilingSuggestion(
     val rules: SuggestedFields? = null,
     /** What the AI client that added the document gave with it, taken or not. */
     val client: SuggestedFields? = null,
+    /**
+     * The fields the owner's own filing rules decided, by [FilingRules.FIELDS], and the rule's name.
+     * Neither the classifier nor a client changes those; tags they add to.
+     */
+    val byRule: Map<String, String> = emptyMap(),
 ) {
     /**
      * This suggestion with what the document's [client] gave for it: its folder, title and date take
-     * the place of the rules' and the classifier's, and its tags join theirs. As for the classifier,
+     * the place of chiro's and the classifier's, not of the owner's own rules ([byRule]), and its tags join theirs. As for the classifier,
      * its type and correspondent do only where [policies] give the document no looser tier and no
      * shorter hold with them, in any folder; else the client's stay beside for the owner to choose.
      * The rules' values that gave way are kept in [rules]. Doing it twice changes nothing.
@@ -52,13 +58,15 @@ data class FilingSuggestion(
     ): FilingSuggestion {
         if (client == null || client.isEmpty) return this
         val tags = (client.tags + tags).distinct()
-        val wantedType = client.type ?: type
-        val wantedCorrespondent = client.correspondent ?: correspondent
+        val wantedType = if (FilingRules.TYPE in byRule) type else client.type ?: type
+        val wantedCorrespondent =
+            if (FilingRules.CORRESPONDENT in byRule) correspondent else client.correspondent ?: correspondent
         val (newType, newCorrespondent) =
             listOf(wantedType to wantedCorrespondent, wantedType to correspondent, type to wantedCorrespondent)
                 .firstOrNull { (t, c) -> policies?.givesAtLeast(tags, t, c, type, correspondent) ?: true }
                 ?: (type to correspondent)
-        val folder = client.folder ?: folder
+        val placed = client.folder.takeUnless { FilingRules.FOLDER in byRule }
+        val folder = placed ?: folder
 
         // What the rules said, where it is not what the suggestion says now.
         fun <T> ruled(
@@ -74,7 +82,7 @@ data class FilingSuggestion(
             correspondent = newCorrespondent,
             type = newType,
             tags = tags,
-            by = if (client.folder != null) by else this.by,
+            by = if (placed != null) by else this.by,
             rules =
                 SuggestedFields(
                     type = ruled(rules?.type, type, newType),
