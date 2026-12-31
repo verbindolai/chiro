@@ -1,6 +1,5 @@
 package chiro.core.journal
 
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -63,28 +62,6 @@ data class FilingRecord(
     val version: String? = null,
 )
 
-/**
- * One test of chiro's own logic on the filed documents: what it would suggest for each as if it were
- * new. Totals only: no document, folder or word.
- */
-@Serializable
-data class ArchiveTestRecord(
-    val v: Int = 0,
-    val ts: String = "",
-    /** The chiro version tested. */
-    val version: String,
-    /** How many documents were tried. */
-    val documents: Int,
-    /** For how many it suggested the folder they lie in. */
-    val right: Int,
-    /** For how many at least the category was right. */
-    @SerialName("category_right") val categoryRight: Int,
-    /** Documents not tried: no text chiro may read, or alone in their folder. */
-    @SerialName("left_out") val leftOut: Int,
-    /** By the step of chiro's own logic that chose the folder: tried and right. */
-    val logic: Map<String, Tally> = emptyMap(),
-)
-
 /** So many right [of] so many. */
 @Serializable
 data class Tally(
@@ -109,25 +86,12 @@ class FilingLog(
         if (records.isEmpty()) return
         val now = clock.instant()
         val ts = DateTimeFormatter.ISO_INSTANT.format(now)
-        write(
-            dir.resolve("${MONTH.format(now)}.jsonl"),
-            records.map { json.encodeToString(FilingRecord.serializer(), it.copy(ts = ts)) },
-        )
-    }
-
-    /** Adds the result of a test on the archive. */
-    @Synchronized
-    fun append(test: ArchiveTestRecord) {
-        val written = test.copy(ts = DateTimeFormatter.ISO_INSTANT.format(clock.instant()))
-        write(dir.resolve(TESTS), listOf(json.encodeToString(ArchiveTestRecord.serializer(), written)))
-    }
-
-    private fun write(
-        file: Path,
-        lines: List<String>,
-    ) {
         dir.createDirectories()
-        val text = lines.joinToString("", prefix = if (torn(file)) "\n" else "") { "$it\n" }
+        val file = dir.resolve("${MONTH.format(now)}.jsonl")
+        val text =
+            records.joinToString("", prefix = if (torn(file)) "\n" else "") {
+                json.encodeToString(FilingRecord.serializer(), it.copy(ts = ts)) + "\n"
+            }
         val options = arrayOf(StandardOpenOption.CREATE, StandardOpenOption.APPEND, StandardOpenOption.WRITE)
         FileChannel.open(file, *options).use { channel ->
             val bytes = ByteBuffer.wrap(text.toByteArray())
@@ -138,32 +102,22 @@ class FilingLog(
     /** Every record, oldest first; a line a crash cut off is skipped. */
     fun read(): List<FilingRecord> {
         if (!dir.exists()) return emptyList()
-        return months().flatMap { lines(it, FilingRecord.serializer()) }
+        return months().flatMap { file ->
+            file.readLines().filter { it.isNotBlank() }.mapNotNull {
+                runCatching { json.decodeFromString(FilingRecord.serializer(), it) }.getOrNull()
+            }
+        }
     }
 
-    /** The tests on the archive, oldest first. */
-    fun tests(): List<ArchiveTestRecord> = lines(dir.resolve(TESTS), ArchiveTestRecord.serializer())
-
-    /** Deletes every record and every test. */
+    /** Deletes every record. */
     @Synchronized
     fun clear() {
         if (!dir.exists()) return
         months().forEach { it.deleteIfExists() }
-        dir.resolve(TESTS).deleteIfExists()
     }
 
     private fun months(): List<Path> =
         dir.listDirectoryEntries("*.jsonl").filter { FILE.matches(it.name) }.sortedBy { it.name }
-
-    private fun <T> lines(
-        file: Path,
-        serializer: KSerializer<T>,
-    ): List<T> {
-        if (!file.exists()) return emptyList()
-        return file.readLines().filter { it.isNotBlank() }.mapNotNull {
-            runCatching { json.decodeFromString(serializer, it) }.getOrNull()
-        }
-    }
 
     /** Whether the last line of [file] was cut off by a crash. */
     private fun torn(file: Path): Boolean {
@@ -175,13 +129,10 @@ class FilingLog(
         }
     }
 
-    companion object {
-        /** The tests on the archive, beside the months. */
-        const val TESTS = "archive-tests.jsonl"
-
-        private val FILE = Regex("""\d{4}-\d{2}\.jsonl""")
-        private val MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM").withZone(ZoneOffset.UTC)
-        private val json =
+    private companion object {
+        val FILE = Regex("""\d{4}-\d{2}\.jsonl""")
+        val MONTH: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM").withZone(ZoneOffset.UTC)
+        val json =
             Json {
                 explicitNulls = false
                 encodeDefaults = true

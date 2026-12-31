@@ -249,12 +249,8 @@ holds numbers, never a title, a file name, a correspondent, a tag, a folder's na
   was. Of the tags only those count that no other source suggested too.
 - `version`, the chiro that made the suggestion.
 
-A document that was in the inbox before chiro kept these suggestions has a record without them.
-
-`results/archive-tests.jsonl` gets one record for each test on the archive: `ts`, the `version` tested,
-how many `documents` were tried, for how many the folder (`right`) and the category (`category_right`)
-were right, how many were `left_out`, and the same by the `logic` that chose the folder. The web app
-shows and deletes all of `results/`; you may also delete the files yourself.
+A document that was in the inbox before chiro kept these suggestions has a record without them. The
+web app shows and deletes all of `results/`; you may also delete the files yourself.
 
 `.chiro/` is a cache (the search index, embeddings, extracted text, fingerprints, and what was
 suggested for documents in the inbox): delete it and chiro builds it again, except the suggestions,

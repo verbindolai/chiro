@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { api, message, query } from '../api.ts'
 import { FILING_RESULTS } from '../docs.ts'
 import { emptyRule, missed, monthName, ofAll, SOURCES } from '../filing.ts'
-import { count, formatDate } from '../format.ts'
-import { useLoad, useRefresh } from '../hooks.ts'
+import { count } from '../format.ts'
+import { useLoad } from '../hooks.ts'
 import { Icon } from '../icons.tsx'
 import { RuleDialog } from '../ruleform.tsx'
 import type { FilingResults as Results, FilingRule, FilingSource } from '../types.ts'
@@ -16,9 +16,6 @@ const FIELDS: [Exclude<keyof FilingSource, 'source' | 'folder' | 'category'>, st
   ['date', 'Date'],
   ['tags', 'Tags'],
 ]
-
-/** How many tests on the archive the page lists: enough to compare a few versions. */
-const TESTS = 5
 
 /** How good the suggestions in the inbox were, in counts: the owner files few documents a month. */
 export default function FilingResults() {
@@ -182,7 +179,6 @@ export default function FilingResults() {
           </table>
         </section>
       )}
-      <ArchiveTest data={data} reload={loaded.reload} />
       <section className="panel results-foot">
         <p className="muted">
           <Icon name="lock" size={16} />
@@ -190,13 +186,13 @@ export default function FilingResults() {
             Kept in your vault. AI clients, providers and mirrors never get it. <DocsLink to={FILING_RESULTS}>What is recorded</DocsLink>
           </span>
         </p>
-        {(data.recorded || data.tests.length > 0) && (
+        {data.recorded && (
           <div className="results-actions">
             <button type="button" className="ghost" onClick={() => void saveNumbers()}>
               Save numbers
             </button>
             <ConfirmButton label="Delete results…" confirm="Delete" className="ghost" danger title="Delete all results?" onConfirm={deleteResults}>
-              <p>All counts and all tests on your archive go. Your documents and rules stay as they are. Backups made until now still have them.</p>
+              <p>All counts go. Your documents and rules stay as they are. Backups made until now still have them.</p>
             </ConfirmButton>
           </div>
         )}
@@ -209,81 +205,6 @@ export default function FilingResults() {
         />
       )}
     </>
-  )
-}
-
-/** chiro's own logic, tried on what is filed: shows whether a new version does better on the same archive. */
-function ArchiveTest({ data, reload }: { data: Results; reload: () => void }) {
-  const [error, setError] = useState<string | null>(null)
-  const [asked, setAsked] = useState(false)
-  const job = data.job
-  const running = asked || job?.state === 'queued' || job?.state === 'running'
-
-  async function run() {
-    setAsked(true)
-    setError(null)
-    try {
-      await api.post('/api/filing/results/test')
-    } catch (e) {
-      setError(message(e))
-    }
-    reload()
-    setAsked(false)
-  }
-
-  return (
-    <section className="panel">
-      <div className="section-head">
-        <h2>Test on your archive</h2>
-        <button type="button" className="ghost" disabled={running} onClick={() => void run()}>
-          {data.tests.length ? 'Run again' : 'Run the test'}
-        </button>
-      </div>
-      <p className="muted">
-        chiro suggests a folder for each filed document as if it were new, without your rules and without the cloud classifier. It runs on this
-        server, and nothing moves.
-      </p>
-      {error && <ErrorBox error={error} />}
-      {!running && job?.message && <Notice kind={job.state === 'failed' ? 'error' : 'info'}>{job.message}</Notice>}
-      {running && <Running job={job} reload={reload} />}
-      {data.tests.length > 0 && (
-        <table className="list results-table">
-          <thead>
-            <tr>
-              <th scope="col">Tested</th>
-              <th scope="col">Right folder</th>
-              <th scope="col">Right category</th>
-              <th scope="col">Left out</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.tests.slice(0, TESTS).map((t) => (
-              <tr key={t.ts}>
-                <th scope="row">
-                  chiro {t.version}, {formatDate(t.ts.slice(0, 10))}
-                </th>
-                <td>{ofAll({ right: t.right, of: t.documents })}</td>
-                <td>{ofAll({ right: t.category_right, of: t.documents })}</td>
-                <td>{t.left_out}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {data.tests.length > 0 && (
-        <p className="muted results-note">Left out: documents chiro has no text of, and those alone in their folder.</p>
-      )}
-    </section>
-  )
-}
-
-/** Asks again until the test is done. */
-function Running({ job, reload }: { job: Results['job']; reload: () => void }) {
-  useRefresh(reload, 1000)
-  return (
-    <p className="muted" role="status">
-      {job?.state === 'running' && job.total ? `Testing… ${job.done} of ${job.total}` : 'Testing…'}
-    </p>
   )
 }
 

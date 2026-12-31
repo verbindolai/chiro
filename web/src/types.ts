@@ -535,9 +535,6 @@ export type FilingResults = {
   /** Newest first; `month` as `2026-12`. */
   months: { month: string; filed: number; right: number; changed: number; none: number }[]
   corrected: { number: string; from?: string | null; to: string; times: number }[]
-  /** Newest first. */
-  tests: { ts: string; version: string; documents: number; right: number; category_right: number; left_out: number }[]
-  job?: JobStatus | null
 }
 
 /** A suggestion's fields as one side gave them. */

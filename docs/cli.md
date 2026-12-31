@@ -48,7 +48,7 @@ Every command that takes a `VAULT` refuses a folder that holds files but no vaul
 `chiro doctor`, which checks it and writes nothing. `chiro init` makes a vault in an empty folder;
 `chiro import SOURCE VAULT` brings a folder's files into one and only reads them.
 
-`doctor`, `tiers` and `search` only read, and `reindex` writes only `.chiro/`. The other
+`doctor`, `tiers`, `search` and `eval-suggestions` only read, and `reindex` writes only `.chiro/`. The other
 commands keep the change journal in `00-09 System/01 Chiro/journal/` and change files only
 through plans: `file`, `inbox --accept`, `undo`, `import`, `ocr` and `flags` propose them for you to
 apply, while `inbox --intake` applies its own, which adds notes files to new inbox files, and so does
@@ -74,6 +74,15 @@ background (`/api/status` → `semanticSearch`). `chiro reindex` embeds there an
 it out of search: those documents are found by title, correspondent, type, folders and tags
 only, their text neither indexed nor embedded. Use it for books and other long texts, whose words only add noise and take long to embed. The next
 rebuild of the index drops their text; the inbox is never affected.
+
+**How good the suggestions are.** For work on chiro's own filing logic, `chiro eval-suggestions
+VAULT` takes each filed document as if it were new, lets chiro suggest a folder, and compares it
+with the one the document lies in, without your filing rules and the cloud classifier. It prints
+counts only: how many documents it tried, for how many the folder and the category were right, how
+many it left out (no text, or alone in their folder), and the same by the step that chose the
+folder. It only reads the vault, so it can run beside the server, and it reads every document's text
+anew, which takes a while on a large vault. Run it before and after a change to compare the two. The
+tests do the same on the sample vault and fail when fewer folders are right than before.
 
 The search eval (`evals/search-questions.yaml`) runs with the tests and prints its score: 35 of
 37 with full text alone (MRR 0.84), on the sample vault as it comes, whose scans have no text
