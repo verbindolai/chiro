@@ -12,8 +12,8 @@ fun interface Notifier {
 
     /**
      * Something of chiro's own that needs you: a backup failed, is overdue or works again,
-     * a check failed, a mirror paused. [message] names no document and
-     * no path; [urgent] raises the push's priority. Never throws.
+     * a check failed, a mirror paused, the trash is about to be purged. [message] names no
+     * document and no path; [urgent] raises the push's priority. Never throws.
      */
     fun notice(
         title: String,

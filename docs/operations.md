@@ -256,6 +256,10 @@ without a sign-in. Do this once on each device.
 - When the browser stops taking them (chiro was uninstalled, its data was cleared), the list says so.
   Turn them on there again.
 
+**Before the trash is purged**, about a day ahead, one push says how many documents the next daily purge
+deletes for good, and when. It opens the Trash page, where you can restore them. Documents on hold are
+not purged and not counted. If chiro was off for more than a day, its first purge can come without a push.
+
 From the shell, a test goes to every browser with pushes on:
 
 ```bash
