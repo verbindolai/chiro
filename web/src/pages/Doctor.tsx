@@ -69,7 +69,7 @@ export default function Doctor() {
           </button>
         )}
       </PageHeader>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {doctor.error && <ErrorBox error={doctor.error} onRetry={doctor.reload} />}
       {!current && !doctor.error && <Loading />}
       {current?.failed && !running && <Notice kind="error">The last check failed: {current.failed}</Notice>}
@@ -374,7 +374,7 @@ function useAnswer(
   const name = nameOf(finding)
   const notice = (
     <>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {plan && (
         <PlanCard
           plan={plan}
@@ -512,7 +512,7 @@ function Compare({
           </ul>
         </div>
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </ConfirmDialog>
   )
 }
@@ -587,7 +587,7 @@ function Ignored({ finding, send }: { finding: DoctorFinding; send: Send }) {
       >
         Ask again
       </button>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </li>
   )
 }
@@ -611,7 +611,7 @@ function Kept({ finding, send }: { finding: DoctorFinding; send: Send }) {
       >
         Ask again
       </button>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </li>
   )
 }

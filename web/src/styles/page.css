@@ -181,6 +181,22 @@
   background: color-mix(in srgb, var(--ok) 10%, var(--bg));
 }
 
+/* The close button stands in the corner, so that long and short messages keep their own layout. */
+.notice.closable {
+  position: relative;
+  padding-right: 3rem;
+}
+
+.notice-close {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.35rem;
+}
+
+.notice.error .notice-close {
+  color: inherit;
+}
+
 .folder-path {
   display: inline-flex;
   flex-wrap: wrap;

@@ -184,7 +184,7 @@ function SetupCard() {
           Hide
         </button>
       </div>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       <ol className="setup-checklist">
         {SETUP_STEPS.map((s) => {
           const step = data.steps.find((x) => x.id === s.id)

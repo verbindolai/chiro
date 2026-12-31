@@ -94,8 +94,8 @@ export default function Passkeys({ onSignedOut }: { onSignedOut: () => void }) {
         </PageHeader>
       }
     >
-      {notice && <Notice kind="ok">{notice}</Notice>}
-      {error && <ErrorBox error={error} />}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       <section className="panel">
         <h2>Your passkeys</h2>
         {passkeys.error && <ErrorBox error={passkeys.error} onRetry={passkeys.reload} />}

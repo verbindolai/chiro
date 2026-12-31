@@ -165,8 +165,8 @@ export default function Document({ id }: { id: string }) {
           )}
         </Menu>
       </PageHeader>
-      {error && <ErrorBox error={error} />}
-      {done && <Notice kind="ok">{done}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
+      {done && <Notice kind="ok" onClose={() => setDone(null)}>{done}</Notice>}
       {plan && (
         <div ref={planBox} className="plan-shown" tabIndex={-1} aria-label="The plan to review">
           {earlier && (

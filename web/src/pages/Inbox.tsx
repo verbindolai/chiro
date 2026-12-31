@@ -293,8 +293,8 @@ export default function Inbox() {
           </>
         )}
       </PageHeader>
-      {error && <ErrorBox error={error} />}
-      {notice && <Notice kind="ok">{notice}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
       {!single && (shared.data ?? 0) > 0 && (
         <Notice>
           <span>
@@ -304,7 +304,7 @@ export default function Inbox() {
         </Notice>
       )}
       {trashed && (
-        <Notice kind="ok">
+        <Notice kind="ok" onClose={() => setTrashed(null)}>
           <span className="undo-line">
             <Icon name="trash" size={16} />
             Moved {trashed.name} to the trash.
@@ -670,7 +670,7 @@ function FileForm({
             <label htmlFor="file-folder">Folder</label>
             <FolderPicker id="file-folder" value={folder} onChange={setFolder} tree={tree} hints={hints} required newCategories />
             {s?.byRule?.folder && folder === s.folder && <ByRule name={s.byRule.folder} />}
-            {ruleSaved && <Notice kind="ok">{`Saved the rule “${ruleSaved}”. It holds for new documents.`}</Notice>}
+            {ruleSaved && <Notice kind="ok" onClose={() => setRuleSaved(null)}>{`Saved the rule “${ruleSaved}”. It holds for new documents.`}</Notice>}
             {moved && !waitingFolder && !ruleSaved && (
               <div className="surface rule-offer">
                 <p>
@@ -759,7 +759,7 @@ function FileForm({
           </div>
           {error && (
             <div className="wide">
-              <ErrorBox error={error} />
+              <ErrorBox error={error} onClose={() => setError(null)} />
             </div>
           )}
           <p className="muted wide">

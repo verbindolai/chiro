@@ -285,7 +285,7 @@ export default function OfflineAccess() {
   const blocked = data?.shares || low || !choice
   return (
     <FormPage header={<PageHeader title="Offline access" description="Open your documents on this device without a connection." docs={GUIDE.deviceMirrors} />}>
-      {removed !== undefined && <Removed told={removed} />}
+      {removed !== undefined && <Removed told={removed} onClose={() => setRemoved(undefined)} />}
       {check.error && !data ? <ErrorBox error={check.error} onRetry={refresh} /> : !data || (devices.loading && !devices.data) ? <Loading what="Checking this device" /> : <>
         {data.shares && <Notice kind="warn"><span>Some files you shared to chiro are still waiting. <Link to="/inbox/shared">Add or discard them</Link> first.</span></Notice>}
         {low && <Notice kind="warn">This device needs at least {bytes(data.size)} of free space.</Notice>}
@@ -349,7 +349,7 @@ export default function OfflineAccess() {
           </ActionBar>
         </section> : <Setup view={data.key} device={device} before={before} busy={busy} blocked={!!blocked} submit={save} free={data.free} cancel={cancel} passkey={passkey}
           unlocks={!!choices.find((p) => p.credential === (device ? local?.credential : choice?.credential))?.unlocks} />}
-        {error && <ErrorBox error={error} />}
+        {error && <ErrorBox error={error} onClose={() => setError('')} />}
       </>}
     </FormPage>
   )

@@ -142,7 +142,7 @@ export function Composer({
           submit()
         }}
       >
-        {error && <ErrorBox error={error} />}
+        {error && <ErrorBox error={error} onClose={() => setError(null)} />}
         {chips.length > 0 && (
           <ul className="chat-chips" aria-label="Attached">
             {chips.map((one) => {

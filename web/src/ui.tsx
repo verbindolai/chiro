@@ -9,21 +9,37 @@ export function Loading({ what = 'Loading' }: { what?: string }) {
   return <p className="muted loading">{what}…</p>
 }
 
-export function ErrorBox({ error, onRetry }: { error: string; onRetry?: () => void }) {
+/** An error: [onRetry] for something that did not load, [onClose] for an action that failed. */
+export function ErrorBox({ error, onRetry, onClose }: { error: string; onRetry?: () => void; onClose?: () => void }) {
   return (
-    <div className="notice error" role="alert">
+    <div className={`notice error ${onClose ? 'closable' : ''}`} role="alert">
       <span>{error}</span>
       {onRetry && (
         <button type="button" className="small" onClick={onRetry}>
           Try again
         </button>
       )}
+      {onClose && <CloseNotice onClose={onClose} />}
     </div>
   )
 }
 
-export function Notice({ kind = 'info', children }: { kind?: 'info' | 'warn' | 'error' | 'ok'; children: ReactNode }) {
-  return <div className={`notice ${kind}`}>{children}</div>
+/** A state of the page, or with [onClose] what an action came to, which the owner can put away. */
+export function Notice({ kind = 'info', onClose, children }: { kind?: 'info' | 'warn' | 'error' | 'ok'; onClose?: () => void; children: ReactNode }) {
+  return (
+    <div className={`notice ${kind} ${onClose ? 'closable' : ''}`}>
+      {children}
+      {onClose && <CloseNotice onClose={onClose} />}
+    </div>
+  )
+}
+
+function CloseNotice({ onClose }: { onClose: () => void }) {
+  return (
+    <button type="button" className="ghost icon-only notice-close" aria-label="Close message" title="Close" onClick={onClose}>
+      <Icon name="close" size={16} />
+    </button>
+  )
 }
 
 /** A link to the documentation, in a tab of its own. The links are in docs.ts. */
@@ -380,7 +396,7 @@ export function ConfirmDialog({
       <div className="dialog-body">
         <h2 id={id}>{title}</h2>
         {children}
-        {error && <ErrorBox error={error} />}
+        {error && <ErrorBox error={error} onClose={() => setError(null)} />}
         <ActionBar>
           <button type="button" disabled={busy} onClick={onClose}>
             Cancel

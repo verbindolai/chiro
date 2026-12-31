@@ -112,8 +112,8 @@ function Waiting() {
 
   return (
     <>
-      {notice && <Notice kind="ok">{notice}</Notice>}
-      {error && <ErrorBox error={error} />}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {plans.error && <ErrorBox error={plans.error} onRetry={plans.reload} />}
       {!plans.data && !plans.error && <Loading />}
       {plans.data?.length === 0 && <Empty icon="plans">No plans waiting.</Empty>}
@@ -200,8 +200,8 @@ function Applied() {
 
   return (
     <>
-      {notice && <Notice kind="ok">{notice}</Notice>}
-      {error && <ErrorBox error={error} />}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {undo && (
         <PlanCard
           plan={undo}

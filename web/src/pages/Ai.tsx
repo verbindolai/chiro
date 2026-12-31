@@ -40,7 +40,7 @@ export default function Ai() {
           </button>
         )}
       </PageHeader>
-      {notice && <Notice kind="ok">{notice}</Notice>}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
       {adding && (
         <AddProvider
           taken={ai.data?.providers.map((p) => p.id) ?? []}
@@ -344,7 +344,7 @@ function ProviderRows({
             <p className="setting-help warn">A budget must be above zero, such as 2 or 0.5. A price can be 0 or more.</p>
           )}
           {check && (
-            <Notice kind={check.ok ? 'ok' : 'error'}>
+            <Notice kind={check.ok ? 'ok' : 'error'} onClose={() => setCheck(null)}>
               <span>{check.message}</span>
               {check.models.length > 0 && (
                 <details className="setup">
@@ -354,7 +354,7 @@ function ProviderRows({
               )}
             </Notice>
           )}
-          {error && <ErrorBox error={error} />}
+          {error && <ErrorBox error={error} onClose={() => setError(null)} />}
           <ActionBar
             start={
               !p.builtIn && (
@@ -495,7 +495,7 @@ function AddProvider({ taken, onAdded, onCancel }: { taken: string[]; onAdded: (
           </button>
         </ActionBar>
       </form>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </section>
   )
 }

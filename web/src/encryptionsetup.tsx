@@ -236,7 +236,7 @@ export function EncryptionSetup({ view, onCancel, onDone }: { view: EncryptionVi
   return (
     <Wizard title="Turn on encryption" onClose={onCancel} steps={STEPS} current={step} actions={actions}>
       {body}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </Wizard>
   )
 }

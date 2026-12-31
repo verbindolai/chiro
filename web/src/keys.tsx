@@ -191,7 +191,7 @@ export function KeyField({
           {warning && secret.source === 'app' && <p className="key-warning">{warning}</p>}
         </form>
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </div>
   )
 }

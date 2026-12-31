@@ -58,6 +58,13 @@ export default function Shared() {
   const gone = query.get('passing') === '1' && !!files.data && waiting.length === 0 && outcomes.length === 0
   const refused = Number(query.get('refused') ?? 0) || 0
 
+  /** Puts away what the address said about the share; the rest of it still counts. */
+  function close(said: string) {
+    const rest = new URLSearchParams(query)
+    rest.delete(said)
+    navigate(rest.size > 0 ? `${SHARE_PATH}?${rest}` : SHARE_PATH, { replace: true })
+  }
+
   async function add(list: Waiting[]) {
     setError(null)
     navigate(SHARE_PATH, { replace: true })
@@ -104,18 +111,18 @@ export default function Shared() {
         title="Shared with chiro"
       />
       {failed && (
-        <ErrorBox error="This browser could not keep the shared files. Share them again, or add them with Add files on the Inbox page." />
+        <ErrorBox error="This browser could not keep the shared files. Share them again, or add them with Add files on the Inbox page." onClose={() => close('failed')} />
       )}
-      {gone && <ErrorBox error="chiro doesn’t have the shared files anymore. Share them again." />}
+      {gone && <ErrorBox error="chiro doesn’t have the shared files anymore. Share them again." onClose={() => close('passing')} />}
       {missed && (
-        <ErrorBox error="chiro wasn’t ready for the shared files yet. Share them again." />
+        <ErrorBox error="chiro wasn’t ready for the shared files yet. Share them again." onClose={() => close('missed')} />
       )}
       {refused > 0 && (
-        <Notice kind="warn">
+        <Notice kind="warn" onClose={() => close('refused')}>
           {count(refused, 'shared file was', 'shared files were')} not kept. Files must not be empty or larger than 200 MB, and no more than 50 can wait here.
         </Notice>
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {files.error && <ErrorBox error={files.error} onRetry={files.reload} />}
       {outcomes.length > 0 && <Outcomes outcomes={outcomes} />}
       {!files.data && !files.error && <Loading />}

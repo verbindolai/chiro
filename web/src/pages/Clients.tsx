@@ -66,7 +66,7 @@ export default function Clients() {
           </details>
         </Notice>
       )}
-      {notice && <Notice kind="ok">{notice}</Notice>}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
       {token && (
         // The same lines as the setup's client step: the address, the header and each client's config.
         <section className="surface client-token" aria-labelledby="client-token-title">
@@ -351,7 +351,7 @@ function ClientCard({
               </ActionBar>
             </Notice>
           )}
-          {error && <ErrorBox error={error} />}
+          {error && <ErrorBox error={error} onClose={() => setError(null)} />}
           <ActionBar
             start={
               chat ? (
@@ -422,7 +422,7 @@ function ClientCard({
                   </ConfirmButton>
                 )}
               </ActionBar>
-              {error && <ErrorBox error={error} />}
+              {error && <ErrorBox error={error} onClose={() => setError(null)} />}
             </>
           ) : null}
           <Activity id={c.id} />
@@ -532,7 +532,7 @@ function AddClient({ onAdded, onCancel }: { onAdded: (name: string, token: strin
           </button>
         </ActionBar>
       </form>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </section>
   )
 }
@@ -640,7 +640,7 @@ function AddChat({
           </label>
         </div>
         {said && <p className="muted small">{said}</p>}
-        {error && <ErrorBox error={error} />}
+        {error && <ErrorBox error={error} onClose={() => setError(null)} />}
         <ActionBar>
           <button type="button" onClick={onCancel}>
             Cancel

@@ -367,7 +367,7 @@ function VaultHeader({
           )}
         </div>
       </div>
-      {done && done.folder === p.folder && <Notice kind="ok">{done.text}</Notice>}
+      {done && done.folder === p.folder && <Notice kind="ok" onClose={() => setDone(null)}>{done.text}</Notice>}
       {formOpen === 'create' && node && (
         <NewFolderForm
           key={`create:${p.folder}`}
@@ -387,7 +387,7 @@ function VaultHeader({
           onCancel={() => setForm(null)}
         />
       )}
-      {error && error.folder === p.folder && <ErrorBox error={error.text} />}
+      {error && error.folder === p.folder && <ErrorBox error={error.text} onClose={() => setError(null)} />}
       {plan && plan.folder === p.folder && (
         <div ref={planBox} className="plan-shown" tabIndex={-1} aria-label="The plan to review">
           <PlanCard

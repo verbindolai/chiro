@@ -179,7 +179,7 @@ function NamesForm({ names, onSaved }: { names: Names; onSaved: (names: Names) =
           <p id="name-owner-use" className="muted small">For the greeting on the Overview.</p>
         </div>
       </div>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       <ActionBar>
         {saved && !changed && <span className="muted" role="status">Saved.</span>}
         <button type="submit" className="primary" disabled={busy || !changed}>

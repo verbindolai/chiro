@@ -101,9 +101,9 @@ export function RemoveDevice({ onRemoved }: { onRemoved: (told: boolean) => void
 }
 
 /** After a removal: whether anything is left to do. */
-export function Removed({ told }: { told: boolean }) {
+export function Removed({ told, onClose }: { told: boolean; onClose: () => void }) {
   return (
-    <Notice kind={told ? 'ok' : 'warn'}>
+    <Notice kind={told ? 'ok' : 'warn'} onClose={onClose}>
       <span>
         The offline documents were removed from this device.
         {!told && <> chiro couldn’t reach the server. When you are online, retire this device under <a href="/mirrors">Mirrors</a>.</>}

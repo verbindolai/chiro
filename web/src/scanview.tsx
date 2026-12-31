@@ -90,7 +90,7 @@ export function ScanDialog({
           </li>
         ))}
       </ol>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       <ActionBar>
         <ConfirmButton
           label="Discard"
