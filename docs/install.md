@@ -260,7 +260,7 @@ elsewhere, or one several instances share), set its address instead.
 |---|---|---|---|
 | Semantic search | search by meaning, not only words | profile `ollama` | `CHIRO_OLLAMA_URL` to an [Ollama](https://ollama.com); chiro gets its model (`embeddinggemma`, 0.6 GB, under the Gemma Terms of Use) into it by itself |
 | PII detection | redacted text for cloud AI clients beyond Open documents | profile `pii` (up to 2 GB of memory while it works; its models download at the first start) | `CHIRO_PII_URL` to a container of `ghcr.io/verbindolai/chiro-pii`, such as `http://chiro-pii:3000` |
-| Pushes | approvals, failed backups and paused mirrors reach your phone | nothing: turn them on in chiro on each device, on the Overview or under **Pushes** on the Server page | the same |
+| Pushes | approvals, failed backups, paused mirrors and a coming trash purge reach your phone | nothing: turn them on in chiro on each device, on the Overview or under **Pushes** on the Server page | the same |
 | Known secrets | your names, IBANs, addresses are replaced before anything leaves | the master key (step 2), then entries in the web app | the same |
 | Cloud classifier | a model reviews where new inbox files belong | a key for Claude, or another provider, on **AI providers**; then turn it on in **Clients** | the same |
 | Chat | you ask a model about your archive in the web app | a provider on **AI providers** with its key (Anthropic's API is there already; a model on your own machines usually needs none); then add a chat in **Clients** | the same |

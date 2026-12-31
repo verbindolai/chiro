@@ -1,5 +1,6 @@
 package chiro.core.service
 
+import chiro.core.approval.Notifier
 import chiro.core.classify.CloudClassifier
 import chiro.core.init.NotAVault
 import chiro.core.intake.Inbox
@@ -19,6 +20,8 @@ import java.nio.file.WatchKey
 import java.nio.file.attribute.BasicFileAttributes
 import java.time.Clock
 import java.time.Duration
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
@@ -28,7 +31,8 @@ import java.util.concurrent.TimeUnit
  * Keeps a [VaultService] in step with the folder: file-system notifications,
  * debounced, trigger a quick sync; a quick sync also runs every [quickEvery] in case a
  * notification was missed (network shares), and a full re-hash runs every [fullEvery], which
- * catches bit rot, with the trash purge. The full scan's schedule survives restarts: the
+ * catches bit rot, with the trash purge; what the next purge deletes, it tells the owner of a day
+ * ahead. The full scan's schedule survives restarts: the
  * first one runs [fullEvery] after the last ([VaultService.lastFullScan]), at the earliest
  * [firstFullAfter] after start. All syncs run one at a time on one thread.
  */
@@ -47,6 +51,8 @@ class VaultWatcher(
     private val classifier: () -> CloudClassifier? = { null },
     /** On the server the classifier reviews new files in the background, so no sync waits for it. */
     private val later: ReviewWorker? = null,
+    /** Hears after each daily purge how many documents the next one deletes. */
+    private val notifier: Notifier? = null,
 ) : AutoCloseable {
     private val vault = service.vault
     private val logger = System.getLogger("chiro.watcher")
@@ -142,6 +148,7 @@ class VaultWatcher(
     }
 
     private fun sync(full: Boolean) {
+        val started = clock.instant()
         try {
             // New files in the inbox get their notes file and suggestion right after the sync that saw them.
             val events =
@@ -156,12 +163,35 @@ class VaultWatcher(
                 onEvents(events)
             }
             onSynced()
+            if (full) warnOfPurge(Duration.between(started, clock.instant()))
         } catch (e: NotAVault) {
             // Files came into an empty folder, or policies.yaml went: one line, and nothing written.
             logger.log(System.Logger.Level.ERROR, "vault sync refused: ${e.message}")
         } catch (e: Exception) {
             logger.log(System.Logger.Level.ERROR, "vault sync failed", e)
         }
+    }
+
+    /**
+     * Tells the owner how many documents the next daily purge deletes, while they can still be
+     * restored. That purge comes [fullEvery] from now, once its scan is through: about [scan], as
+     * long as this one took. It counts with twice that, so that a purge just past midnight does not
+     * delete what this notice left out.
+     */
+    private fun warnOfPurge(scan: Duration) {
+        val notifier = notifier ?: return
+        val next = clock.instant().plus(fullEvery).atZone(service.zone)
+        val day = next.plus(scan.multipliedBy(2)).toLocalDate()
+        val count = service.trash(day).count { it.due(day) }
+        if (count == 0) return
+        val (documents, them) = if (count == 1) "1 document" to "it" else "$count documents" to "them"
+        notifier.notice(
+            "chiro: $documents in the trash will be deleted soon",
+            "The daily purge deletes $them for good on ${next.format(PURGE_TIME)}. " +
+                "To keep ${if (count == 1) "it, restore it" else "any, restore them"} before then.",
+            urgent = false,
+            page = "/trash",
+        )
     }
 
     /** Watches [start] and every folder below it; false when some could not be watched. */
@@ -210,6 +240,9 @@ class VaultWatcher(
 
     companion object {
         private val LOG_FOLDERS = setOf("journal", "undo", "audit", "results")
+
+        /** `21 December around 22:30`. */
+        private val PURGE_TIME = DateTimeFormatter.ofPattern("d MMMM 'around' HH:mm", Locale.ENGLISH)
 
         /** `5 minutes`, `1 minute`, `24 hours`: whole minutes up to two hours, then whole hours. */
         internal fun say(d: Duration): String {

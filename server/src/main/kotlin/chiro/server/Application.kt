@@ -499,6 +499,7 @@ fun Application.chiroModule(
                 },
                 classifier = classifiers::current,
                 later = reviews,
+                notifier = notifier,
             )
 
         // The first sync builds the full-text index (vectors follow on their own thread); it can take

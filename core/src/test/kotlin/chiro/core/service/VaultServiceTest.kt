@@ -1,5 +1,7 @@
 package chiro.core.service
 
+import chiro.core.approval.ApprovalRequest
+import chiro.core.approval.Notifier
 import chiro.core.journal.JournalEvent
 import chiro.core.plan.CreateFolder
 import chiro.core.plan.CreateNote
@@ -162,6 +164,64 @@ class VaultServiceTest {
                 .meta.id!!
         service.apply(service.propose(listOf(chiro.core.plan.Trash(lease)), "user").id)
         assertEquals(emptyList(), service.purgeTrash(today = java.time.LocalDate.of(2030, 1, 1)))
+    }
+
+    @Test
+    fun `a push tells of the documents the next daily purge deletes, a day ahead`() {
+        // The sample vault's trashed plan is due on 2026-12-21 in Berlin.
+        val berlin = ZoneId.of("Europe/Berlin")
+        val said = mutableListOf<Triple<String, String, String>>()
+        val notifier =
+            object : Notifier {
+                override fun approvalWaiting(
+                    request: ApprovalRequest,
+                    link: String,
+                ) = Unit
+
+                override fun notice(
+                    title: String,
+                    message: String,
+                    urgent: Boolean,
+                    page: String,
+                ) {
+                    said += Triple(title, message, page)
+                }
+            }
+
+        /** The daily full scan at [now], and the documents its purge deleted. */
+        fun daily(now: String): Int {
+            vault.resolve(".chiro/full-scan").toFile().delete()
+            val clock = TestClock(Instant.parse(now))
+            val service = VaultService(vault, clock, zone = berlin)
+            var purged = 0
+            VaultWatcher(
+                service,
+                firstFullAfter = Duration.ZERO,
+                clock = clock,
+                onEvents = { events -> purged += events.count { it.type == JournalEvent.DOCUMENT_PURGED } },
+                notifier = notifier,
+            ).start().use {
+                val deadline = System.currentTimeMillis() + 30_000
+                while (service.lastFullScan == null) {
+                    if (System.currentTimeMillis() > deadline) fail("no full scan within 30 s")
+                    Thread.sleep(20)
+                }
+            } // closing waits for the running scan
+            return purged
+        }
+
+        assertEquals(0, daily("2026-12-19T21:30:00Z"))
+        assertEquals(emptyList(), said, "two days ahead is too early")
+        assertEquals(0, daily("2026-12-20T21:30:00Z"))
+        val (title, message, page) = said.single()
+        assertEquals("chiro: 1 document in the trash will be deleted soon", title)
+        assertEquals(
+            "The daily purge deletes it for good on 21 December around 22:30. To keep it, restore it before then.",
+            message,
+        )
+        assertEquals("/trash", page)
+        assertEquals(1, daily("2026-12-21T21:30:00Z"))
+        assertEquals(1, said.size, "nothing is left to tell of")
     }
 
     /** A clock the test moves on. */
