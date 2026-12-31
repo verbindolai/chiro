@@ -63,8 +63,8 @@ export default function Requests() {
         title="Approvals"
         docs={GUIDE.approvals}
       />
-      {notice && <Notice kind="ok">{notice}</Notice>}
-      {error && <ErrorBox error={error} />}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {requests.error && <ErrorBox error={requests.error} onRetry={requests.reload} />}
       {!requests.data && !requests.error && <Loading />}
       {hours.error && <ErrorBox error={hours.error} onRetry={hours.reload} />}
@@ -233,7 +233,7 @@ function Request({ r, onDecided }: { r: ApprovalView; onDecided: (message: strin
     }
   }
 
-  if (r.kind === 'reveal') return <Reveal r={r} busy={busy} error={error} decide={decide} />
+  if (r.kind === 'reveal') return <Reveal r={r} busy={busy} error={error} onClearError={() => setError(null)} decide={decide} />
 
   return (
     <article className="surface request">
@@ -249,7 +249,7 @@ function Request({ r, onDecided }: { r: ApprovalView; onDecided: (message: strin
         {relative(r.created)} · {r.pages ? `pages ${r.pages} · ` : ''}waits because: {r.reasons.join('; ')}
       </p>
       <Payload text={r.payload ?? '(no text)'} label={`Exactly what it would get${r.redacted ? ', redacted' : ''}`} />
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {/* On a phone the three stand as full-width rows, the approval on top (styles/phone.css). */}
       <div className="request-actions">
         <ActionBar
@@ -281,11 +281,13 @@ function Reveal({
   r,
   busy,
   error,
+  onClearError,
   decide,
 }: {
   r: ApprovalView
   busy: boolean
   error: string | null
+  onClearError: () => void
   decide: (action: 'once' | 'deny') => Promise<void>
 }) {
   const to = r.trust === 'local' ? 'a local client' : 'a cloud client'
@@ -306,7 +308,7 @@ function Reveal({
         <strong>{to} would get these values unredacted.</strong> This is only for one answer.
       </Notice>
       <pre className="extracted">{r.payload ?? '(no values)'}</pre>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={onClearError} />}
       <ActionBar
         start={
           <button type="button" disabled={busy} onClick={() => void decide('deny')}>

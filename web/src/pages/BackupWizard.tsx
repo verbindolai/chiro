@@ -768,7 +768,7 @@ function Folder({
           </>
         )}
       </div>
-      {error && <ErrorBox error={sentence(error)} />}
+      {error && <ErrorBox error={sentence(error)} onClose={() => setError(null)} />}
     </Wizard>
   )
 }
@@ -887,7 +887,7 @@ function Confirm({
           <dd>{d.changing ? 'From the next backup' : `Right away, then daily at ${data.schedule.times.join(' and ')}`}</dd>
         </dl>
       </div>
-      {error && <ErrorBox error={sentence(error)} />}
+      {error && <ErrorBox error={sentence(error)} onClose={() => setError(null)} />}
     </Wizard>
   )
 }
@@ -971,7 +971,7 @@ function Setup({ data, draft: d, apply, onClose }: { data: BackupView; draft: Dr
           </div>
         </div>
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {t.unencrypted && (
         <Notice kind="warn">
           <span>

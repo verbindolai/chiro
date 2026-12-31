@@ -178,8 +178,8 @@ function Form({ s, onSaved }: { s: FolderSettings; onSaved: () => void }) {
       </fieldset>
 
       {impact && changed && <Impact impact={impact} />}
-      {error && <ErrorBox error={error} />}
-      {saved && <Notice kind="ok">{saved}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
+      {saved && <Notice kind="ok" onClose={() => setSaved(null)}>{saved}</Notice>}
       <ActionBar sticky>
         {changed && (
           <button type="button" onClick={reset}>

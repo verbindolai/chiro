@@ -81,7 +81,7 @@ export default function SetupSteps() {
             <h2 id="setup-step-title">
               {index + 1}. {SETUP_STEPS[index].title}
             </h2>
-            {markError && <ErrorBox error={markError} />}
+            {markError && <ErrorBox error={markError} onClose={() => setMarkError(null)} />}
             <Marking value={marking}>
             {current === 'passkey' && <PasskeyStep step={steps[0]} onNext={next} />}
             {current === 'vault' && <VaultDone onNext={next} />}
@@ -236,7 +236,7 @@ function PoliciesStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => vo
           <p>Documents without their own tier become {tierName(looser)}, so clients can see more of them.</p>
         </ConfirmDialog>
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {p.rules.length > 0 && (
         <>
           <h3>Rules</h3>
@@ -373,7 +373,7 @@ function PhoneStep({ step, onDone, onSkip }: { step?: SetupStep; onDone: () => v
           </button>
         </form>
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
 
       <Actions done="Done" onDone={onDone} onSkip={onSkip} />
     </>
@@ -485,7 +485,7 @@ function ClientStep({ onDone, onSkip }: { onDone: () => void; onSkip: () => void
           </button>
         </ActionBar>
       </form>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </>
   )
 }

@@ -91,8 +91,8 @@ function Rules() {
       notices={
         <>
           {loaded.error && <ErrorBox error={loaded.error} onRetry={loaded.reload} />}
-          {error && <ErrorBox error={error} />}
-          {notice && <Notice kind="ok">{notice}</Notice>}
+          {error && <ErrorBox error={error} onClose={() => setError(null)} />}
+          {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
         </>
       }
     >

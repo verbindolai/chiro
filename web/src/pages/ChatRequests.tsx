@@ -74,7 +74,7 @@ function ApprovalGroup({
         }
         onAnswered={(answered) => setError(notAnswered(answered))}
         skip="The chat answers without the ticked documents. Their requests stay under Approvals."
-        error={error && <ErrorBox error={error} />}
+        error={error && <ErrorBox error={error} onClose={() => setError(null)} />}
       />
     </article>
   )
@@ -153,7 +153,7 @@ function ApprovalCard({ item, conversation }: { item: ChatItemView; conversation
           )}
         </>
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       <div className="request-actions">
         <ActionBar
           start={

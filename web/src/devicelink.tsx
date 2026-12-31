@@ -61,7 +61,7 @@ export function DeviceLink({ initialName = 'Phone', label = 'Make a link' }: { i
           </button>
         </form>
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </>
   )
 }

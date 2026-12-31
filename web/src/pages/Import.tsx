@@ -177,7 +177,7 @@ export function Picker({ onPicked }: { onPicked: (files: Picked[]) => void }) {
           }}
         />
       </div>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </section>
   )
 }
@@ -430,7 +430,8 @@ function ImportReview({
   const made = preview?.newVault
   return (
     <>
-      {error && <ErrorBox error={error} />}
+      {/* Without a preview the error is all there is to see here, so it stays. */}
+      {error && <ErrorBox error={error} onClose={preview ? () => setError(null) : undefined} />}
       {phase === 'preview' && !preview && !error && <p className="muted">Previewing…</p>}
       {phase === 'preview' && preview && (
         <PreviewView preview={preview} rows={rows} setRows={setRows}>
@@ -764,8 +765,8 @@ export function ConnectForm({ onAllowed }: { onAllowed?: () => void }) {
           Allow
         </button>
       </form>
-      {done && <Notice kind="ok">{done}</Notice>}
-      {error && <ErrorBox error={error} />}
+      {done && <Notice kind="ok" onClose={() => setDone(null)}>{done}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {pending.data && pending.data.length > 0 && (
         <p className="muted">
           Waiting:{' '}

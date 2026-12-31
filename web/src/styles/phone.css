@@ -38,6 +38,16 @@
     min-width: 44px;
   }
 
+  /* As high as its close button. */
+  .notice.closable {
+    min-height: 44px;
+  }
+
+  .notice-close {
+    top: 0;
+    right: 0;
+  }
+
   .sidebar-foot .icon-button {
     min-width: 44px;
     align-items: center;

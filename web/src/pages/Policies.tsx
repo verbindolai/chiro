@@ -48,7 +48,7 @@ export default function Policies() {
         />
       }
     >
-      {notice && <Notice kind="ok">{notice}</Notice>}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
       {policies.error && <ErrorBox error={policies.error} onRetry={policies.reload} />}
       {!policies.data && !policies.error && <Loading />}
       {policies.data && (
@@ -161,7 +161,7 @@ function PolicyForm({
       <Rules d={d} initial={initial} p={p} limit={limits.rules} onChange={(rules) => edit({ ...d, rules })} onText={onText} />
       <Settings d={d} initial={initial} onChange={(settings) => edit({ ...d, settings })} />
       <div ref={reviewRef} className="policy-review" aria-live="polite">
-        {error && <ErrorBox error={error} />}
+        {error && <ErrorBox error={error} onClose={() => setError(null)} />}
         {impact && <Impact impact={impact} tiers={d.tiers} />}
       </div>
       {changed && (
@@ -811,7 +811,7 @@ function TextEditor({
               setImpact(null)
             }}
           />
-          {error && <ErrorBox error={error} />}
+          {error && <ErrorBox error={error} onClose={() => setError(null)} />}
           {impact && <Impact impact={impact} />}
           <ActionBar>
             <button type="button" onClick={() => setText(p.text)}>

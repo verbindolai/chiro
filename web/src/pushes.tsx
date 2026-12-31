@@ -67,7 +67,7 @@ export function Pushes({ onChanged }: { onChanged?: () => void }) {
   return (
     <>
       {start}
-      {said && (said.kind === 'ok' ? <Notice kind="ok">{said.text}</Notice> : <ErrorBox error={said.text} />)}
+      {said && (said.kind === 'ok' ? <Notice kind="ok" onClose={() => setSaid(null)}>{said.text}</Notice> : <ErrorBox error={said.text} onClose={() => setSaid(null)} />)}
       {devices.length > 0 && (
         <table className="list compact phone-cards one-action">
           <tbody>
@@ -106,7 +106,7 @@ export function PushHint({ onChanged }: { onChanged: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, run] = useFlight()
 
-  if (name) return <Notice kind="ok">{name} gets pushes now.</Notice>
+  if (name) return <Notice kind="ok" onClose={() => setName(null)}>{name} gets pushes now.</Notice>
   if (hint === 'hidden' || !pushes.data || !here.data) return null
   const { publicKey, devices } = pushes.data
   const { id, state } = here.data
@@ -117,6 +117,9 @@ export function PushHint({ onChanged }: { onChanged: () => void }) {
       setError(null)
       try {
         setName((await turnOn(publicKey)).name)
+        // With the message closed, this device counts as on and is not offered them again.
+        pushes.reload()
+        here.reload()
         onChanged()
       } catch (e) {
         setError(problem(e))
@@ -139,7 +142,7 @@ export function PushHint({ onChanged }: { onChanged: () => void }) {
           </button>
         )}
       </div>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </div>
   )
 }

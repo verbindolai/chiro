@@ -52,7 +52,7 @@ export default function Chats() {
           </button>
         )}
       </PageHeader>
-      {notice && <Notice kind="ok">{notice}</Notice>}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
       {chat.error && <ErrorBox error={chat.error} onRetry={chat.reload} />}
       {!data && !chat.error && <Loading />}
       {data && chats.length === 0 && (
@@ -177,7 +177,7 @@ function Keeping({ view, onChanged }: { view: ChatView; onChanged: (message: str
             ))}
         </div>
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {view.conversations.length > 0 && (
         <ActionBar
           start={

@@ -40,7 +40,7 @@ export default function Encryption() {
 
   const notices = (
     <>
-      {notice && <Notice kind="ok">{notice}</Notice>}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
       {v.problem && (
         <Notice kind="error">
           {v.problem} You can still open every encrypted file with the recovery key. <Link to="/doctor">Doctor</Link> shows what to
@@ -215,8 +215,8 @@ function On({ view, reload, notices }: { view: EncryptionView; reload: () => voi
       }
     >
       {notices}
-      {notice && <Notice kind="ok">{notice}</Notice>}
-      {error && <ErrorBox error={error} />}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {asking === 'decrypt' && (
         <ConfirmDialog
           title={`Decrypt ${count(view.encrypted, 'document')}?`}
@@ -290,7 +290,7 @@ function On({ view, reload, notices }: { view: EncryptionView; reload: () => voi
             No passkey can open them at the moment. Choose “Allow…” and enter the recovery key.
           </Notice>
         )}
-        {passkeyNotice && <Notice kind="ok">{passkeyNotice}</Notice>}
+        {passkeyNotice && <Notice kind="ok" onClose={() => setPasskeyNotice(null)}>{passkeyNotice}</Notice>}
         <ul className="fold-list">
           {view.passkeys.map((p) => (
             <FoldRow

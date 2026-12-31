@@ -73,7 +73,7 @@ export default function SignIn({ session, onSignedIn }: { session: Session; onSi
               Sign in with a passkey
             </button>
           </p>
-          {error && <ErrorBox error={error} />}
+          {error && <ErrorBox error={error} onClose={() => setError(null)} />}
           <p className="muted">
             Lost all your passkeys? Run <code>chiro passkeys enroll /vault</code> on the server to create a new one.
           </p>

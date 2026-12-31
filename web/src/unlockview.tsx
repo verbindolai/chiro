@@ -104,7 +104,7 @@ export function Unlock({
           {UNLOCK_MINUTES} minutes
         </label>
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </div>
   )
 }
@@ -186,7 +186,7 @@ export function TestRecoveryKey({ view, onClose }: { view: EncryptionView; onClo
           Test
         </button>
       </ActionBar>
-      <div aria-live="polite">{result && (result.ok ? <Notice kind="ok">{result.text}</Notice> : <ErrorBox error={result.text} />)}</div>
+      <div aria-live="polite">{result && (result.ok ? <Notice kind="ok" onClose={() => setResult(null)}>{result.text}</Notice> : <ErrorBox error={result.text} onClose={() => setResult(null)} />)}</div>
     </form>
   )
 }
@@ -265,7 +265,7 @@ export function UnlockDialog({
       <div className="dialog-body">
         <h2 id={id}>{title}</h2>
         {ready && then ? then : children}
-        {error && <ErrorBox error={error} />}
+        {error && <ErrorBox error={error} onClose={() => setError(null)} />}
         {ready ? (
           <ActionBar>
             <button type="button" disabled={busy} onClick={onClose}>

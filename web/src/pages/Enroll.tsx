@@ -60,7 +60,7 @@ export default function Enroll({ onSignedIn }: { onSignedIn: () => void }) {
           </p>
         </>
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </main>
   )
 }

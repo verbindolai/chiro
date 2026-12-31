@@ -203,7 +203,7 @@ function OwnerPasskey({ session, onSignedIn }: { session: Session; onSignedIn: (
   if (check.state === 'refused') {
     return (
       <>
-        <Notice kind="error">{check.error}</Notice>
+        <Notice kind="error" onClose={() => setError(null)}>{check.error}</Notice>
         <WhereTheLinkIs />
       </>
     )
@@ -272,7 +272,7 @@ function OwnerPasskey({ session, onSignedIn }: { session: Session; onSignedIn: (
           </button>
         </p>
       </form>
-      {error && <Notice kind="error">{error}</Notice>}
+      {error && <Notice kind="error" onClose={() => setError(null)}>{error}</Notice>}
     </>
   )
 }
@@ -487,7 +487,7 @@ function VaultStep({ onMade }: { onMade: (to?: string) => void }) {
           </p>
         </>
       )}
-      {error && <Notice kind="error">{error}</Notice>}
+      {error && <Notice kind="error" onClose={() => setError(null)}>{error}</Notice>}
     </>
   )
 }

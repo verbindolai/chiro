@@ -53,8 +53,8 @@ function Locked({ state }: { state: OfflineState }) {
     </>}>
       {(data || local.error) && <h2>Offline documents</h2>}
       {data?.head && <p className="muted">Locked. Your passkey opens them, even without a connection.</p>}
-      {removed !== undefined && <Removed told={removed} />}
-      {error && <ErrorBox error={error} />}
+      {removed !== undefined && <Removed told={removed} onClose={() => setRemoved(undefined)} />}
+      {error && <ErrorBox error={error} onClose={() => setError('')} />}
       <SyncProblem problem={state.problem} />
       <SharedWaiting />
       {local.error ? <ErrorBox error={local.error} onRetry={local.reload} /> : !data ? <Waiting what="Checking this device" /> : <>

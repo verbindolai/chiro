@@ -90,6 +90,7 @@ export function PlanCard({
         plan={plan}
         busy={busy}
         error={error}
+        onClearError={() => setError(null)}
         clearing={clearing}
         onClearing={setClearing}
         onAct={(action) => void act(action)}
@@ -147,7 +148,7 @@ export function PlanCard({
           )}
         </div>
       </header>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {unlocking && encryption && (
         <UnlockDialog
           title="Decrypt and apply?"
@@ -195,6 +196,7 @@ function FlagPlanCard({
   plan,
   busy,
   error,
+  onClearError,
   clearing,
   onClearing,
   onAct,
@@ -202,6 +204,7 @@ function FlagPlanCard({
   plan: PlanView
   busy: boolean
   error: string | null
+  onClearError: () => void
   clearing: boolean
   onClearing: (clearing: boolean) => void
   onAct: (action: 'apply' | 'reject' | 'not-an-attack') => void
@@ -266,7 +269,7 @@ function FlagPlanCard({
           onCancel={() => onClearing(false)}
         />
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={onClearError} />}
       <details className="plan-details">
         <summary>Details</summary>
         {why.map((w) => (

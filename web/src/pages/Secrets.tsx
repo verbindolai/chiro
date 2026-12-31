@@ -34,8 +34,8 @@ export default function Secrets() {
         />
       }
     >
-      {notice && <Notice kind="ok">{notice}</Notice>}
-      {error && <ErrorBox error={error} />}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {secrets.error && <ErrorBox error={secrets.error} onRetry={secrets.reload} />}
       {!s && !secrets.error && <Loading />}
       {s && !s.configured && (
@@ -160,7 +160,7 @@ function AddSecret({ types, onAdded }: { types: string[]; onAdded: (message: str
           </ActionBar>
         </div>
       </form>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
     </section>
   )
 }
@@ -192,7 +192,7 @@ function TestText() {
           Replace what the list finds
         </button>
       </ActionBar>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {result && (
         <>
           <p className="muted">{result.found} found</p>

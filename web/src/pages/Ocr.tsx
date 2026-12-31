@@ -11,6 +11,8 @@ export default function Ocr() {
   const [job, setJob] = useState<JobStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const current = job ?? ocr.data?.job ?? null
+  /** The finished job whose result the owner has put away. */
+  const [closed, setClosed] = useState<string | null>(null)
   const running = current && (current.state === 'queued' || current.state === 'running')
 
   useEffect(() => {
@@ -58,10 +60,10 @@ export default function Ocr() {
           </button>
         )}
       </PageHeader>
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {ocr.error && <ErrorBox error={ocr.error} onRetry={ocr.reload} />}
       {!data && !ocr.error && <Loading />}
-      {current && <JobView job={current} />}
+      {current && current.id !== closed && <JobView job={current} onClose={running ? undefined : () => setClosed(current.id)} />}
       {unchecked > 0 && (
         <p className="muted" role="status">
           Checking {unchecked} more file{unchecked === 1 ? '' : 's'} for a text layer…
@@ -113,10 +115,10 @@ export default function Ocr() {
   )
 }
 
-export function JobView({ job }: { job: JobStatus }) {
+export function JobView({ job, onClose }: { job: JobStatus; onClose?: () => void }) {
   const pct = job.total > 0 ? Math.round((100 * job.done) / job.total) : 0
   return (
-    <Notice kind={job.state === 'failed' ? 'error' : job.state === 'done' ? 'ok' : 'info'}>
+    <Notice kind={job.state === 'failed' ? 'error' : job.state === 'done' ? 'ok' : 'info'} onClose={onClose}>
       <strong>
         {job.title}: {job.state}
       </strong>

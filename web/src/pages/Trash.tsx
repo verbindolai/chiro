@@ -61,8 +61,8 @@ export default function Trash() {
           </ConfirmButton>
         )}
       </PageHeader>
-      {notice && <Notice kind="ok">{notice}</Notice>}
-      {error && <ErrorBox error={error} />}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       {plan && (
         <PlanCard
           plan={plan}

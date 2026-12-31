@@ -49,8 +49,8 @@ export default function Mirrors() {
           </button>
         )}
       </PageHeader>
-      {error && <ErrorBox error={error} />}
-      {note && <Notice kind="ok">{note}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
+      {note && <Notice kind="ok" onClose={() => setNote(null)}>{note}</Notice>}
       {mirrors.error && <ErrorBox error={mirrors.error} onRetry={mirrors.reload} />}
       {!data && !mirrors.error && <Loading />}
       {data?.offlinePreview && <DeviceMirrors view={data} />}
@@ -571,7 +571,7 @@ function MirrorEditor({
           The folder contains the original files from {included.join(', ') || tier}, not encrypted and not redacted. Anyone who can open it can read them, and so can an AI agent.
         </Notice>
       )}
-      {error && <ErrorBox error={error} />}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
       <ActionBar
         sticky
         start={
@@ -635,7 +635,7 @@ function TextEditor({ view, onSaved }: { view: MirrorsView; onSaved: () => void 
                         can’t be used again.
           </p>
           <textarea rows={18} spellCheck={false} aria-label="mirrors.yaml" value={text} onChange={(e) => setText(e.target.value)} />
-          {error && <ErrorBox error={error} />}
+          {error && <ErrorBox error={error} onClose={() => setError(null)} />}
           <ActionBar>
             <button type="button" onClick={() => setText(view.text ?? EXAMPLE)}>
               Discard changes

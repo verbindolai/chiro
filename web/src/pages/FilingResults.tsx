@@ -52,8 +52,8 @@ export default function FilingResults() {
   return (
     <>
       {loaded.error && <ErrorBox error={loaded.error} onRetry={loaded.reload} />}
-      {error && <ErrorBox error={error} />}
-      {notice && <Notice kind="ok">{notice}</Notice>}
+      {error && <ErrorBox error={error} onClose={() => setError(null)} />}
+      {notice && <Notice kind="ok" onClose={() => setNotice(null)}>{notice}</Notice>}
       {!data.recorded && (
         <section className="panel">
           <Empty icon="inbox">Nothing to count yet. chiro notes for each document you file from the inbox whether its suggestion was right.</Empty>

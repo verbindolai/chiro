@@ -305,7 +305,7 @@ function TargetCard({ t, data, apply, onChange }: { t: BackupTargetView; data: B
             <span className="warn">Not encrypted:</span> anyone with access to {called} can read the vault.
           </p>
         )}
-        {error && <ErrorBox error={error} />}
+        {error && <ErrorBox error={error} onClose={() => setSaid(null)} />}
         {s.raw && (
           <details className="backup-raw">
             <summary>{t.kind === 'rclone' ? 'What rclone and restic said' : 'What restic said'}</summary>
@@ -646,7 +646,7 @@ function ScheduleForm({ data, apply, onDone }: { data: BackupView; apply: Apply;
           <p className="setting-help">days. 0 turns it off.</p>
         </div>
       </div>
-      {said && <ErrorBox error={said} />}
+      {said && <ErrorBox error={said} onClose={() => setSaid(null)} />}
       <ActionBar>
         <button type="button" disabled={saving} onClick={onDone}>
           Cancel
