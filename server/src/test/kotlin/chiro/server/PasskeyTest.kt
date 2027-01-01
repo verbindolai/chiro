@@ -206,6 +206,36 @@ class PasskeyTest {
         }
 
     @Test
+    fun `a stranger's many sign-in requests do not push out the owner's`() =
+        testApplication {
+            start()
+            val laptop = SoftAuthenticator(origin)
+            val browser = browser()
+            assertEquals(HttpStatusCode.OK, browser.enroll(laptop, store.enrollCode("MacBook")).status)
+
+            suspend fun options() = browser().postJson("/api/passkeys/login/options", buildJsonObject {}).json()
+
+            fun answer(
+                options: JsonObject,
+                ceremony: String = options["ceremony"]!!.jsonPrimitive.content,
+            ) = buildJsonObject {
+                put("ceremony", ceremony)
+                put("credential", laptop.get(options["publicKey"]!!.jsonObject))
+            }
+            val mine = options()
+            val strangers = List(150) { options() }
+            assertEquals(HttpStatusCode.OK, browser().postJson("/api/passkeys/login", answer(mine)).status)
+
+            // A step chiro did not make is refused: a later expiry, another signature, none at all.
+            val id = strangers.first()["ceremony"]!!.jsonPrimitive.content
+            val later = (id.substringBefore('.').toLong() + 60_000).toString() + "." + id.substringAfter('.')
+            for (forged in listOf(later, id.substringBeforeLast('.') + ".AAAA", id.substringBeforeLast('.'), "x", "")) {
+                val refused = browser().postJson("/api/passkeys/login", answer(strangers.first(), forged))
+                assertEquals(HttpStatusCode.Conflict, refused.status, forged)
+            }
+        }
+
+    @Test
     fun `a signed-in owner adds a passkey, removes one but never the last, and removing it signs its sessions out`() =
         testApplication {
             start()

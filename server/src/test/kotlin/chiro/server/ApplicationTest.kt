@@ -143,12 +143,15 @@ class ApplicationTest {
             testApplication {
                 // No OCR here: a background pass would still be writing when the test deletes the vault.
                 application { chiroModule(VaultService(vault), ocrTools = null) }
+                // How much the vault holds is the owner's to know.
+                assertEquals("""{"vault":true}""", client.get("/api/status").bodyAsText())
+                val owner = signedIn(vault)
                 // The first sync runs in the background: wait until it has counted the documents.
-                var body = client.get("/api/status").bodyAsText()
+                var body = owner.get("/api/status").bodyAsText()
                 val deadline = System.currentTimeMillis() + 10_000
                 while ("\"lastSync\":null" in body && System.currentTimeMillis() < deadline) {
                     Thread.sleep(100)
-                    body = client.get("/api/status").bodyAsText()
+                    body = owner.get("/api/status").bodyAsText()
                 }
                 assertContains(body, "\"vault\":true")
                 assertContains(body, "\"filedDocuments\":59")

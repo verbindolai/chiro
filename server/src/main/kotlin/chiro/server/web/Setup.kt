@@ -91,7 +91,11 @@ class SetupGate(
         return enroll()
     }
 
-    /** Refuses with 429 while [from] has sent too many wrong codes (ten in a minute). */
+    /**
+     * Refuses a wrong code with 429 while [from] has sent too many of them (ten in a minute). Asked
+     * only once a code proved wrong: behind a reverse proxy everyone comes from one address, and a
+     * stranger's wrong codes must not stop the owner's right one. The codes are too long to guess.
+     */
     @Synchronized
     fun guard(from: String) {
         val window = failures[from] ?: return
@@ -237,9 +241,9 @@ internal fun ApplicationCall.from(): String = request.local.remoteAddress
 internal fun Route.setupOpenRoutes(context: OwnerContext) {
     post("/api/setup/check") {
         call.noStore()
-        context.setup.guard(call.from())
         val code = call.receive<SetupCheck>().code
         if (!context.setup.isCode(code)) {
+            context.setup.guard(call.from())
             context.setup.failed(call.from())
             throw ApiException(HttpStatusCode.Gone, SetupGate.CLOSED)
         }

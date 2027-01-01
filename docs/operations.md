@@ -174,7 +174,7 @@ of `claude_desktop_config.json` (Settings → Developer → Edit Config), with y
 }
 ```
 
-On plain http (`http://<server>:8090/mcp`) add `"--allow-http"` to the arguments; the token then
+On plain http (`http://<server>:8090/mcp`, which needs [`CHIRO_WEB_BIND`](configuration.md#compose-only)) add `"--allow-http"` to the arguments; the token then
 crosses the network in clear text, so prefer the https address. On a Mac, Desktop asks whether it
 may use the local network; without it, its log shows `EHOSTUNREACH`.
 
@@ -285,7 +285,7 @@ hour.
 With `CHIRO_OLLAMA_URL` set (or the `ollama` profile), chiro embeds every document and merges full
 text and vectors. It gets its model (`CHIRO_EMBED_MODEL`,
 `embeddinggemma` by default) into Ollama by itself; search uses words alone meanwhile, and
-`/api/status` shows the download. Ollama has no sign-in, so publish no port for it on your network:
+`/api/status` shows the download to a browser signed in to chiro. Ollama has no sign-in, so publish no port for it on your network:
 chiro reaches it on a Docker network by its name.
 
 Ollama unloads a model after a few idle minutes, so the first search after a pause waits a few
@@ -414,7 +414,7 @@ Presidio with GLiNER finds the personal data the known-secrets list does not kno
 `ghcr.io/verbindolai/chiro-pii`, as the `pii` profile of `docker/compose.yaml` or a container of its
 own (`CHIRO_PII_URL`). It keeps nothing, so several instances can share one. Its models (1.6 GB) download at the
 first start, which takes a few minutes. chiro analyses every Redacted and Ask document in the
-background, a few seconds a page; `/api/status` shows `piiDetection`. Until a document is analysed,
+background, a few seconds a page; `/api/status` shows `piiDetection` to a browser signed in to chiro. Until a document is analysed,
 no cloud client gets its redacted text. The models answer one call at a time; `/health` answers at
 once, also while they work.
 

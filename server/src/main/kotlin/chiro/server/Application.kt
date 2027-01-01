@@ -55,6 +55,7 @@ import chiro.server.web.FOREIGN_VAULT
 import chiro.server.web.ImportSessions
 import chiro.server.web.Jobs
 import chiro.server.web.NO_VAULT
+import chiro.server.web.OwnerAuth
 import chiro.server.web.OwnerContext
 import chiro.server.web.PasskeySessions
 import chiro.server.web.SessionInfo
@@ -123,7 +124,13 @@ data class VersionInfo(
     val commit: String,
 )
 
-/** Counts only, and open to anyone on the network: nothing here names a document. Clients use /mcp. */
+/** `/api/status` for anyone: how much the vault holds is the owner's to know. */
+@Serializable
+data class OpenStatus(
+    val vault: Boolean,
+)
+
+/** `/api/status` for the signed-in owner: counts only, nothing here names a document. Clients use /mcp. */
 @Serializable
 data class Status(
     val vault: Boolean,
@@ -572,6 +579,8 @@ fun Application.chiroModule(
     }
 
     routing {
+        // Who the owner is, once there is a vault: /api/status tells the counts to nobody else.
+        var owner: OwnerAuth? = null
         // The read-only AI gateway: MCP for clients in clients.yaml, with their tokens.
         // Redacted text for cloud clients only with a PII detector.
         if (vault != null) {
@@ -623,6 +632,7 @@ fun Application.chiroModule(
             // The owner's sign-in: passkeys, for the web app and the approval page alike.
             val passkeys = Passkeys.of(vault.vault, data = data)
             val ownerAuth = PasskeySessions(passkeys, publicUrl)
+            owner = ownerAuth
             // A new chiro: a setup link in the log enrolls the owner's first passkey. Otherwise the log
             // says how the owner signs in. Either comes last, after the other start lines.
             val setup = SetupGate(vault.vault, passkeys)
@@ -710,21 +720,22 @@ fun Application.chiroModule(
         get("/health") { call.respond(Health(status = "ok")) }
         get("/version") { call.respond(VersionInfo(BuildInfo.version, BuildInfo.commit)) }
         get("/api/status") {
+            // A folder that holds no vault yet (a new chiro, before its setup) is none.
+            val isVault = vault != null && VaultInitializer.isVault(vault.vault)
+            if (vault == null || owner?.session(call) == null) {
+                call.respond(OpenStatus(isVault))
+                return@get
+            }
             call.respond(
-                if (vault == null) {
-                    Status(vault = false)
-                } else {
-                    Status(
-                        // A folder that holds no vault yet (a new chiro, before its setup) is none.
-                        vault = VaultInitializer.isVault(vault.vault),
-                        filedDocuments = vault.filedDocuments,
-                        inboxDocuments = vault.inboxDocuments,
-                        journalSeq = vault.journal()?.lastSeq() ?: 0,
-                        lastSync = vault.lastSync?.toString(),
-                        semanticSearch = vault.semanticSearch,
-                        piiDetection = pii?.status,
-                    )
-                },
+                Status(
+                    vault = isVault,
+                    filedDocuments = vault.filedDocuments,
+                    inboxDocuments = vault.inboxDocuments,
+                    journalSeq = vault.journal()?.lastSeq() ?: 0,
+                    lastSync = vault.lastSync?.toString(),
+                    semanticSearch = vault.semanticSearch,
+                    piiDetection = pii?.status,
+                ),
             )
         }
 

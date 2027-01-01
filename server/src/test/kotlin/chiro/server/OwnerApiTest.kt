@@ -106,7 +106,7 @@ class OwnerApiTest {
             )
             // A path the API does not have is a JSON 404 for the owner, a 401 for anyone else.
             assertEquals(HttpStatusCode.Unauthorized, client.get("/api/devices").status)
-            // Counts stay open on /api/status, as before.
+            // /api/status answers anyone, without the counts.
             assertEquals(HttpStatusCode.OK, client.get("/api/status").status)
 
             val (browser, csrf) = signedIn()

@@ -22,8 +22,10 @@ services:
     # half of it; OCR and `docker compose exec chiro chiro …` share the rest.
     mem_limit: ${CHIRO_MEMORY:-2g}
     memswap_limit: ${CHIRO_MEMORY:-2g}
+    # Plain http, so only this server reaches it unless CHIRO_WEB_BIND says otherwise: Tailscale or a
+    # reverse proxy on it adds the https.
     ports:
-      - "${CHIRO_WEB_PORT:-8090}:8080"
+      - "${CHIRO_WEB_BIND:-127.0.0.1}:${CHIRO_WEB_PORT:-8090}:8080"
     # Everything chiro reads comes from .env: its address, the companions' if elsewhere, and its
     # master key. A key or password set there too counts before the one set in the web app.
     # Several instances beside one compose.yaml each name their own (CHIRO_ENV_FILE=dev.env).

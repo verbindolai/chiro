@@ -68,7 +68,7 @@ Search is full text by default. With `CHIRO_OLLAMA_URL` set (the server's Ollama
 merges full text and vectors;
 `CHIRO_EMBED_MODEL` picks the model (default `embeddinggemma`). Embedding never holds up an
 import or any other change: full text is there at once, and the server adds the vectors in the
-background (`/api/status` → `semanticSearch`). `chiro reindex` embeds there and then instead.
+background (`/api/status` → `semanticSearch`, in a browser signed in to chiro). `chiro reindex` embeds there and then instead.
 
 **`search: metadata`.** A folder note with `search: metadata` keeps the text of everything below
 it out of search: those documents are found by title, correspondent, type, folders and tags

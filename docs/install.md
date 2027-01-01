@@ -60,7 +60,7 @@ Run every `docker compose …` command in the folder that holds `compose.yaml`.
 **Without Compose**, one `docker run` does the same for chiro alone, with the same `.env`:
 
 ```bash
-docker run -d --name chiro --restart unless-stopped --user 1000:1000 -m 2g -p 8090:8080 \
+docker run -d --name chiro --restart unless-stopped --user 1000:1000 -m 2g -p 127.0.0.1:8090:8080 \
   --env-file .env -v "$PWD/vault:/vault" -v "$PWD/data:/data" ghcr.io/verbindolai/chiro:release
 ```
 
@@ -122,6 +122,16 @@ Let's Encrypt certificate does; nothing behind it.)
 `chiro.example.org { reverse_proxy 127.0.0.1:8090 }`. nginx: `proxy_pass http://127.0.0.1:8090;`
 with `client_max_body_size 200m;`, since a photo or a file from the phone goes up in one request of
 up to 200 MB. chiro reads its address from `CHIRO_PUBLIC_URL`, not from forwarded headers.
+
+The port 8090 speaks plain http, so only the server itself reaches it. For a proxy on another machine
+or in a container of its own, set `CHIRO_WEB_BIND` in `.env` to the server's address that the proxy uses,
+and keep everyone else off that port with a firewall.
+
+**Keep chiro off the public internet.** Put it where only your own devices reach it: a tailnet, a VPN
+or your home network. Only a passkey signs in, but chiro has had no independent security audit, and a
+flaw in it would lie open to everyone, with your whole archive behind it. If it has to be public, put a
+sign-in of the proxy's own in front of the web app. AI clients that connect over `/mcp` cannot pass such
+a sign-in.
 
 Put exactly that address into `CHIRO_PUBLIC_URL` and start chiro again with `docker compose up -d`.
 If the address changes later, the passkeys made at the old one stop working: make a new one with
