@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Shared document</title>
+    <link rel="icon" href="/icon.svg">
+    <link rel="stylesheet" href="/page.css">
+    <script type="module" src="/page.js"></script>
+  </head>
+  <body>
+    <main>
+      <noscript><p>This page needs JavaScript: your browser decrypts the document itself.</p></noscript>
+      <section id="loading"><p role="status">Loading the document…</p></section>
+      <section id="locked" hidden>
+        <form>
+          <h1>This document has a password</h1>
+          <label for="password">Password</label>
+          <input id="password" type="password" autocomplete="off" required>
+          <p id="wrong" role="alert"></p>
+          <button id="unlock">Open</button>
+        </form>
+      </section>
+      <section id="document" hidden>
+        <h1 id="title"></h1>
+        <p id="facts"></p>
+        <p class="actions">
+          <a id="save" class="button">Download</a>
+          <a id="view" class="button quiet" target="_blank" rel="noopener">Open in the browser</a>
+        </p>
+        <p id="until"></p>
+        <img id="picture" hidden>
+      </section>
+      <section id="fail" role="alert" hidden>
+        <h1 id="fail-title"></h1>
+        <p id="fail-hint"></p>
+      </section>
+    </main>
+  </body>
+</html>
