@@ -49,6 +49,27 @@ testing {
     }
 }
 
+// The share service, a second program in the same distribution (bin/chiro-share): the same image
+// runs it with another command.
+val shareScripts =
+    tasks.register<CreateStartScripts>("shareScripts") {
+        mainClass = "chiro.server.share.ShareServerKt"
+        applicationName = "chiro-share"
+        outputDir =
+            layout.buildDirectory
+                .dir("share-scripts")
+                .get()
+                .asFile
+        classpath = tasks.startScripts.get().classpath
+        defaultJvmOpts = application.applicationDefaultJvmArgs
+    }
+
+distributions.main {
+    contents {
+        from(shareScripts) { into("bin") }
+    }
+}
+
 tasks.test {
     // Three test processes at most, and one processor left for Gradle: the classes share no ports or files.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)

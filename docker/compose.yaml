@@ -70,6 +70,39 @@ services:
     volumes:
       - pii-models:/models
 
+  # Hands out encrypted copies of shared documents to whoever has their link: the one part made for
+  # the public internet. It sees no vault, no settings and no key, and cannot reach the other
+  # containers. Before its first start: mkdir -p data/share
+  share:
+    image: ghcr.io/verbindolai/chiro:${CHIRO_TAG:-release}
+    profiles: [share]
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/tini", "-s", "--", "/app/bin/chiro-share"]
+    user: "${CHIRO_UID:-1000}:${CHIRO_GID:-1000}"
+    mem_limit: 256m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [share]
+    ports:
+      - "${CHIRO_SHARE_BIND:-127.0.0.1}:${CHIRO_SHARE_PORT:-8091}:8080"
+    volumes:
+      - type: bind
+        source: ${CHIRO_DATA_DIR:-./data}/share
+        target: /share
+        read_only: true
+        bind:
+          # Docker would make a missing folder as root, and chiro could not write into it.
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ok <&3"]
+      interval: 60s
+      timeout: 5s
+      start_period: 30s
+
+networks:
+  share:
+
 volumes:
   ollama:
   pii-models:

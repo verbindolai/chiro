@@ -32,7 +32,8 @@ ignores them.
 | `CHIRO_ENV_FILE` | `.env` | The file chiro reads its settings from. Several instances beside one `compose.yaml` each name their own. |
 | `CHIRO_OLLAMA_MEMORY` | `2g` | The `ollama` companion's memory cap. |
 | `CHIRO_PII_IDLE_MINUTES` | `5` | Minutes without a text after which the `pii` companion unloads its models. `0` keeps them loaded. A PII service you run yourself reads it as `PII_IDLE_MINUTES`. |
-| `COMPOSE_PROFILES` | – | The companions to run: `ollama`, `pii`. |
+| `COMPOSE_PROFILES` | – | The companions to run: `ollama`, `pii`. `share` runs [the share service](#the-share-service). |
+| `CHIRO_SHARE_BIND`, `CHIRO_SHARE_PORT` | `127.0.0.1`, `8091` | The address and port on this server for the share service. |
 | `TZ` | `UTC` | The time zone for backup times, trash days and holds, and the dates chiro writes. |
 
 ### Wiring
@@ -124,6 +125,23 @@ own settings open the repository.
 ### Set by the build
 
 `CHIRO_VERSION` and `CHIRO_COMMIT` come from the image and are shown at `/version`.
+
+### The share service
+
+**In preparation: nothing in chiro makes links yet, so there is no reason to run it.** The `share`
+profile starts a second, small container for links to single documents. It is off unless you name
+the profile. It hands out encrypted copies from one folder, `share/` in the data folder, which it
+can only read. The key to a copy is in the link's part after the `#`, which browsers do not send,
+so the service cannot read what it hands out. A link ends after 24 hours at the latest, and the
+service checks that itself. It has no access to the vault, the settings, the master key or the other
+containers.
+
+Make the folder before the first start, with `mkdir -p data/share`. The container is the only one
+meant to be reached from the internet; chiro's own port is not.
+
+| Variable | Default | What |
+|---|---|---|
+| `CHIRO_SHARE_FOLDER` | `/share` | The share service's folder, inside its container. It also reads `CHIRO_PORT`. |
 
 ## The web app
 
