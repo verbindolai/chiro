@@ -26,6 +26,7 @@ ignores them.
 |---|---|---|
 | `CHIRO_TAG` | `release` | The image tag. `release` moves with every release; a version such as `1.2.0` or `1.2` stays put; `main` follows every change and is for testing. |
 | `CHIRO_WEB_PORT` | `8090` | The port on this server for the container's 8080. |
+| `CHIRO_WEB_BIND` | `127.0.0.1` | The address of this server that port listens on. The port speaks plain http, so by default only this server reaches it. A reverse proxy on another machine or in a container needs this server's address here. `0.0.0.0` opens it to every network the server is in. |
 | `CHIRO_VAULT_DIR`, `CHIRO_DATA_DIR` | `./vault`, `./data` | The folders on this server for `/vault` and `/data`. |
 | `CHIRO_UID`, `CHIRO_GID` | `1000` | The user chiro runs as. It must own both folders. The image alone (`docker run` without `--user`) runs as 99:100. |
 | `CHIRO_MEMORY` | `2g` | chiro's memory cap. Its JVM takes half. |

@@ -144,7 +144,6 @@ internal fun Route.passkeyOpenRoutes(context: OwnerContext) {
     // code a new instance logs. Wrong codes count against the sender's address.
     post("/api/passkeys/enroll/options") {
         call.noStore()
-        context.setup.guard(call.from())
         val rp = ready(context, call)
         val code = call.receive<CodeOptionsRequest>().code
         val name = if (context.setup.isCode(code)) null else enrollment(context, call, code)
@@ -153,7 +152,6 @@ internal fun Route.passkeyOpenRoutes(context: OwnerContext) {
     }
     post("/api/passkeys/enroll") {
         call.noStore()
-        context.setup.guard(call.from())
         val rp = ready(context, call)
         val answer = call.receive<CeremonyAnswer>()
         val code = answer.code.orEmpty()
@@ -192,6 +190,7 @@ private fun enrollment(
     code: String,
 ): String =
     context.passkeys.enrollment(code) ?: run {
+        context.setup.guard(call.from())
         context.setup.failed(call.from())
         throw ApiException(
             HttpStatusCode.Gone,

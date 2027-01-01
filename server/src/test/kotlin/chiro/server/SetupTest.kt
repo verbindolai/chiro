@@ -359,16 +359,21 @@ class SetupTest {
         }
 
     @Test
-    fun `ten wrong codes in a minute stop that address for a minute, the right code too`() =
+    fun `ten wrong codes in a minute stop that address for a minute, but never the right code`() =
         testApplication {
             start(fresh)
             val code = code()
             val browser = browser()
             repeat(10) { assertEquals(HttpStatusCode.Gone, browser.check("WRONG-$it").status) }
             assertEquals(HttpStatusCode.TooManyRequests, browser.check("WRONG-X").status)
-            assertEquals(HttpStatusCode.TooManyRequests, browser.check(code).status)
             assertEquals(
                 HttpStatusCode.TooManyRequests,
+                browser.postJson("/api/passkeys/enroll/options", buildJsonObject { put("code", "WRONG-X") }).status,
+            )
+            // Behind a proxy everyone shares one address: a stranger's wrong codes do not stop the owner.
+            assertEquals(HttpStatusCode.OK, browser.check(code).status)
+            assertEquals(
+                HttpStatusCode.OK,
                 browser.postJson("/api/passkeys/enroll/options", buildJsonObject { put("code", code) }).status,
             )
         }

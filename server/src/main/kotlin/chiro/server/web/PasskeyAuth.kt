@@ -33,11 +33,14 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.slf4j.LoggerFactory
 import java.net.URI
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 private val log = LoggerFactory.getLogger("chiro.owner")
 
@@ -175,7 +178,7 @@ internal fun ApplicationCall.endSessionCookie(rp: RelyingParty.Ready) {
 
 /**
  * The WebAuthn ceremonies (W3C WebAuthn Level 3) through webauthn4j: options for the browser, and
- * the check of what it returns. Challenges live in memory for five minutes and are used once;
+ * the check of what it returns. Challenges are good for five minutes and are used once;
  * every passkey must verify the user (biometrics or PIN) and be discoverable.
  */
 class WebAuthn(
@@ -227,7 +230,14 @@ class WebAuthn(
         val bound: String,
     )
 
+    /** The ceremonies that wait for an answer, all but sign-ins ([loginCeremony]). */
     private val pending = LinkedHashMap<String, Pending>()
+
+    /** Signs the sign-ins' ceremony ids; a new one at every start. */
+    private val loginKey = SecretKeySpec(ByteArray(32).also { RANDOM.nextBytes(it) }, HMAC)
+
+    /** The sign-ins that succeeded, until their challenge has expired. */
+    private val answered = HashMap<String, Instant>()
     private val objects = ObjectConverter()
     private val manager = WebAuthnManager.createNonStrictWebAuthnManager(objects)
     private val converter = AttestedCredentialDataConverter(objects)
@@ -293,7 +303,7 @@ class WebAuthn(
         kind: Kind = Kind.LOGIN,
         bound: String = "",
     ): Pair<String, JsonObject> {
-        val (id, challenge) = remember(kind, bound)
+        val (id, challenge) = if (kind == Kind.LOGIN) loginCeremony() else remember(kind, bound)
         val options =
             buildJsonObject {
                 put("challenge", B64E.encodeToString(challenge))
@@ -409,7 +419,7 @@ class WebAuthn(
         kind: Kind = Kind.LOGIN,
         bound: String = "",
     ): Passkey {
-        val p = take(ceremony, kind, bound)
+        val p = if (kind == Kind.LOGIN) login(ceremony) else take(ceremony, kind, bound)
         keepsItsSecret(credential)
         val id =
             runCatching { credential["id"]!!.jsonPrimitive.content }.getOrNull()
@@ -466,6 +476,7 @@ class WebAuthn(
                 log.warn("A sign-in could not be read", e)
                 throw ApiException(HttpStatusCode.BadRequest, NOT_A_PASSKEY)
             }
+        if (kind == Kind.LOGIN) answer(ceremony, p)
         passkeys.used(passkey.id, data.authenticatorData?.signCount ?: passkey.counter)
         return passkey
     }
@@ -485,6 +496,48 @@ class WebAuthn(
             )
         }
     }
+
+    /**
+     * A new sign-in's ceremony id and challenge. Anyone may ask for one, so chiro keeps nothing of
+     * it: the id carries its expiry and a signature, and the challenge is made from the id. Kept in
+     * [pending], a stranger's many requests would push out the owner's own sign-in.
+     */
+    private fun loginCeremony(): Pair<String, ByteArray> {
+        val nonce = B64E.encodeToString(ByteArray(16).also { RANDOM.nextBytes(it) })
+        val body = "${clock.instant().plus(TIMEOUT).toEpochMilli()}.$nonce"
+        val id = "$body.${B64E.encodeToString(sign("id $body"))}"
+        return id to sign("challenge $body")
+    }
+
+    /** The sign-in [ceremony] stands for: one this chiro made, in time and not answered yet. */
+    private fun login(ceremony: String): Pending {
+        val body = ceremony.substringBeforeLast('.', "")
+        val made = "$body.${B64E.encodeToString(sign("id $body"))}"
+        if (body.isEmpty() || !MessageDigest.isEqual(made.toByteArray(), ceremony.toByteArray())) throw oldStep()
+        val expires = Instant.ofEpochMilli(body.substringBefore('.').toLong())
+        if (!expires.isAfter(clock.instant())) throw oldStep()
+        synchronized(this) { if (ceremony in answered) throw oldStep() }
+        return Pending(sign("challenge $body"), Kind.LOGIN, expires, "")
+    }
+
+    /** Notes that a passkey answered [ceremony]; of two answers at once, the second is refused. */
+    @Synchronized
+    private fun answer(
+        ceremony: String,
+        login: Pending,
+    ) {
+        val now = clock.instant()
+        answered.values.removeIf { !it.isAfter(now) }
+        if (answered.putIfAbsent(ceremony, login.expires) != null) throw oldStep()
+    }
+
+    private fun sign(text: String): ByteArray =
+        Mac.getInstance(HMAC).run {
+            init(loginKey)
+            doFinal(text.toByteArray())
+        }
+
+    private fun oldStep() = ApiException(HttpStatusCode.Conflict, "This sign-in step is old or was used. Start again.")
 
     private fun remember(
         kind: Kind,
@@ -507,7 +560,7 @@ class WebAuthn(
     ): Pending {
         val p = pending.remove(ceremony)
         if (p == null || p.kind != kind || p.bound != bound || !p.expires.isAfter(clock.instant())) {
-            throw ApiException(HttpStatusCode.Conflict, "This sign-in step is old or was used. Start again.")
+            throw oldStep()
         }
         return p
     }
@@ -515,6 +568,7 @@ class WebAuthn(
     companion object {
         private val TIMEOUT: Duration = Duration.ofMinutes(5)
         private const val MAX_PENDING = 100
+        private const val HMAC = "HmacSHA256"
         private val RANDOM = SecureRandom()
         private val B64 = Base64.getUrlDecoder()
         private val B64E = Base64.getUrlEncoder().withoutPadding()

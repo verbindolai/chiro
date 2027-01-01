@@ -236,7 +236,7 @@ data class Done(
 )
 
 /**
- * The owner API under `/api`. `/api/status` (counts, open to anyone) and
+ * The owner API under `/api`. `/api/status` (the counts only for the owner) and
  * `/api/session` (whether this browser is signed in) answer without a session; everything else
  * needs the owner's, and changes need the CSRF token.
  */
@@ -338,7 +338,7 @@ internal val OwnerOnly =
         }
     }
 
-/** The paths below /api that answer without the owner: counts, and whether this browser is signed in. */
+/** The paths below /api that answer without the owner: whether there is a vault, and whether this browser is signed in. */
 private val OPEN =
     setOf(
         "/api/status",
